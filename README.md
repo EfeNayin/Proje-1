@@ -12,7 +12,7 @@ Hipertrofi-odaklı, bilim-temelli bir bodybuilding antrenman platformu (Türkiye
 
 `ml/` (PyTorch — CV / RL / HAR modelleri) Faz 4+ için planlanan bir klasördür; depoda henüz oluşturulmadı.
 
-Güncel durumun ayrıntılı ve tarihli dökümü için bkz. `CLAUDE.md` (mimari kararlar, veri modeli, test sayıları) ve `PROJE_1_CODEX_INCELEME.md` (adım adım değişiklik günlüğü).
+Güncel durumun ayrıntılı ve tarihli dökümü için bkz. `docs/ai/STATUS.md` (tarihli güncel durum), `CLAUDE.md` (mimari kararlar, veri modeli, çalışma kuralları) ve `docs/archive/PROJE_1_CODEX_INCELEME.md` (eski, değişmeden korunan adım adım değişiklik günlüğü).
 
 ## Hızlı başlangıç (yerel)
 
@@ -253,7 +253,7 @@ Parola konteynerin kendi ortamından gelir, komut satırında görünmez. Dump d
 | **TestFlight** | `eas build --profile testflight-staging` bulutta; `eas submit` | Profil var. 5 Kasım itibarıyla imzalama **sahibin etkileşimli Apple girişi** yüzünden bekliyor. `ITSAppUsesNonExemptEncryption` kararı sahipte (yerel `app.json` değişikliği) |
 | **Uzak iOS simülatörü** | tarayıcı/CLI üzerinden | 5 Kasım 2026'da doğrulandı: Expo **EAS Simulator = sınırlı erişimli ön izleme**, planlara dahil değil, bekleme listesi ([docs](https://docs.expo.dev/preview/simulators/introduction.md)), fiyat yayımlanmamış, Maestro desteği doğrulanmadı (agent-device/Argent/Appium belgelenmiş). **Appetize** (3. taraf): Free $0 (30 dk/ay, 3 dk oturum), Starter $59/ay yıllık faturalı (500 dk), Premium $319/ay ([fiyat sayfası](https://appetize.io/pricing)); simülatör derlemesi için `eas.json`'da `ios.simulator: true` profili gerekir (bugün yok). **Hiçbir abonelik satın alınmadı ve önerilmiyor**; önce bekleme listesi/ücretsiz katman denenebilir |
 
-**Önemli sınır:** Maestro ile yapılan yerel iOS Simülatörü klavye/dokunma doğrulaması Windows'ta yeniden üretilemez; yarım kalan klavye görevi için bir Mac, fiziksel iPhone veya yukarıdaki uzak simülatörlerden biri gerekir (bkz. `PROJE_1_CODEX_INCELEME.md` Adım 78 kontrol noktası).
+**Önemli sınır:** Maestro ile yapılan yerel iOS Simülatörü klavye/dokunma doğrulaması Windows'ta yeniden üretilemez; yarım kalan klavye görevi için bir Mac, fiziksel iPhone veya yukarıdaki uzak simülatörlerden biri gerekir (bkz. `docs/archive/PROJE_1_CODEX_INCELEME.md` Adım 78 kontrol noktası).
 
 ## Parola kurtarma
 
@@ -423,7 +423,7 @@ sağlayıcı hesabı `403 reauth_failed`). Sağlayıcı çökerse `503` ve denem
 `serverAuthCode` bozdurma ayrıntıları (`redirect_uri` gerektirmemesi) resmî dokümandan **bu oturumda
 okunamadı**; kod bu biçimlere göre yazıldı ve yalnız taklit sunucuya karşı test edildi. Apple nonce
 claim'inin ham mı özet mi geldiği gerçek cihazda bakılmalı (ikisi de kabul edilir). Gerçek sağlayıcı sonucu
-için `PROJE_1_CODEX_INCELEME.md` Adım 82.
+için `docs/archive/PROJE_1_CODEX_INCELEME.md` Adım 82.
 
 ## Staging'e dağıtım (Render + Neon + Upstash + Resend, ücretsiz planlar)
 

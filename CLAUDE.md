@@ -83,66 +83,22 @@ exercise_muscle_groups tablosu iki BAĞIMSIZ boyut tutar:
   yüzde, elimizde olmayan EMG verisi varmış gibi sahte kesinlik ima ediyordu.
   5=en iyi seçeneklerden, 3=işe yarar ama optimal değil, 1=marjinal.
 
-## DURUM (GÜNCEL — GERÇEK DOSYALARA GÜVEN, VARSAYMA)
-Backend ve mobil çalışıyor, sürekli genişliyor. Bu bölüm bir anlık görüntüdür
-ve eskiyebilir — **en güncel, tarihli durum ve test sayıları için
-`PROJE_1_CODEX_INCELEME.md` içindeki "Uygulama günlüğü" (Adım N) girdilerine
-bakın**; en son girdi (bu satırın yazıldığı tarihte Adım 13, 13 Eylül 2026)
-309 backend ve 63 mobil testinin geçtiğini raporluyor. Buraya sabit bir test
-sayısı yazmıyoruz çünkü hızla eskiyor ve yanlış güven verir.
-
-Backend (backend/app/, ruff+mypy strict temiz olmalı — bkz. `app/domains/`
-ve `app/models/` gerçek listesi için):
-- core/: config, database (async), security (JWT+bcrypt, jti claim'li), exceptions
-- models/: 19 uygulama tablosu — users, refresh_tokens, muscle_groups,
-  exercises, exercise_muscle_groups, workouts, sets, set_save_requests,
-  programs, workout_templates, template_exercises, template_save_requests,
-  readiness_logs, body_measurements, coach_athlete_links, coach_invites,
-  program_offers, workout_feedback, example_program_copy_requests
-- domains/ (12 domain): auth (register/login/refresh), users (GET/PATCH /me),
-  exercises (katalog arama+filtre), workouts (workout+set CRUD, başlangıç
-  plan anlık görüntüsü), programs (program/şablon CRUD, idempotent şablon
-  kaydetme), example_programs (3 örnek program: önizleme + idempotent, pasif,
-  bağımsız kopya; içerik catalogue.py'de düz veri), readiness (günlük toparlanma kaydı), body (kilo ölçümü),
-  nutrition (beslenme hedefi hesaplama), analytics (haftalık hacim +
-  dönemsel değerlendirme/"teşhis"), research (PubMed yayın kayıtları),
-  coaching (antrenör modu, davet, bağlantı ve antrenman paylaşım rızası,
-  sporcu etkinlik özeti, bitmiş antrenman + egzersiz geçmişini salt okunur
-  görme, program önizleme/gönderme/kabul, antrenman geri bildirimi)
-
-Mobil (mobile/, Expo SDK 57, TypeScript strict sıfır hata):
-- src/api/: client (single-flight refresh), tokens (SecureStore), auth,
-  exercises, workouts, programs, readiness, body, nutrition, analytics
-- src/auth/AuthContext: kalıcı oturum, bağlantı hatasında oturumu koruma
-- src/workout/: activeWorkout (yarım kalan seans cihazda), restPreference
-- app/(auth)/: login, register
-- app/(app)/(tabs)/: beş görünür sekme, sırayla profile, history (biten
-  antrenmanlar + sayfalama), index (Start Workout: boş antrenman/Resume,
-  Create program, My programs, Research; açılış sekmesi), exercises (katalog
-  tarayıcısı + detay), volume. `programs` gizli bir yönlendirme rotasıdır
-  (eski /programs linki için), ayrı sekme değildir.
-- app/(app)/workout/: [id] (canlı loglama, başlangıç planı, şablona
-  kaydetme), checkin, exercise-picker
-- app/(app)/program/: [id], template/[id]
-- app/(app)/diagnosis: dönemsel değerlendirme ("Neden gelişemiyorum?")
-- app/(app)/profile/*: kişisel bilgiler, tercihler, kilo geçmişi, beslenme
-  hedefleri
-- app/(app)/coaching/ + src/coaching/: antrenör–sporcu ekranları ve store'ları
-  (My Athletes/My Coaches, salt okunur antrenman, egzersiz geçmişi paneli,
-  program teklifleri, geri bildirim). İzin, geri bildirim ve program güncelleme akışları izole simülatörde Maestro ile native doğrulandı (bkz. log Adım 71; hesaplar tek simülatörde sırayla; fiziksel cihaz, VoiceOver, Dynamic Type ve eşzamanlı iki cihaz denenmedi)
-
-Çalışan akış: kayıt → canlı antrenman loglama (set set, dinlenme sayacı,
-başlık düzenleme, set düzeltme/silme, şablondan başlatma) → program/şablon
-yönetimi → haftalık hacim ekranı (renkli MEV/MAV/MRV) → dönemsel
-değerlendirme → profil/beslenme hedefleri. Telefonda görsel/uçtan uca
-doğrulama yalnızca ilk adımlarda (Adım 1-2) kullanıcı tarafından yapıldı;
-sonraki adımların çoğu yalnızca statik/otomatik testlerle doğrulandı —
-"kodda mevcut" ile "telefonda denendi" birbirine karıştırılmamalı (bkz.
-PROJE_1_CODEX_INCELEME.md doğrulama sınırı notu).
+## DURUM
+Güncel, tarihli durum için `docs/ai/STATUS.md` dosyasına bak (kısa özet; taban
+commit ve doğrulama tarihi başında yazar). Kararlar ve öneriler ayrı:
+`docs/ai/DECISIONS.md`. Çalışma düzeni ve görev şablonu: `docs/ai/README.md`.
+Eski adım adım uygulama günlüğü ve cihaz kontrol kayıtları değişmeden
+`docs/archive/` altında (`PROJE_1_CODEX_INCELEME.md` "Uygulama günlüğü",
+`ADIM_34_CIHAZ_KONTROLU.md`, `ADIM_37_CIHAZ_KONTROLU.md`); yalnızca geçmişe
+dair belirli bir soruda oku, hepsini yükleme. Buraya sabit test sayısı veya
+özellik listesi YAZMA — hızla eskir ve yanlış güven verir; gerçek dosyalara
+ve GitHub'a güven, varsayma.
+"Kodda mevcut" ile "telefonda denendi" birbirine karıştırılmamalı: telefon
+doğrulaması yalnızca Efe'nin bildirdiği kapsamda geçerlidir.
 
 ## TEST & KALİTE (her değişiklikten sonra)
 - Backend: docker compose exec backend pytest, ruff, mypy strict — geçen
-  test sayısı için PROJE_1_CODEX_INCELEME.md'deki en güncel Adım'a bakın
+  test sayısı için docs/archive/PROJE_1_CODEX_INCELEME.md'deki en güncel Adım'a (tarihsel) ve docs/ai/STATUS.md'ye bakın
 - Mobil: npx tsc --noEmit (sıfır hata olmalı), npm run lint (sıfır hata/uyarı
   olmalı), npm run test:* (bkz. mobile/README.md — her komutu ayrı ayrı veya
   `node --test tests/*.test.cjs` ile hepsini birden çalıştırın)
@@ -169,7 +125,7 @@ PROJE_1_CODEX_INCELEME.md doğrulama sınırı notu).
   gelecek.
 - weight_unit artık işlevsel: mobile/src/units/weight.ts, users.weight_unit
   tercihine göre her ekranda (set loglama, vücut kilosu, hedef kilo) kg<->lb
-  dönüşümü yapıyor (bkz. PROJE_1_CODEX_INCELEME.md Adım 15). Depoda ve API'de
+  dönüşümü yapıyor (bkz. docs/archive/PROJE_1_CODEX_INCELEME.md Adım 15). Depoda ve API'de
   değerler hâlâ SADECE kg; dönüşüm yalnızca gösterim/girdi katmanında.
 - Preferences ekranı referansında (foto 3) olup karşılığı olmadığı için
   EKLENMEYENLER:
