@@ -20,7 +20,7 @@ npx expo start
 - [Expo Go](https://expo.dev/go)
 
 Ekranlar `app/` altında dosya tabanlı yönlendirme (Expo Router) ile
-tanımlanır; ekran haritası için `PROJE_1_CODEX_INCELEME.md` bölüm 6'ya bakın.
+tanımlanır; ekran haritası için (tarihsel) `../docs/archive/PROJE_1_CODEX_INCELEME.md` bölüm 6'ya, güncel durum için `../docs/ai/STATUS.md`'ye bakın.
 
 ## Geliştirme komutları
 
