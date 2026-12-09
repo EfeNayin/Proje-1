@@ -30,6 +30,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fullName, initials } from "../../../src/api/auth";
 import * as bodyApi from "../../../src/api/body";
 import { useAuth } from "../../../src/auth/AuthContext";
+import { COACHING_ENABLED } from "../../../src/features";
 import { light } from "../../../src/lightTheme";
 import {
   createBodySummaryLoader,
@@ -332,28 +333,32 @@ export default function ProfileScreen() {
           />
         </View>
 
-        <Text accessibilityRole="header" style={styles.sectionLabel}>
-          Coaching
-        </Text>
-        <View style={styles.group}>
-          <MenuRow
-            icon="people-outline"
-            label="My Coaches"
-            hint="Connect with a coach using an invite code"
-            onPress={() => router.push("/coaching/coaches")}
-          />
-          <MenuRow
-            icon="clipboard-outline"
-            label={user.coach_enabled ? "My Athletes" : "Coach Tools"}
-            hint={
-              user.coach_enabled
-                ? "Invite athletes and see who is connected"
-                : "Turn on to invite athletes"
-            }
-            onPress={() => router.push("/coaching/athletes")}
-            last
-          />
-        </View>
+        {COACHING_ENABLED ? (
+          <>
+            <Text accessibilityRole="header" style={styles.sectionLabel}>
+              Coaching
+            </Text>
+            <View style={styles.group}>
+              <MenuRow
+                icon="people-outline"
+                label="My Coaches"
+                hint="Connect with a coach using an invite code"
+                onPress={() => router.push("/coaching/coaches")}
+              />
+              <MenuRow
+                icon="clipboard-outline"
+                label={user.coach_enabled ? "My Athletes" : "Coach Tools"}
+                hint={
+                  user.coach_enabled
+                    ? "Invite athletes and see who is connected"
+                    : "Turn on to invite athletes"
+                }
+                onPress={() => router.push("/coaching/athletes")}
+                last
+              />
+            </View>
+          </>
+        ) : null}
 
         {signOutError ? (
           <Text

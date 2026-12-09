@@ -35,7 +35,7 @@ import type {
 import * as workoutsApi from "../../../src/api/workouts";
 import type { LoggedSet, WorkoutDetail } from "../../../src/api/workouts";
 import { useAuth } from "../../../src/auth/AuthContext";
-import { ReceivedFeedbackSection } from "../../../src/coaching/ReceivedFeedbackSection";
+import { ReceivedFeedbackSection } from "../../../src/coaching/ReceivedFeedbackGate";
 import { light } from "../../../src/lightTheme";
 import {
   formatWeight,
