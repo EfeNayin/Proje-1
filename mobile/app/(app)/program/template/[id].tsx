@@ -24,6 +24,7 @@ import {
 import * as programsApi from "../../../../src/api/programs";
 import type { PreparedFor, TemplateExerciseInput, WorkoutTemplate } from "../../../../src/api/programs";
 import { RecipientBanner } from "../../../../src/coaching/RecipientBanner";
+import { COACHING_ENABLED } from "../../../../src/features";
 import { light } from "../../../../src/lightTheme";
 import { setActiveWorkout } from "../../../../src/workout/activeWorkout";
 import { usePickedExercise } from "../../../../src/workout/usePickedExercise";
@@ -325,7 +326,7 @@ export default function TemplateEditor() {
         }}
       />
 
-      {template.prepared_for ? (
+      {template.prepared_for && COACHING_ENABLED ? (
         <View style={styles.prepared}>
           <RecipientBanner athlete={template.prepared_for.athlete} label="Draft prepared for" />
           <Text style={styles.preparedText}>

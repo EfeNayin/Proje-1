@@ -28,6 +28,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as programsApi from "../../../src/api/programs";
 import type { ProgramDetail } from "../../../src/api/programs";
 import { RecipientBanner } from "../../../src/coaching/RecipientBanner";
+import { COACHING_ENABLED } from "../../../src/features";
 import { light } from "../../../src/lightTheme";
 import { createProgramMutations } from "../../../src/programs/programActions";
 
@@ -293,7 +294,7 @@ export default function ProgramScreen() {
         // bottom. Android resizes the window itself.
         automaticallyAdjustKeyboardInsets
       >
-        {preparedFor ? (
+        {preparedFor && COACHING_ENABLED ? (
           <View style={styles.preparedBlock}>
             <RecipientBanner athlete={preparedFor.athlete} label="Draft prepared for" />
             <Text style={styles.preparedText}>
