@@ -6,10 +6,11 @@
  * cover the tab bar: mid-set is not the moment to offer navigation elsewhere.
  */
 
-import { Redirect, Stack } from "expo-router";
+import { Redirect, Stack, useSegments } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
 import { useAuth } from "../../src/auth/AuthContext";
+import { COACHING_ENABLED } from "../../src/features";
 import { lightHeaderOptions } from "../../src/lightHeaderOptions";
 import { light } from "../../src/lightTheme";
 import { RestTimerOverlay } from "../../src/workout/RestTimerPill";
@@ -28,9 +29,18 @@ export const unstable_settings = {
 
 export default function AppLayout() {
   const { status } = useAuth();
+  const segments: string[] = useSegments();
 
   if (status === "signedOut") {
     return <Redirect href="/login" />;
+  }
+
+  // Coaching is hidden behind a build-time flag. Every /coaching/** route (deep link, typed URL,
+  // stale navigation state) is sent to the anchor route instead of rendering. A Redirect here,
+  // not a coaching/_layout.tsx: a nested layout would turn the Stack.Screen names below into
+  // one "coaching" screen, losing their titles and back arrows with the flag on.
+  if (!COACHING_ENABLED && segments[1] === "coaching") {
+    return <Redirect href="/" />;
   }
 
   return (
