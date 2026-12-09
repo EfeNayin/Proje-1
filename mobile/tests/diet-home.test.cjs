@@ -250,7 +250,8 @@ test('without food records the card shows only the saved TARGETS under "Calories
   const texts = h.texts(tree);
   assert.ok(texts.includes('Calories'));
   assert.ok(texts.includes('2400') && texts.includes('180') && texts.includes('260') && texts.includes('70'));
-  assert.ok(texts.filter((t) => t === 'Daily target').length >= 4);
+  assert.equal(texts.filter((t) => t === 'Daily target').length, 1, 'the label is stated once, top right');
+  assert.equal(texts.filter((t) => t === '2400').length, 1, 'the calorie target is not duplicated beside the label');
   assert.equal(world.toggles(tree).length, 0);
   const spoken = h.nodes(tree).map((n) => n.props?.accessibilityLabel).filter(Boolean).join(' | ');
   assert.match(spoken, /Daily target: 2400 kilocalories\. Protein 180 grams\. Carbs 260 grams\. Fat 70 grams/);
@@ -495,7 +496,8 @@ test('with records the whole summary card is ONE button that flips all four numb
   assert.deepEqual(['1690', '98', '200', '53'].map((v) => texts.includes(v)), [true, true, true, true]);
   assert.equal(texts.filter((t) => t === 'Left').length, 4);
   assert.ok(!texts.includes('Eaten'));
-  assert.ok(texts.includes('Daily target 2400 kcal'), 'the denominator keeps its meaning');
+  assert.equal(texts.filter((t) => t === 'Daily target').length, 1, 'one visible label, none under the macros');
+  assert.ok(texts.includes('2400 kcal'), 'the denominator keeps its meaning next to that label');
   assert.match(world.toggles(tree)[0].props.accessibilityLabel, /^Calories left: 1690 kilocalories\. Protein left: 98 grams\./);
   assert.equal(world.toggles(tree)[0].props.accessibilityHint, 'Switches calories, protein, carbs and fat to eaten');
   // The card is a single Pressable, with no nested button that could toggle a second time.
@@ -507,7 +509,8 @@ test('with records the whole summary card is ONE button that flips all four numb
   assert.deepEqual(['710', '82', '60', '17'].map((v) => texts.includes(v)), [true, true, true, true]);
   assert.equal(texts.filter((t) => t === 'Eaten').length, 4);
   assert.ok(!texts.includes('Left'));
-  assert.ok(texts.includes('Daily target 2400 kcal'));
+  assert.equal(texts.filter((t) => t === 'Daily target').length, 1);
+  assert.ok(texts.includes('2400 kcal'));
   assert.match(world.toggles(tree)[0].props.accessibilityLabel, /^Calories eaten: 710 kilocalories\./);
   assert.equal(world.toggles(tree)[0].props.accessibilityHint, 'Switches calories, protein, carbs and fat to left');
 
@@ -549,7 +552,8 @@ test('Left is unknown (a dash), not zero, when the target is missing; Eaten stil
   let tree = await world.show();
   let texts = world.cardTexts(tree);
   assert.equal(texts.filter((t) => t === '—').length, 1);
-  assert.ok(texts.includes('Daily target —'));
+  assert.equal(texts.filter((t) => t === 'Daily target').length, 1);
+  assert.ok(texts.includes('Not set'));
   assert.ok(texts.includes('−32'), 'protein 50 - 82 is a real negative'); // no badge, no "over" wording
   assert.doesNotMatch(texts.join(' '), /\bover\b/i);
   assert.match(world.toggles(tree)[0].props.accessibilityLabel, /Calories left: not set\./);

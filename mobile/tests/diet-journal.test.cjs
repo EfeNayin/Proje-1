@@ -143,6 +143,7 @@ test('History > Diet lists days newest first from the same records, with each da
   // 24 Nov: 380 + 300 = 680 eaten, with that day's own 2000 target -> 1320 left.
   const [today, yesterday] = world.toggles(tree).map((card) => h.texts(card));
   assert.ok(yesterday.includes('1320'));
+  assert.equal(yesterday.filter((t) => t === 'Daily target').length, 1, 'one label per card, not under each macro');
   // 25 Nov has no recorded target: Left is unknown for all four numbers, not today's target and not zero.
   assert.equal(today.filter((t) => t === '—').length, 4);
   assert.ok(h.texts(tree).includes('Eggs'));

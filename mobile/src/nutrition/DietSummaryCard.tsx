@@ -62,7 +62,8 @@ export function DietSummaryCard({
 
   const valueOf = (key: NutrientKey): number | null =>
     totals === null ? (targets?.[key] ?? null) : summaryValue(mode, key, targets, totals);
-  const caption = interactive ? MODE_LABEL[mode] : "Daily target";
+  // Left / Eaten only exists with consumption data; "Daily target" is stated once, top right.
+  const caption = interactive ? MODE_LABEL[mode] : null;
   const calories = valueOf("calories");
   const targetCalories = targets?.calories ?? null;
   const progress =
@@ -72,21 +73,26 @@ export function DietSummaryCard({
 
   const body = (
     <>
-      <Text style={styles.title}>Calories</Text>
+      <View style={styles.header}>
+        <Text style={styles.title}>Calories</Text>
+        <View style={styles.targetBlock}>
+          <Text style={styles.caption}>Daily target</Text>
+          {interactive ? (
+            <Text style={styles.targetValue}>
+              {targetCalories === null ? "Not set" : `${formatAmount(targetCalories)} kcal`}
+            </Text>
+          ) : null}
+        </View>
+      </View>
       <View style={styles.bigRow}>
         <Text style={[styles.big, calories === null && styles.missing]}>{formatAmount(calories)}</Text>
         {calories !== null ? <Text style={styles.unit}>kcal</Text> : null}
-        <Text style={styles.caption}>{caption}</Text>
+        {caption !== null ? <Text style={styles.caption}>{caption}</Text> : null}
       </View>
       {progress !== null ? (
         <View style={styles.track} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
           <View style={[styles.fill, { width: `${Math.round(progress * 100)}%` }]} />
         </View>
-      ) : null}
-      {interactive ? (
-        <Text style={styles.targetLine}>
-          {targetCalories === null ? "Daily target —" : `Daily target ${formatAmount(targetCalories)} kcal`}
-        </Text>
       ) : null}
       <View style={[styles.macros, stack && styles.macrosStacked]}>
         {MACROS.map(({ key, label, color }) => {
@@ -101,7 +107,7 @@ export function DietSummaryCard({
                 {formatAmount(value)}
                 {value !== null ? <Text style={styles.macroUnit}> g</Text> : null}
               </Text>
-              <Text style={styles.caption}>{caption}</Text>
+              {caption !== null ? <Text style={styles.caption}>{caption}</Text> : null}
             </View>
           );
         })}
@@ -141,6 +147,9 @@ export function DietSummaryCard({
 const styles = StyleSheet.create({
   card: { backgroundColor: light.surface, borderRadius: 28, padding: 20, rowGap: 8 },
   cardPressed: { backgroundColor: light.pressed },
+  header: { flexDirection: "row", flexWrap: "wrap", alignItems: "flex-start", columnGap: 12, rowGap: 2 },
+  targetBlock: { marginLeft: "auto", alignItems: "flex-end", flexShrink: 1 },
+  targetValue: { color: light.text, fontSize: 14, fontWeight: "600", textAlign: "right" },
   title: { color: light.text, fontSize: 20, fontWeight: "700" },
   bigRow: { flexDirection: "row", alignItems: "baseline", flexWrap: "wrap", columnGap: 6 },
   big: { color: light.text, fontSize: 40, fontWeight: "700" },
@@ -149,7 +158,6 @@ const styles = StyleSheet.create({
   missing: { color: light.textSecondary },
   track: { height: 8, borderRadius: 4, backgroundColor: light.separator, overflow: "hidden" },
   fill: { height: 8, borderRadius: 4, backgroundColor: light.primary },
-  targetLine: { color: light.textSecondary, fontSize: 13 },
   macros: { flexDirection: "row", columnGap: 12, marginTop: 4 },
   macrosStacked: { flexDirection: "column", rowGap: 10 },
   macro: { flex: 1, rowGap: 2 },

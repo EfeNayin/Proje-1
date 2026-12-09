@@ -12,6 +12,11 @@ Bu bir uygulama kaydıdır; telefon kabulü, birleştirme veya yayın izni deği
 - **History**: `Workouts · Diet` bölüm anahtarı (altıncı sekme yok). Odaklanınca her zaman Workouts; bölüm değiştirmek workout isteği yapmaz. Diet bölümü (`src/nutrition/DietHistory.tsx`) aynı kayıt kaynağından gün kartı + yiyecekler gösterir; gün hedef anlık görüntüsü yoksa Left `—` (bugünkü hedef ödünç alınmaz). Kayıt yokken dürüst boş durum.
 - `src/nutrition/dietJournal.ts` (saf hesap), `dietJournalStore.ts` (hesap başına bellek içi kaynak; `hydrate` ileride gerçek yükleyicinin bağlanacağı yer; başlangıçta BOŞ).
 
+## Düzeltme (2026-12-09, 108f256 iPhone önizlemesi sonrası)
+
+- "Daily target" yazısı kalori yanında ve her makronun altında tekrarlanıyordu. Artık kartın **sağ üstünde tek kez** görünür (solda Calories). Hedef-yalnız durumda yalnız etiket (büyük sayı zaten hedef, tekrarlanmaz); tüketim durumunda etiketin altında hedef paydası (`2400 kcal`, hedef yoksa `Not set`). Makro altında Daily target yok; Left/Eaten başlıkları tüketim durumunda kalır. Hesap ve tüm-kart tek Pressable davranışı değişmedi; ekran okuyucu metinleri korundu.
+- Doğrulama: render testleri iki durumda tam bir görünür "Daily target" etiketi arar (kart ve History kartı). Dar ekran/büyük yazı için başlık satırı `flexWrap` ile sarar; gerçek cihaz/tarayıcı render'ı yapılmadı, yeni revizyon telefonda denenmedi.
+
 ## Sınırlar (dürüstçe)
 
 - Yemek kayıt altyapısı yok: uygulamada hiçbir kod kayıt üretmez, depo boş kalır. Left/Eaten, porsiyon düzenleme ve silme bu yüzden telefonda **görünmez**; yalnızca test verisiyle (gerçek ekran dosyası + harness) doğrulandı. Sunucuya kaydedilmiş sayılmaz.
