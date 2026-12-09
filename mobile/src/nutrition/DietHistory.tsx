@@ -1,0 +1,114 @@
+/**
+ * History > Diet: one summary card and the food list per day, newest day first.
+ *
+ * Everything comes from the same record source as the Diet tab (dietJournalStore). The app
+ * has no food logging yet, so today this is an honest empty state; no past day is invented.
+ * A day's Left numbers use the target that was recorded FOR THAT DAY; a day without one
+ * shows Left as unknown (an em dash) instead of borrowing today's target. The Left / Eaten
+ * choice is shared by the cards on this screen and moves all four numbers together.
+ */
+
+import { useState, useSyncExternalStore } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+
+import { useAuth } from "../auth/AuthContext";
+import { light } from "../lightTheme";
+import { DietSummaryCard } from "./DietSummaryCard";
+import {
+  dayTotals,
+  entryNutrients,
+  formatAmount,
+  formatPortion,
+  type DietEntry,
+  type SummaryMode,
+} from "./dietJournal";
+import { dietJournalFor } from "./dietJournalStore";
+import { calendarDateIn, formatMealContext, type CalendarDate } from "./dietWeek";
+
+function groupByDay(entries: readonly DietEntry[]): { date: CalendarDate; entries: DietEntry[] }[] {
+  const days = new Map<CalendarDate, DietEntry[]>();
+  for (const entry of entries) days.set(entry.date, [...(days.get(entry.date) ?? []), entry]);
+  return [...days.entries()]
+    .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
+    .map(([date, list]) => ({ date, entries: list }));
+}
+
+export function DietHistory() {
+  const { user } = useAuth();
+  const journal = dietJournalFor(user?.id ?? null);
+  const { entries, targetSnapshots } = useSyncExternalStore(journal.subscribe, journal.getSnapshot);
+  const [mode, setMode] = useState<SummaryMode>("left");
+  const today = calendarDateIn(new Date(), user?.timezone ?? null);
+  const days = groupByDay(entries);
+
+  return (
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      {days.length === 0 ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>No diet history yet</Text>
+          <Text style={styles.emptyText}>
+            Days you log food on will show up here once food logging is available.
+          </Text>
+        </View>
+      ) : (
+        days.map((day) => (
+          <View key={day.date} style={styles.day}>
+            <Text accessibilityRole="header" style={styles.dayHeader}>
+              {formatMealContext(day.date, today)}
+            </Text>
+            <DietSummaryCard
+              targets={targetSnapshots[day.date] ?? null}
+              totals={dayTotals(day.entries)}
+              mode={mode}
+              onToggle={() => setMode((previous) => (previous === "left" ? "eaten" : "left"))}
+            />
+            <View style={styles.foods}>
+              {day.entries.map((entry, index) => {
+                const detail = `${formatPortion(entry.portion)} ${entry.unit}${entry.time === null ? "" : ` · ${entry.time}`}`;
+                const kcal = formatAmount(entryNutrients(entry).calories);
+                return (
+                  <View
+                    key={entry.id}
+                    accessible
+                    accessibilityLabel={`${entry.name}, ${detail}, ${kcal} kilocalories`}
+                    style={[styles.food, index > 0 && styles.foodDivider]}
+                  >
+                    <View style={styles.foodMain}>
+                      <Text style={styles.foodName}>{entry.name}</Text>
+                      <Text style={styles.caption}>{detail}</Text>
+                    </View>
+                    <Text style={styles.foodKcal}>{kcal} kcal</Text>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        ))
+      )}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: { flex: 1 },
+  content: { paddingHorizontal: 16, paddingBottom: 120 },
+  day: { rowGap: 8, marginTop: 18 },
+  dayHeader: { color: light.textSecondary, fontSize: 13, fontWeight: "600", marginLeft: 4 },
+  caption: { color: light.textSecondary, fontSize: 13, flexShrink: 1 },
+  foods: { backgroundColor: light.surface, borderRadius: 12, overflow: "hidden" },
+  food: {
+    minHeight: 56,
+    flexDirection: "row",
+    alignItems: "center",
+    columnGap: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  foodDivider: { borderTopColor: light.separator, borderTopWidth: StyleSheet.hairlineWidth },
+  foodMain: { flex: 1, rowGap: 2 },
+  foodName: { color: light.text, fontSize: 16, fontWeight: "600" },
+  foodKcal: { color: light.text, fontSize: 15, fontWeight: "600" },
+  empty: { alignItems: "center", gap: 4, paddingVertical: 32, paddingHorizontal: 16 },
+  emptyTitle: { color: light.text, fontSize: 17, fontWeight: "600", textAlign: "center" },
+  emptyText: { color: light.textSecondary, fontSize: 14, textAlign: "center" },
+});

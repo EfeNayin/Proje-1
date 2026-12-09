@@ -142,6 +142,7 @@ function historyScreen(rows, { failing = () => false } = {}) {
       '../../../src/api/workouts': { listWorkouts },
       '../../../src/lightTheme': { light },
       '../../../src/navigation/TabTopBar': { TabTopBar: 'TabTopBar' },
+      '../../../src/nutrition/DietHistory': { DietHistory: 'DietHistory' },
       '../../../src/workout/historyDisplay': display,
       '../../../src/workout/workoutHistory': { createWorkoutHistory },
     },
@@ -235,6 +236,7 @@ test('History screen: refreshing on focus drops what is no longer valid, and lea
       react: hooks.hooks, 'react-native': h.reactNative(),
       '../../../src/api/workouts': { listWorkouts: () => (++calls === 1 ? late.promise : Promise.resolve({ items: history(1), total: 1, limit: 20, offset: 0 })) },
       '../../../src/lightTheme': { light }, '../../../src/navigation/TabTopBar': { TabTopBar: 'TabTopBar' },
+      '../../../src/nutrition/DietHistory': { DietHistory: 'DietHistory' },
       '../../../src/workout/historyDisplay': display, '../../../src/workout/workoutHistory': { createWorkoutHistory },
     },
   }).default;
@@ -247,6 +249,41 @@ test('History screen: refreshing on focus drops what is no longer valid, and lea
   await h.settle();
   const list = h.nodes(hooks.render(screen)).find((node) => node.type === 'SectionList');
   assert.equal(flat(list.props.sections).length, 1);
+});
+
+// ------------------------------------------------------------ Workouts | Diet sections
+
+test('History opens on Workouts; Diet is a section switch (not a sixth tab) and switching does not reload workouts', async () => {
+  const screen = historyScreen(history(25));
+  let tree = h.expand(await screen.show());
+  const sectionButtons = (t) => ['Workouts', 'Diet'].map((label) => h.byLabel(t, label));
+  assert.deepEqual(sectionButtons(tree).map((b) => b.props.accessibilityState.selected), [true, false]);
+  assert.ok(screen.list(tree), 'the workout list is the default view');
+  assert.deepEqual(screen.requests, [[20, 0]]);
+
+  h.byLabel(tree, 'Diet').props.onPress();
+  tree = h.expand(screen.render());
+  assert.ok(!screen.list(tree));
+  assert.ok(h.nodes(tree).some((n) => n.type === 'DietHistory'));
+  assert.deepEqual(sectionButtons(tree).map((b) => b.props.accessibilityState.selected), [false, true]);
+
+  h.byLabel(tree, 'Workouts').props.onPress();
+  tree = h.expand(screen.render());
+  assert.equal(flat(screen.list(tree).props.sections).length, 20);
+  assert.deepEqual(screen.requests, [[20, 0]], 'section changes made no workout request');
+});
+
+test('coming back to History (an old /history link, finishing a workout) always lands on Workouts', async () => {
+  const screen = historyScreen(history(3));
+  let tree = h.expand(await screen.show());
+  h.byLabel(tree, 'Diet').props.onPress();
+  assert.ok(h.nodes(h.expand(screen.render())).some((n) => n.type === 'DietHistory'));
+  screen.hooks.blur();
+  screen.hooks.focus();
+  await h.settle();
+  tree = h.expand(screen.render());
+  assert.ok(screen.list(tree));
+  assert.equal(h.byLabel(tree, 'Workouts').props.accessibilityState.selected, true);
 });
 
 // ------------------------------------------------------------------- the wiring

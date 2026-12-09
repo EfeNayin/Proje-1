@@ -1,5 +1,8 @@
 /**
- * History: the user's finished workouts, newest first, grouped by local day.
+ * History: two sections, Workouts and Diet. Workouts is the default and the only one an
+ * incoming link opens (focus resets to it); Diet is src/nutrition/DietHistory.tsx.
+ *
+ * Workouts: the user's finished workouts, newest first, grouped by local day.
  *
  * The list the old Training screen showed under "Recent workouts", moved here
  * and narrowed to sessions that are over. The one session still in progress is
@@ -28,10 +31,43 @@ import {
 import * as workoutsApi from "../../../src/api/workouts";
 import { light } from "../../../src/lightTheme";
 import { TabTopBar } from "../../../src/navigation/TabTopBar";
+import { DietHistory } from "../../../src/nutrition/DietHistory";
 import { cardMetaFor, historySections } from "../../../src/workout/historyDisplay";
 import { createWorkoutHistory } from "../../../src/workout/workoutHistory";
 
 const MIN_TOUCH = 44;
+
+type HistorySection = "workouts" | "diet";
+
+/** Workouts | Diet. Not a sixth tab: a switch inside History. */
+function SectionSwitch({
+  value,
+  onChange,
+}: {
+  value: HistorySection;
+  onChange: (section: HistorySection) => void;
+}) {
+  return (
+    <View style={styles.switchRow}>
+      {(["workouts", "diet"] as const).map((section) => {
+        const selected = value === section;
+        const label = section === "workouts" ? "Workouts" : "Diet";
+        return (
+          <Pressable
+            key={section}
+            accessibilityRole="button"
+            accessibilityLabel={label}
+            accessibilityState={{ selected }}
+            onPress={() => onChange(section)}
+            style={[styles.switchItem, selected && styles.switchItemSelected]}
+          >
+            <Text style={[styles.switchText, selected && styles.switchTextSelected]}>{label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 export default function HistoryScreen() {
   const router = useRouter();
@@ -41,11 +77,14 @@ export default function HistoryScreen() {
     history.getSnapshot,
   );
   const navigatingRef = useRef(false);
+  const [section, setSection] = useState<HistorySection>("workouts");
 
-  // Re-run on every focus so finishing a workout is reflected on return.
+  // Re-run on every focus so finishing a workout is reflected on return. Coming back (or
+  // arriving from a link) always lands on Workouts. Switching sections does not reload.
   useFocusEffect(
     useCallback(() => {
       navigatingRef.current = false;
+      setSection("workouts");
       void history.refresh();
       return () => {
         history.cancel();
@@ -67,10 +106,21 @@ export default function HistoryScreen() {
     router.push(`/workout/${id}`);
   };
 
+  if (section === "diet") {
+    return (
+      <View style={styles.screen}>
+        <TabTopBar title="History" />
+        <SectionSwitch value={section} onChange={setSection} />
+        <DietHistory />
+      </View>
+    );
+  }
+
   if (loading && items.length === 0) {
     return (
       <View style={styles.screen}>
         <TabTopBar title="History" />
+        <SectionSwitch value={section} onChange={setSection} />
         <View style={styles.centered}>
           <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading workouts" />
         </View>
@@ -81,6 +131,7 @@ export default function HistoryScreen() {
   return (
     <View style={styles.screen}>
       <TabTopBar title="History" />
+      <SectionSwitch value={section} onChange={setSection} />
       <SectionList
         style={styles.list}
         contentContainerStyle={styles.content}
@@ -206,6 +257,25 @@ const styles = StyleSheet.create({
   list: { flex: 1 },
   content: { paddingHorizontal: 16, paddingBottom: 32 },
   centered: { flex: 1, alignItems: "center", justifyContent: "center" },
+
+  switchRow: {
+    flexDirection: "row",
+    marginHorizontal: 16,
+    marginTop: 4,
+    padding: 4,
+    borderRadius: 999,
+    backgroundColor: light.separator,
+  },
+  switchItem: {
+    flex: 1,
+    minHeight: MIN_TOUCH,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  switchItemSelected: { backgroundColor: light.primary },
+  switchText: { color: light.text, fontSize: 15, fontWeight: "600" },
+  switchTextSelected: { color: light.onPrimary },
 
   caption: { color: light.textSecondary, fontSize: 13 },
   dayHeader: {

@@ -1,58 +1,66 @@
 /**
- * Diet: the fifth tab, a first dashboard in the app's light layout.
+ * Diet: the fifth tab, a meal journal in the app's light layout.
  *
- * What is real: the week strip (seven actual days in the user's timezone, today selected
- * first) and the daily goals, which are the calorie/macro numbers the user already saved
- * under Profile > Nutrition Goals, read from the existing API.
+ * What is real: the week selector (seven actual days, Monday to Sunday, in the user's timezone)
+ * and the daily targets, which are the calorie/macro numbers the user already saved under
+ * Profile > Nutrition Goals, read from the existing API.
  *
- * What is NOT here, on purpose: food logging does not exist yet. So the goals are labelled
- * as targets, never as "left" or "eaten"; the rings are decorative (they carry no progress);
- * nothing is derived from workouts; and the Recent meals section says plainly that meal
- * logging is coming. The selected day only sets the date context of that section: the goals
- * are the current ones whichever day is picked.
+ * What is NOT here, on purpose: food logging does not exist yet, so the journal starts empty,
+ * Add food only says so, and no consumption is invented. While there are no records for the
+ * selected day the summary shows targets only. Once records exist (src/nutrition/
+ * dietJournalStore.ts is where a future logging flow puts them) the same summary becomes a
+ * Left / Eaten button and tapping a food opens portion editing and delete. The goals are the
+ * current ones whichever day is picked.
  */
 
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
-  useWindowDimensions,
 } from "react-native";
 
 import { fetchNutritionGoals } from "../../../src/api/nutrition";
 import { useAuth } from "../../../src/auth/AuthContext";
-import { light, lightMacro } from "../../../src/lightTheme";
+import { light } from "../../../src/lightTheme";
 import { TabTopBar } from "../../../src/navigation/TabTopBar";
+import { DietSummaryCard } from "../../../src/nutrition/DietSummaryCard";
 import {
   createDietGoalsLoader,
-  formatGoal,
   hasAnyGoal,
   type DietGoals,
 } from "../../../src/nutrition/dietGoals";
 import {
+  dayTotals,
+  entriesOn,
+  entryNutrients,
+  formatAmount,
+  formatPortion,
+  type DietEntry,
+  type SummaryMode,
+} from "../../../src/nutrition/dietJournal";
+import { dietJournalFor } from "../../../src/nutrition/dietJournalStore";
+import {
   calendarDateIn,
-  formatMealContext,
+  formatLong,
   weekContaining,
   type CalendarDate,
 } from "../../../src/nutrition/dietWeek";
 
 const MIN_TOUCH = 44;
 const MINUTE_MS = 60_000;
-// From this system text scale up, three macro cards no longer fit side by side.
-const STACK_MACROS_FROM_SCALE = 1.5;
 
 export default function DietScreen() {
   const router = useRouter();
   const { user } = useAuth();
-  const { fontScale } = useWindowDimensions();
   const userId = user?.id ?? null;
   const timeZone = user?.timezone ?? null;
 
@@ -63,6 +71,9 @@ export default function DietScreen() {
     [userId],
   );
   const { goals, loading, error } = useSyncExternalStore(loader.subscribe, loader.getSnapshot);
+  // The food records, shared with History > Diet. There is no logging flow yet, so it is empty.
+  const journal = dietJournalFor(userId);
+  const { entries } = useSyncExternalStore(journal.subscribe, journal.getSnapshot);
 
   const [now, setNow] = useState(() => new Date());
   const today = calendarDateIn(now, timeZone);
@@ -70,6 +81,12 @@ export default function DietScreen() {
   const [picked, setPicked] = useState<CalendarDate | null>(null);
   // A day picked in a week that has since ended (the app stayed open past Sunday) is dropped.
   const selected = picked !== null && week.some((day) => day.date === picked) ? picked : today;
+
+  // Left is the default. One value for all four numbers; not remembered anywhere.
+  const [mode, setMode] = useState<SummaryMode>("left");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [draftInvalid, setDraftInvalid] = useState(false);
 
   const navigatingRef = useRef(false);
 
@@ -127,37 +144,59 @@ export default function DietScreen() {
 
   // Why a value is not on screen yet (it is a dash either way, but it is spoken differently).
   const pending = goals === null ? (error ? "unavailable" : "loading") : null;
-  const stackMacros = fontScale >= STACK_MACROS_FROM_SCALE;
-  const editLabel = goals !== null && !hasAnyGoal(goals) ? "Set goals" : "Edit goals";
+  const goalsAction = goals !== null && !hasAnyGoal(goals) ? "Set goals" : "Targets";
+
+  const dayEntries = entriesOn(entries, selected);
+  const editing = dayEntries.find((entry) => entry.id === editingId) ?? null;
+
+  const openEntry = (entry: DietEntry) => {
+    if (editing?.id === entry.id) {
+      setEditingId(null);
+      return;
+    }
+    setEditingId(entry.id);
+    setDraft(formatPortion(entry.portion));
+    setDraftInvalid(false);
+  };
+  const savePortion = () => {
+    if (editing === null) return;
+    if (journal.updatePortion(editing.id, draft)) setEditingId(null);
+    else setDraftInvalid(true);
+  };
+  const deleteEntry = () => {
+    if (editing === null) return;
+    journal.remove(editing.id);
+    setEditingId(null);
+  };
+  const addFood = () => {
+    // No food logging exists yet: say so instead of pretending to search or save.
+    Alert.alert("Food logging isn't ready yet", "You will be able to add foods here soon. Nothing was added.");
+  };
 
   return (
     <View style={styles.screen}>
       <TabTopBar
         title="Diet"
         trailing={
-          <View style={styles.headerIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Ionicons name="nutrition" size={20} color={light.text} />
-          </View>
-        }
-      />
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-        <WeekStrip days={week} selected={selected} onSelect={setPicked} />
-
-        <View style={styles.sectionHeader}>
-          <Text accessibilityRole="header" style={styles.sectionTitle}>
-            Daily goals
-          </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={editLabel}
+            accessibilityLabel={goalsAction}
             accessibilityHint="Opens your nutrition goals"
             onPress={openGoals}
             style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
           >
-            <Text style={styles.actionText}>{editLabel}</Text>
+            <Text style={styles.actionText}>{goalsAction}</Text>
             <Ionicons name="chevron-forward" size={16} color={light.text} />
           </Pressable>
-        </View>
+        }
+      />
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
+        <WeekSelector days={week} selected={selected} onSelect={setPicked} />
+
         <GoalsStatus
           loading={loading}
           error={error}
@@ -165,55 +204,64 @@ export default function DietScreen() {
           onRetry={() => void loader.load()}
         />
 
-        <CalorieCard value={goals?.calories ?? null} pending={pending} />
-        <View style={[styles.macroRow, stackMacros && styles.macroColumn]}>
-          <MacroCard
-            label="Protein"
-            icon="fish"
-            color={lightMacro.protein}
-            value={goals?.protein ?? null}
-            pending={pending}
-            stacked={stackMacros}
-          />
-          <MacroCard
-            label="Carbs"
-            icon="leaf"
-            color={lightMacro.carbs}
-            value={goals?.carbs ?? null}
-            pending={pending}
-            stacked={stackMacros}
-          />
-          <MacroCard
-            label="Fat"
-            icon="water"
-            color={lightMacro.fat}
-            value={goals?.fat ?? null}
-            pending={pending}
-            stacked={stackMacros}
-          />
-        </View>
+        <DietSummaryCard
+          targets={goals}
+          totals={dayEntries.length > 0 ? dayTotals(dayEntries) : null}
+          mode={mode}
+          onToggle={() => setMode((previous) => (previous === "left" ? "eaten" : "left"))}
+          pending={pending}
+        />
 
-        <View style={styles.mealsHeader}>
-          <Text accessibilityRole="header" style={styles.sectionTitle}>
-            Recent meals
-          </Text>
-          <Text style={styles.mealContext} testID="meal-context">
-            {formatMealContext(selected, today)}
-          </Text>
+        <Text accessibilityRole="header" style={styles.sectionTitle}>
+          Meal journal
+        </Text>
+        <View
+          accessibilityLabel={`Meal journal, ${formatLong(selected)}`}
+          style={styles.journal}
+        >
+          {dayEntries.length === 0 ? (
+            <Text style={styles.journalEmpty}>Foods you add will appear here.</Text>
+          ) : (
+            dayEntries.map((entry, index) => (
+              <View key={entry.id} style={index > 0 && styles.entryDivider}>
+                <JournalEntry
+                  entry={entry}
+                  open={editing?.id === entry.id}
+                  onPress={() => openEntry(entry)}
+                />
+                {editing?.id === entry.id ? (
+                  <PortionEditor
+                    entry={entry}
+                    draft={draft}
+                    invalid={draftInvalid}
+                    onChange={(text) => {
+                      setDraft(text);
+                      setDraftInvalid(false);
+                    }}
+                    onSave={savePortion}
+                    onDelete={deleteEntry}
+                    onClose={() => setEditingId(null)}
+                  />
+                ) : null}
+              </View>
+            ))
+          )}
         </View>
-        <View style={styles.emptyCard}>
-          <View style={styles.emptyIcon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Ionicons name="restaurant-outline" size={28} color={light.textSecondary} />
-          </View>
-          <Text style={styles.emptyTitle}>No meals to show</Text>
-          <Text style={styles.emptyBody}>Meal logging is coming soon.</Text>
-        </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Add food"
+          onPress={addFood}
+          style={({ pressed }) => [styles.addFood, pressed && styles.addFoodPressed]}
+        >
+          <Ionicons name="add" size={20} color={light.onPrimary} />
+          <Text style={styles.addFoodText}>Add food</Text>
+        </Pressable>
       </ScrollView>
     </View>
   );
 }
 
-function WeekStrip({
+function WeekSelector({
   days,
   selected,
   onSelect,
@@ -242,11 +290,15 @@ function WeekStrip({
             <Text
               maxFontSizeMultiplier={1.3}
               numberOfLines={1}
-              style={[styles.weekday, isSelected && styles.weekdaySelected]}
+              style={[
+                styles.weekday,
+                day.isToday && styles.weekdayToday,
+                isSelected && styles.weekdaySelected,
+              ]}
             >
               {day.weekday}
             </Text>
-            <View style={[styles.dayCircle, day.isToday && styles.dayCircleToday]}>
+            <View style={styles.dayCircle}>
               <Text maxFontSizeMultiplier={1.3} numberOfLines={1} style={styles.dayNumber}>
                 {day.dayOfMonth}
               </Text>
@@ -296,88 +348,99 @@ function GoalsStatus({
       </View>
     );
   }
-  return (
-    <Text style={styles.caption}>
-      {hasAnyGoal(goals)
-        ? "Your current daily targets, the same for every day. Food logging is not available yet."
-        : "No daily goals saved yet."}
-    </Text>
-  );
+  return hasAnyGoal(goals) ? null : <Text style={styles.caption}>No daily goals saved yet.</Text>;
 }
 
-/** The decorative ring: a neutral outline that shows no progress. */
-function Ring({ size, stroke, children }: { size: number; stroke: number; children: ReactNode }) {
-  return (
-    <View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        styles.ring,
-        { width: size, height: size, borderRadius: size / 2, borderWidth: stroke },
-      ]}
-    >
-      {children}
-    </View>
-  );
-}
-
-const spoken = (value: number | null, pending: string | null, unit: string) =>
-  pending ?? (value === null ? "not set" : `${Math.round(value)} ${unit}`);
-
-function CalorieCard({ value, pending }: { value: number | null; pending: string | null }) {
-  return (
-    <View
-      accessible
-      accessibilityLabel={`Daily calorie goal: ${spoken(value, pending, "kilocalories")}`}
-      style={styles.calorieCard}
-    >
-      <View style={styles.calorieText}>
-        <Text style={styles.cardLabel}>Daily calorie goal</Text>
-        <Text style={[styles.calorieValue, value === null && styles.valueMissing]}>
-          {formatGoal(value)}
-          {value !== null ? <Text style={styles.calorieUnit}> kcal</Text> : null}
-        </Text>
-      </View>
-      <Ring size={88} stroke={8}>
-        <Ionicons name="flame" size={34} color={light.text} />
-      </Ring>
-    </View>
-  );
-}
-
-function MacroCard({
-  label,
-  icon,
-  color,
-  value,
-  pending,
-  stacked,
+/** One food: its name, portion and time, and its OWN kcal (never the day's remainder). */
+function JournalEntry({
+  entry,
+  open,
+  onPress,
 }: {
-  label: string;
-  icon: "fish" | "leaf" | "water";
-  color: string;
-  value: number | null;
-  pending: string | null;
-  stacked: boolean;
+  entry: DietEntry;
+  open: boolean;
+  onPress: () => void;
+}) {
+  const portion = `${formatPortion(entry.portion)} ${entry.unit}`;
+  const detail = entry.time === null ? portion : `${portion} · ${entry.time}`;
+  const kcal = formatAmount(entryNutrients(entry).calories);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${entry.name}, ${detail}, ${kcal} kilocalories`}
+      accessibilityHint="Edit portion or delete"
+      accessibilityState={{ expanded: open }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.entry, pressed && styles.actionPressed]}
+    >
+      <View style={styles.entryMain}>
+        <Text style={styles.entryName}>{entry.name}</Text>
+        <Text style={styles.caption}>{detail}</Text>
+      </View>
+      <Text style={styles.entryKcal}>{kcal} kcal</Text>
+    </Pressable>
+  );
+}
+
+function PortionEditor({
+  entry,
+  draft,
+  invalid,
+  onChange,
+  onSave,
+  onDelete,
+  onClose,
+}: {
+  entry: DietEntry;
+  draft: string;
+  invalid: boolean;
+  onChange: (text: string) => void;
+  onSave: () => void;
+  onDelete: () => void;
+  onClose: () => void;
 }) {
   return (
-    <View
-      accessible
-      accessibilityLabel={`${label} daily goal: ${spoken(value, pending, "grams")}`}
-      style={[styles.macroCard, stacked && styles.macroCardStacked]}
-    >
-      <View style={styles.macroHead}>
-        <Ionicons name={icon} size={16} color={color} />
-        <Text style={styles.macroLabel}>{label}</Text>
+    <View style={styles.editor}>
+      <Text style={styles.editorLabel}>Portion ({entry.unit})</Text>
+      <TextInput
+        accessibilityLabel={`Portion in ${entry.unit}`}
+        value={draft}
+        onChangeText={onChange}
+        keyboardType="decimal-pad"
+        selectTextOnFocus
+        style={[styles.input, invalid && styles.inputInvalid]}
+      />
+      {invalid ? (
+        <Text accessibilityRole="alert" style={styles.statusError}>
+          Enter a portion greater than zero.
+        </Text>
+      ) : null}
+      <View style={styles.editorActions}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Save portion"
+          onPress={onSave}
+          style={({ pressed }) => [styles.save, pressed && styles.addFoodPressed]}
+        >
+          <Text style={styles.saveText}>Save portion</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Delete"
+          onPress={onDelete}
+          style={({ pressed }) => [styles.secondary, pressed && styles.actionPressed]}
+        >
+          <Text style={styles.deleteText}>Delete</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+          onPress={onClose}
+          style={({ pressed }) => [styles.secondary, pressed && styles.actionPressed]}
+        >
+          <Text style={styles.actionText}>Close</Text>
+        </Pressable>
       </View>
-      <Text style={[styles.macroValue, value === null && styles.valueMissing]}>
-        {formatGoal(value)}
-        {value !== null ? <Text style={styles.macroUnit}> g</Text> : null}
-      </Text>
-      <Text style={styles.macroCaption}>daily goal</Text>
-      <Ring size={44} stroke={5}>
-        <Ionicons name={icon} size={16} color={color} />
-      </Ring>
     </View>
   );
 }
@@ -385,18 +448,11 @@ function MacroCard({
 const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: light.background },
   scroll: { flex: 1 },
-  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 24, rowGap: 12 },
-  headerIcon: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: light.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  content: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 120, rowGap: 12 },
 
-  // Week strip: seven equal columns, slightly wider than the page padding so each stays a 44 pt target.
-  week: { flexDirection: "row", marginHorizontal: -10, marginBottom: 8 },
+  // Week selector: seven equal columns, slightly wider than the page padding so each stays a 44 pt target.
+  // The selected day is a black vertical capsule holding the white weekday and a white date circle.
+  week: { flexDirection: "row", marginHorizontal: -10, marginBottom: 4 },
   day: {
     flex: 1,
     minHeight: 76,
@@ -409,34 +465,27 @@ const styles = StyleSheet.create({
   daySelected: { backgroundColor: light.primary },
   dayPressed: { backgroundColor: light.pressed },
   weekday: { color: light.textSecondary, fontSize: 12, fontWeight: "500" },
+  weekdayToday: { color: light.text, fontWeight: "700" },
   weekdaySelected: { color: light.onPrimary },
   dayCircle: {
     minWidth: 32,
     minHeight: 32,
     borderRadius: 16,
     backgroundColor: light.surface,
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: light.separator,
     alignItems: "center",
     justifyContent: "center",
   },
-  dayCircleToday: { borderColor: light.text },
   dayNumber: { color: light.text, fontSize: 15, fontWeight: "600" },
 
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    columnGap: 12,
-    marginTop: 4,
-  },
-  sectionTitle: { flexShrink: 1, color: light.text, fontSize: 20, fontWeight: "700" },
+  sectionTitle: { flexShrink: 1, color: light.text, fontSize: 20, fontWeight: "700", marginTop: 8 },
   action: {
     minHeight: MIN_TOUCH,
     flexDirection: "row",
     alignItems: "center",
     columnGap: 4,
-    paddingLeft: 12,
+    paddingHorizontal: 12,
     borderRadius: 12,
   },
   actionPressed: { backgroundColor: light.pressed },
@@ -446,63 +495,55 @@ const styles = StyleSheet.create({
   statusError: { color: light.danger, fontSize: 13, flexShrink: 1 },
   retry: { minHeight: MIN_TOUCH, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12 },
 
-  calorieCard: {
-    backgroundColor: light.surface,
-    borderRadius: 28,
-    padding: 20,
+  // The journal: an empty white area that foods pile up in as a flat list.
+  journal: { backgroundColor: light.surface, borderRadius: 28, minHeight: 140, overflow: "hidden" },
+  journalEmpty: { color: light.textSecondary, fontSize: 14, padding: 20 },
+  entryDivider: { borderTopColor: light.separator, borderTopWidth: StyleSheet.hairlineWidth },
+  entry: {
+    minHeight: 64,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     columnGap: 12,
-  },
-  calorieText: { flex: 1, rowGap: 4 },
-  cardLabel: { color: light.textSecondary, fontSize: 14, fontWeight: "500" },
-  calorieValue: { color: light.text, fontSize: 40, fontWeight: "700" },
-  calorieUnit: { fontSize: 16, fontWeight: "600", color: light.textSecondary },
-  valueMissing: { color: light.textSecondary },
-  ring: {
-    borderColor: light.separator,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-
-  macroRow: { flexDirection: "row", columnGap: 10 },
-  macroColumn: { flexDirection: "column", rowGap: 10 },
-  macroCard: {
-    flex: 1,
-    backgroundColor: light.surface,
-    borderRadius: 22,
-    padding: 12,
-    rowGap: 2,
-    alignItems: "flex-start",
-  },
-  macroCardStacked: { flex: 0, alignSelf: "stretch" },
-  macroHead: { flexDirection: "row", alignItems: "center", columnGap: 4, flexWrap: "wrap" },
-  macroLabel: { color: light.textSecondary, fontSize: 13, fontWeight: "500", flexShrink: 1 },
-  macroValue: { color: light.text, fontSize: 24, fontWeight: "700", marginTop: 6 },
-  macroUnit: { fontSize: 14, fontWeight: "600", color: light.textSecondary },
-  macroCaption: { color: light.textSecondary, fontSize: 12, marginBottom: 10 },
-
-  mealsHeader: { marginTop: 8, rowGap: 2 },
-  mealContext: { color: light.textSecondary, fontSize: 14 },
-  emptyCard: {
-    backgroundColor: light.surface,
-    borderRadius: 28,
-    paddingVertical: 32,
+    paddingVertical: 12,
     paddingHorizontal: 20,
-    alignItems: "center",
-    rowGap: 6,
   },
-  emptyIcon: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
+  entryMain: { flex: 1, rowGap: 2 },
+  entryName: { color: light.text, fontSize: 16, fontWeight: "600" },
+  entryKcal: { color: light.text, fontSize: 15, fontWeight: "600" },
+  editor: { paddingHorizontal: 20, paddingBottom: 16, rowGap: 8 },
+  editorLabel: { color: light.textSecondary, fontSize: 13, fontWeight: "500" },
+  input: {
+    minHeight: MIN_TOUCH,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: light.separator,
     backgroundColor: light.background,
+    paddingHorizontal: 12,
+    color: light.text,
+    fontSize: 16,
+  },
+  inputInvalid: { borderColor: light.danger },
+  editorActions: { flexDirection: "row", flexWrap: "wrap", columnGap: 8, rowGap: 8 },
+  save: {
+    minHeight: MIN_TOUCH,
+    justifyContent: "center",
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    backgroundColor: light.primary,
+  },
+  saveText: { color: light.onPrimary, fontSize: 15, fontWeight: "600" },
+  secondary: { minHeight: MIN_TOUCH, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12 },
+  deleteText: { color: light.danger, fontSize: 15, fontWeight: "600" },
+
+  addFood: {
+    minHeight: 52,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: 8,
+    columnGap: 8,
+    borderRadius: 18,
+    backgroundColor: light.primary,
   },
-  emptyTitle: { color: light.text, fontSize: 17, fontWeight: "600", textAlign: "center" },
-  emptyBody: { color: light.textSecondary, fontSize: 15, textAlign: "center" },
+  addFoodPressed: { backgroundColor: light.primaryPressed },
+  addFoodText: { color: light.onPrimary, fontSize: 16, fontWeight: "600" },
 });
