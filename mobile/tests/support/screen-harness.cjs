@@ -28,9 +28,7 @@ function loadSource(source, { globals = {}, modules = {} } = {}) {
     ...globals,
     require: (name) => {
       if (!(name in modules)) {
-        // Screens read the UI language through src/i18n. Unless a test hands in its own (e.g. a
-        // Turkish or switching store), they get a fixed English one, so English assertions stay
-        // deterministic whatever the machine's locale.
+        // Fixed English src/i18n unless a test hands in its own, so assertions are deterministic.
         if (/(^|\/)i18n$/.test(name)) return englishI18n();
         if (/(^|\/)i18n\/core$/.test(name)) return englishI18n().core;
         throw new Error(`Unexpected dependency: ${name}`);

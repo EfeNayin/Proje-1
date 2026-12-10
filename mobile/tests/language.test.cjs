@@ -1,9 +1,5 @@
 // Run with node --test tests/language.test.cjs.
-//
-// TR/EN language support: the device default, the saved manual choice (restart, logout,
-// slow reads, rapid writes, broken or failing storage), the real resources, and the real
-// React binding driving the Profile picker and a tab title through a switch. The screens
-// run in the hook harness (tests/support/screen-harness.cjs); no native layout is simulated.
+// TR/EN language store, resources and React binding; screens run in the hook harness.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('./support/screen-harness.cjs');

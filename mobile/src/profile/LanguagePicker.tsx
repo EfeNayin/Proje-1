@@ -1,9 +1,6 @@
 /**
- * Profile's Language / Dil setting: a menu row (drawn by the caller, so it
- * matches the other rows) and a small sheet with Türkçe, English and Device
- * language. A choice applies at once, in place: nothing remounts, so drafts,
- * timers and navigation state are untouched. If it cannot be saved on the
- * device the sheet stays open and says so rather than pretending it was saved.
+ * Profile's Language / Dil sheet (Türkçe, English, Device language). If a choice
+ * cannot be saved, the sheet stays open and says so.
  */
 
 import { Ionicons } from "@expo/vector-icons";

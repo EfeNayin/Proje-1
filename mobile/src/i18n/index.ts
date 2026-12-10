@@ -1,7 +1,6 @@
 /**
- * The app's language, bound to React. One store for the whole app: changing the
- * language re-renders subscribers in place (no remount), so drafts, timers,
- * selected days and navigation state survive a switch.
+ * One app-wide language store bound to React: a switch re-renders in place (no
+ * remount), so drafts, timers and navigation state survive.
  */
 
 import * as Localization from "expo-localization";

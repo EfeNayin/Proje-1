@@ -1,13 +1,7 @@
 /**
- * App-owned UI text in English and Turkish.
- *
- * `en` is the source of truth for the key set; `tr` is typed against it, so a
- * missing or extra Turkish key is a compile error. Values may contain
- * `{name}` placeholders. Count-dependent text uses a `_one` / `_other` pair
- * (see Translator.plural); Turkish nouns do not take a plural after a number,
- * so its pairs are usually identical.
- *
- * Never put user, program, exercise or server text here: only interface text.
+ * App-owned UI text only (never user/program/exercise/server text). `tr` is typed
+ * against `en`, so a missing Turkish key fails to compile. `{name}` placeholders;
+ * `_one`/`_other` pairs for counts (Turkish pairs are usually identical).
  */
 
 export const en = {

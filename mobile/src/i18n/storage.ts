@@ -1,10 +1,7 @@
 /**
- * Where the UI language choice is kept. Only LANGUAGE_STORAGE_KEY is touched.
- *
- * Native: expo-secure-store (as the other per-device preferences). Web: the
- * dev-only SecureStore stand-in is in-memory on purpose (auth tokens), so this
- * harmless UI setting alone may use localStorage, guarded for SSR and for
- * browsers that block storage. Signing out does not clear this key.
+ * Only LANGUAGE_STORAGE_KEY is touched. Native: expo-secure-store. Web: the
+ * SecureStore stand-in is in-memory on purpose (auth), so this UI setting alone
+ * uses guarded localStorage. Signing out does not clear it.
  */
 
 import { LANGUAGE_STORAGE_KEY, type Language, type PreferenceStorage } from "./core";
