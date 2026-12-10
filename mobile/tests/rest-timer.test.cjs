@@ -314,6 +314,7 @@ function pillHarness({ registered, live = true, suppressions = 0 }) {
     'react-native': { Pressable: 'Pressable', StyleSheet: { create: value => value, hairlineWidth: 1 }, Text: 'Text', View: 'View' },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
     '../auth/AuthContext': { useAuth: () => ({ user: { id: 'user' } }) },
+    '../i18n': require('./support/screen-harness.cjs').englishI18n(),
     '../lightTheme': { light: {} },
     './restPreference': { formatRest: value => `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}` },
     './restTimerStore': { restTimerStore: store, pillOverlayAllowed: storeModule.pillOverlayAllowed, spokenDuration: storeModule.spokenDuration },

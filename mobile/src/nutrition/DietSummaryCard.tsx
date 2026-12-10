@@ -14,6 +14,8 @@
 
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from "react-native";
 
+import { useI18n, type Translator } from "../i18n";
+import type { MessageKey } from "../i18n/messages";
 import { light, lightMacro } from "../lightTheme";
 import type { DietGoals } from "./dietGoals";
 import {
@@ -27,18 +29,19 @@ import {
 // From this system text scale up, three macro columns no longer fit side by side.
 const STACK_MACROS_FROM_SCALE = 1.5;
 
-const MACROS: readonly { key: Exclude<NutrientKey, "calories">; label: string; color: string }[] = [
-  { key: "protein", label: "Protein", color: lightMacro.protein },
-  { key: "carbs", label: "Carbs", color: lightMacro.carbs },
-  { key: "fat", label: "Fat", color: lightMacro.fat },
+const MACROS: readonly { key: Exclude<NutrientKey, "calories">; label: MessageKey; color: string }[] = [
+  { key: "protein", label: "diet.protein", color: lightMacro.protein },
+  { key: "carbs", label: "diet.carbs", color: lightMacro.carbs },
+  { key: "fat", label: "diet.fat", color: lightMacro.fat },
 ];
 
-const MODE_LABEL: Record<SummaryMode, string> = { left: "Left", eaten: "Eaten" };
+const MODE_LABEL: Record<SummaryMode, MessageKey> = { left: "diet.left", eaten: "diet.eaten" };
 
-function spokenAmount(value: number | null, unit: string): string {
-  if (value === null) return "not set";
+function spokenAmount({ t }: Translator, value: number | null, unit: MessageKey): string {
+  if (value === null) return t("diet.notSetSpoken");
   const rounded = Math.round(value);
-  return `${rounded < 0 ? "minus " : ""}${Math.abs(rounded)} ${unit}`;
+  const amount = `${Math.abs(rounded)} ${t(unit)}`;
+  return rounded < 0 ? t("diet.minus", { amount }) : amount;
 }
 
 export function DietSummaryCard({
@@ -56,6 +59,8 @@ export function DietSummaryCard({
   /** Why the targets are not on screen yet ("loading" / "unavailable"), spoken instead of a value. */
   pending?: string | null;
 }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { fontScale } = useWindowDimensions();
   const stack = fontScale >= STACK_MACROS_FROM_SCALE;
   const interactive = totals !== null;
@@ -63,7 +68,7 @@ export function DietSummaryCard({
   const valueOf = (key: NutrientKey): number | null =>
     totals === null ? (targets?.[key] ?? null) : summaryValue(mode, key, targets, totals);
   // Left / Eaten only exists with consumption data; "Daily target" is stated once, top right.
-  const caption = interactive ? MODE_LABEL[mode] : null;
+  const caption = interactive ? t(MODE_LABEL[mode]) : null;
   const calories = valueOf("calories");
   const targetCalories = targets?.calories ?? null;
   const progress =
@@ -74,12 +79,12 @@ export function DietSummaryCard({
   const body = (
     <>
       <View style={styles.header}>
-        <Text style={styles.title}>Calories</Text>
+        <Text style={styles.title}>{t("diet.calories")}</Text>
         <View style={styles.targetBlock}>
-          <Text style={styles.caption}>Daily target</Text>
+          <Text style={styles.caption}>{t("diet.dailyTarget")}</Text>
           {interactive ? (
             <Text style={styles.targetValue}>
-              {targetCalories === null ? "Not set" : `${formatAmount(targetCalories)} kcal`}
+              {targetCalories === null ? t("diet.notSet") : `${formatAmount(targetCalories)} kcal`}
             </Text>
           ) : null}
         </View>
@@ -101,7 +106,7 @@ export function DietSummaryCard({
             <View key={key} style={[styles.macro, stack && styles.macroStacked]}>
               <View style={styles.macroHead}>
                 <View style={[styles.dot, { backgroundColor: color }]} />
-                <Text style={styles.macroLabel}>{label}</Text>
+                <Text style={styles.macroLabel}>{t(label)}</Text>
               </View>
               <Text style={[styles.macroValue, value === null && styles.missing]}>
                 {formatAmount(value)}
@@ -116,11 +121,16 @@ export function DietSummaryCard({
   );
 
   if (!interactive) {
-    const spoken = (key: NutrientKey, unit: string) => pending ?? spokenAmount(valueOf(key), unit);
+    const spoken = (key: NutrientKey, unit: MessageKey) => pending ?? spokenAmount(i18n, valueOf(key), unit);
     return (
       <View
         accessible
-        accessibilityLabel={`Calories. Daily target: ${spoken("calories", "kilocalories")}. Protein ${spoken("protein", "grams")}. Carbs ${spoken("carbs", "grams")}. Fat ${spoken("fat", "grams")}.`}
+        accessibilityLabel={t("diet.summaryA11y", {
+          calories: spoken("calories", "diet.kilocalories"),
+          protein: spoken("protein", "diet.grams"),
+          carbs: spoken("carbs", "diet.grams"),
+          fat: spoken("fat", "diet.grams"),
+        })}
         style={styles.card}
       >
         {body}
@@ -128,14 +138,22 @@ export function DietSummaryCard({
     );
   }
 
-  const word = MODE_LABEL[mode].toLowerCase();
-  const next = mode === "left" ? "eaten" : "left";
-  const target = pending ?? spokenAmount(targetCalories, "kilocalories");
+  const word = t(MODE_LABEL[mode]).toLocaleLowerCase(i18n.locale);
+  const next = t(MODE_LABEL[mode === "left" ? "eaten" : "left"]).toLocaleLowerCase(i18n.locale);
+  const target = pending ?? spokenAmount(i18n, targetCalories, "diet.kilocalories");
+  const amount = (key: NutrientKey, unit: MessageKey) => spokenAmount(i18n, valueOf(key), unit);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Calories ${word}: ${spokenAmount(valueOf("calories"), "kilocalories")}. Protein ${word}: ${spokenAmount(valueOf("protein"), "grams")}. Carbs ${word}: ${spokenAmount(valueOf("carbs"), "grams")}. Fat ${word}: ${spokenAmount(valueOf("fat"), "grams")}. Daily target: ${target}.`}
-      accessibilityHint={`Switches calories, protein, carbs and fat to ${next}`}
+      accessibilityLabel={t("diet.summaryModeA11y", {
+        mode: i18n.language === "tr" ? t(MODE_LABEL[mode]) : word,
+        calories: amount("calories", "diet.kilocalories"),
+        protein: amount("protein", "diet.grams"),
+        carbs: amount("carbs", "diet.grams"),
+        fat: amount("fat", "diet.grams"),
+        target,
+      })}
+      accessibilityHint={t("diet.summaryModeHint", { next })}
       onPress={onToggle}
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
     >

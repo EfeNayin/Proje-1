@@ -34,11 +34,12 @@ test('tab layout: Volume, History, Workout, Exercises and Diet are the tabs, all
   // Declared order is the visual order; the Profile and old Programs routes follow as hidden ones.
   assert.deepEqual(names, ['volume', 'history', 'index', 'exercises', 'diet', 'profile', 'programs']);
 
-  const titles = Object.fromEntries(screens.map((match) => [match[1], /title: "([^"]+)"/.exec(match[2])?.[1]]));
-  assert.deepEqual(
-    ['volume', 'history', 'index', 'exercises', 'diet'].map((name) => titles[name]),
-    ['Volume', 'History', 'Workout', 'Exercises', 'Diet'],
-  );
+  // Titles come from the shared resources: English keeps the product names, Turkish has its own.
+  const keys = Object.fromEntries(screens.map((match) => [match[1], /title: t\("([^"]+)"\)/.exec(match[2])?.[1]]));
+  const { en, tr } = require('./support/screen-harness.cjs').loadFile('src/i18n/messages.ts');
+  const tabs = ['volume', 'history', 'index', 'exercises', 'diet'];
+  assert.deepEqual(tabs.map((name) => en[keys[name]]), ['Volume', 'History', 'Workout', 'Exercises', 'Diet']);
+  assert.deepEqual(tabs.map((name) => tr[keys[name]]), ['Hacim', 'Geçmiş', 'Antrenman', 'Egzersizler', 'Beslenme']);
   assert.doesNotMatch(source, /title: "(Training|Programs|Start Workout)"/);
   assert.doesNotMatch(source, /romanTheme|\.\.\/theme"/);
   assert.match(source, /lightTheme/);
@@ -51,7 +52,7 @@ test('tab layout: Profile stays a registered route but is not a tab, and is neve
   assert.ok(fs.existsSync(path.join(__dirname, '..', 'app', '(app)', '(tabs)', 'profile.tsx')));
   const diet = fs.readFileSync(path.join(__dirname, '..', 'app', '(app)', '(tabs)', 'diet.tsx'), 'utf8');
   // Diet is a dashboard now (tests/diet-home.test.cjs); it still never redirects away.
-  assert.match(diet, /<TabTopBar\s+title="Diet"/);
+  assert.match(diet, /<TabTopBar\s+title=\{t\("tabs\.diet"\)\}/);
   assert.doesNotMatch(diet, /Redirect/);
 });
 
@@ -78,8 +79,8 @@ test('tab layout: labels keep one size and one line in the stock-height bar; all
   const [, middle] = /name="index"\s+options=\{\{([\s\S]*?)\}\}\s*\/>/.exec(source) ?? [];
   assert.ok(middle, 'index tab not found');
   // The short title is the visible label (the bar draws it on one line at size 10) and the spoken name.
-  assert.match(middle, /title: "Workout"/);
-  assert.match(middle, /tabBarAccessibilityLabel: "Workout"/);
+  assert.match(middle, /title: t\("tabs\.workout"\)/);
+  assert.match(middle, /tabBarAccessibilityLabel: t\("tabs\.workout"\)/);
   assert.match(middle, /tabBarButtonTestID: "tab-workout"/);
   // No special label component and no width bias: every tab is the same flex-1 item.
   assert.doesNotMatch(source, /tabBarLabel:|tabBarItemStyle:|TabLabel/);
@@ -88,10 +89,14 @@ test('tab layout: labels keep one size and one line in the stock-height bar; all
 
 test('tab layout: the Workout home heading is "Workout" while the actions keep their wording', () => {
   const home = fs.readFileSync(path.join(__dirname, '..', 'app', '(app)', '(tabs)', 'index.tsx'), 'utf8');
-  assert.match(home, /<TabTopBar title="Workout"/);
+  assert.match(home, /<TabTopBar title=\{t\("tabs\.workout"\)\}/);
   assert.doesNotMatch(home, /title="Start Workout"/);
-  assert.match(home, /Start an Empty Workout/);
-  assert.match(home, /Resume workout/);
+  assert.match(home, /t\("workout\.startEmpty"\)/);
+  assert.match(home, /t\("workout\.resume"\)/);
+  const { en } = require('./support/screen-harness.cjs').loadFile('src/i18n/messages.ts');
+  assert.equal(en['tabs.workout'], 'Workout');
+  assert.equal(en['workout.startEmpty'], 'Start an Empty Workout');
+  assert.equal(en['workout.resume'], 'Resume workout');
 });
 
 // ------------------------------------------------------------ the floating pill

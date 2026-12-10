@@ -25,6 +25,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import * as analyticsApi from "../../../src/api/analytics";
 import type { MuscleWeeklyVolume } from "../../../src/api/analytics";
+import { useI18n } from "../../../src/i18n";
+import type { MessageKey } from "../../../src/i18n/messages";
 import { light, lightStatus } from "../../../src/lightTheme";
 import { createWeeklyVolumeLoader, initialVolumeState } from "../../../src/volume/weeklyVolumeLoader";
 import {
@@ -38,10 +40,10 @@ import {
 const WEEKS_TO_LOAD = 8;
 const MIN_TOUCH = 44;
 
-const REGION_TITLES: Record<string, string> = {
-  upper: "Upper body",
-  lower: "Lower body",
-  core: "Core",
+const REGION_KEYS: Record<string, MessageKey> = {
+  upper: "region.upper",
+  lower: "region.lower",
+  core: "region.core",
 };
 
 /**
@@ -76,7 +78,8 @@ function LandmarkBar({ muscle }: { muscle: MuscleWeeklyVolume }) {
 }
 
 function MuscleRow({ muscle, divider }: { muscle: MuscleWeeklyVolume; divider: boolean }) {
-  const view = describeMuscle(muscle);
+  const i18n = useI18n();
+  const view = describeMuscle(muscle, i18n);
   const color = lightStatus[muscle.status].text;
 
   return (
@@ -88,7 +91,7 @@ function MuscleRow({ muscle, divider }: { muscle: MuscleWeeklyVolume; divider: b
         <View style={styles.count}>
           <Text style={styles.setCount}>{view.directSets}</Text>
           <Text style={styles.setUnit}>
-            {view.directSets === 1 ? "direct set" : "direct sets"}
+            {i18n.plural("volume.directSetUnit", view.directSets)}
           </Text>
         </View>
       </View>
@@ -112,7 +115,7 @@ function MuscleRow({ muscle, divider }: { muscle: MuscleWeeklyVolume; divider: b
           {/* Sets the muscle only assisted on: shown so a user does not "fix"
               low direct volume that pressing already covers, never counted. */}
           {view.indirectSets > 0 ? (
-            <Text style={styles.metaText}>+{view.indirectSets} indirect</Text>
+            <Text style={styles.metaText}>{i18n.t("volume.indirectShort", { count: view.indirectSets })}</Text>
           ) : null}
           {view.effectiveness !== null ? (
             <View style={styles.quality}>
@@ -137,6 +140,7 @@ function ErrorBlock({
   onRetry: () => void;
   prefix?: string;
 }) {
+  const { t } = useI18n();
   return (
     <View style={styles.errorBlock}>
       <Text
@@ -148,7 +152,7 @@ function ErrorBlock({
       </Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Try loading volume again"
+        accessibilityLabel={t("volume.retryA11y")}
         disabled={busy}
         style={styles.retryButton}
         onPress={onRetry}
@@ -156,7 +160,7 @@ function ErrorBlock({
         {busy ? (
           <ActivityIndicator color={light.text} size="small" />
         ) : (
-          <Text style={styles.retryText}>Try again</Text>
+          <Text style={styles.retryText}>{t("common.tryAgain")}</Text>
         )}
       </Pressable>
     </View>
@@ -164,6 +168,8 @@ function ErrorBlock({
 }
 
 export default function VolumeScreen() {
+  const i18n = useI18n();
+  const { t } = i18n;
   const router = useRouter();
   const insets = useSafeAreaInsets();
 
@@ -213,7 +219,7 @@ export default function VolumeScreen() {
     <View style={[styles.topBar, { paddingTop: insets.top }]}>
       <View style={styles.topBarRow}>
         <Text accessibilityRole="header" style={styles.topBarTitle}>
-          Volume
+          {t("tabs.volume")}
         </Text>
       </View>
     </View>
@@ -242,7 +248,7 @@ export default function VolumeScreen() {
               onRetry={() => void loader.load()}
             />
           ) : (
-            <Text style={styles.emptyText}>No weekly data yet.</Text>
+            <Text style={styles.emptyText}>{t("volume.noWeeklyData")}</Text>
           )}
         </View>
       </View>
@@ -254,8 +260,8 @@ export default function VolumeScreen() {
   const hasRecords = week.muscles.some((muscle) => muscle.direct_sets > 0 || muscle.involved_sets > 0);
   const olderDisabled = offset >= weeks.length - 1;
   const newerDisabled = offset === 0;
-  const range = formatWeekRange(week.week_start);
-  const title = formatWeekTitle(week.week_start, offset);
+  const range = formatWeekRange(week.week_start, i18n);
+  const title = formatWeekTitle(week.week_start, offset, i18n);
 
   return (
     <View style={styles.screen}>
@@ -276,7 +282,7 @@ export default function VolumeScreen() {
         <View style={styles.weekBar}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Earlier week"
+            accessibilityLabel={t("volume.earlierWeek")}
             accessibilityState={{ disabled: olderDisabled }}
             disabled={olderDisabled}
             style={styles.iconButton}
@@ -298,14 +304,14 @@ export default function VolumeScreen() {
             ) : null}
             <Text style={styles.weekSubtitle}>
               {trainedCount === 0
-                ? "No direct sets recorded"
-                : `${trainedCount} muscle${trainedCount === 1 ? "" : "s"} with direct sets`}
+                ? t("volume.noDirectSets")
+                : i18n.plural("volume.musclesWithDirect", trainedCount)}
             </Text>
           </View>
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Later week"
+            accessibilityLabel={t("volume.laterWeek")}
             accessibilityState={{ disabled: newerDisabled }}
             disabled={newerDisabled}
             style={styles.iconButton}
@@ -322,12 +328,12 @@ export default function VolumeScreen() {
         {offset > 0 ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Back to this week"
+            accessibilityLabel={t("volume.backToThisWeek")}
             style={styles.thisWeekButton}
             onPress={() => setSelectedStart(weeks[0].week_start)}
           >
             <Ionicons name="return-down-back" size={16} color={light.text} />
-            <Text style={styles.thisWeekText}>Back to this week</Text>
+            <Text style={styles.thisWeekText}>{t("volume.backToThisWeek")}</Text>
           </Pressable>
         ) : null}
 
@@ -336,7 +342,7 @@ export default function VolumeScreen() {
             message={state.error}
             busy={state.refreshing}
             onRetry={() => void loader.load()}
-            prefix="Showing the last loaded data. Could not refresh:"
+            prefix={t("volume.stalePrefix")}
           />
         ) : null}
 
@@ -347,7 +353,7 @@ export default function VolumeScreen() {
           onPress={() => setExplainOpen((open) => !open)}
         >
           <Ionicons name="information-circle-outline" size={20} color={light.textSecondary} />
-          <Text style={styles.explainTitle}>How volume is counted</Text>
+          <Text style={styles.explainTitle}>{t("volume.howCounted")}</Text>
           <Ionicons
             name={explainOpen ? "chevron-up" : "chevron-down"}
             size={18}
@@ -356,33 +362,24 @@ export default function VolumeScreen() {
         </Pressable>
         {explainOpen ? (
           <View style={styles.explainBody}>
-            <Text style={styles.explainText}>
-              Each number is the working sets in the week where the exercise lists the muscle as a
-              primary target (direct sets). Warm-up sets and sets with 0 reps are not counted.
-            </Text>
-            <Text style={styles.explainText}>
-              Sets where a muscle only assists are shown as “+N indirect” and are not added to the
-              count, because MEV, MAV and MRV already allow for that work.
-            </Text>
-            <Text style={styles.explainText}>
-              MEV, MAV and MRV are the reference values stored for each muscle, not personal
-              targets. Weeks start on Monday in your timezone.
-            </Text>
+            <Text style={styles.explainText}>{t("volume.explain1")}</Text>
+            <Text style={styles.explainText}>{t("volume.explain2")}</Text>
+            <Text style={styles.explainText}>{t("volume.explain3")}</Text>
           </View>
         ) : null}
 
         {!hasRecords ? (
           <View style={styles.emptyWeek}>
-            <Text style={styles.emptyWeekTitle}>No direct sets recorded</Text>
+            <Text style={styles.emptyWeekTitle}>{t("volume.noDirectSets")}</Text>
             <Text style={styles.emptyText}>
-              Sets logged in Training appear here once they are recorded for this week.
+              {t("volume.emptyWeekText")}
             </Text>
           </View>
         ) : (
           byRegion.map((group) => (
             <View key={group.region} style={styles.region}>
               <Text accessibilityRole="header" style={styles.regionTitle}>
-                {REGION_TITLES[group.region] ?? group.region}
+                {REGION_KEYS[group.region] ? t(REGION_KEYS[group.region]) : group.region}
               </Text>
               <View style={styles.regionGroup}>
                 {group.muscles.map((muscle, index) => (
@@ -400,14 +397,14 @@ export default function VolumeScreen() {
         {/* A way on to the review, deliberately quieter than the week's data. */}
         <Pressable
           accessibilityRole="button"
-          accessibilityHint="Opens the training review"
+          accessibilityHint={t("volume.diagnosisHint")}
           style={({ pressed }) => [styles.diagnosisEntry, pressed && styles.pressed]}
           onPress={() => router.push("/diagnosis")}
         >
           <View style={styles.diagnosisEntryText}>
-            <Text style={styles.diagnosisEntryTitle}>Why am I not growing?</Text>
+            <Text style={styles.diagnosisEntryTitle}>{t("volume.diagnosisTitle")}</Text>
             <Text style={styles.diagnosisEntrySubtitle}>
-              Volume, recovery and weight trend, combined
+              {t("volume.diagnosisSubtitle")}
             </Text>
           </View>
           <Ionicons name="chevron-forward" size={18} color={light.textSecondary} />

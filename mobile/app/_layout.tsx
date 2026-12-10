@@ -14,6 +14,7 @@ import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { AuthProvider, useAuth } from "../src/auth/AuthContext";
+import { LanguageProvider } from "../src/i18n";
 import { light } from "../src/lightTheme";
 import { initErrorReporting, wrapRoot } from "../src/monitoring/errorReporting";
 
@@ -57,11 +58,13 @@ function RootNavigator() {
 
 function RootLayout() {
   return (
+    <LanguageProvider>
     <AuthProvider>
       {/* The one status-bar owner: every screen is light, so dark icons everywhere. */}
       <StatusBar style="dark" />
       <RootNavigator />
     </AuthProvider>
+    </LanguageProvider>
   );
 }
 

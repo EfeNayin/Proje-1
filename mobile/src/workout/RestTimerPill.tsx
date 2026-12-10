@@ -21,9 +21,10 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useAuth } from "../auth/AuthContext";
+import { useI18n } from "../i18n";
 import { light } from "../lightTheme";
 import { formatRest } from "./restPreference";
-import { pillOverlayAllowed, restTimerStore, spokenDuration } from "./restTimerStore";
+import { pillOverlayAllowed, restTimerStore } from "./restTimerStore";
 import { useRestTimer } from "./useRestTimer";
 
 /**
@@ -67,11 +68,12 @@ function useReturnToWorkout(workoutId: string): () => void {
 
 function RestTimerPill({ workoutId, remaining }: { workoutId: string; remaining: number }) {
   const returnToWorkout = useReturnToWorkout(workoutId);
+  const { t, spokenDuration } = useI18n();
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Rest timer, ${spokenDuration(remaining)} remaining. Return to workout`}
+      accessibilityLabel={t("restTimer.a11yReturn", { duration: spokenDuration(remaining) })}
       // The countdown changes every second; reading it out each time would drown the screen reader.
       style={({ pressed }) => [styles.pill, pressed && styles.pillPressed]}
       onPress={returnToWorkout}
@@ -126,12 +128,13 @@ export function RestTimerOverlay() {
 export function RestCountdownChip() {
   const { user } = useAuth();
   const { remaining, live } = useRestTimer(user?.id);
+  const { t, spokenDuration } = useI18n();
   if (!live) return null;
 
   return (
     <View
       accessible
-      accessibilityLabel={`Rest timer, ${spokenDuration(remaining)} remaining`}
+      accessibilityLabel={t("restTimer.a11y", { duration: spokenDuration(remaining) })}
       style={styles.chip}
     >
       <Ionicons name="timer-outline" size={14} color={light.onPrimary} />

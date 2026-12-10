@@ -11,6 +11,7 @@ import {
   View,
 } from "react-native";
 
+import { useI18n } from "../i18n";
 import { light } from "../lightTheme";
 
 /**
@@ -39,6 +40,7 @@ const SLIDE_MS = 220;
 type Layout = { x: number; width: number };
 
 export function FloatingTabBar({ state, descriptors, navigation, insets }: BottomTabBarProps) {
+  const { t } = useI18n();
   const [layouts, setLayouts] = useState<Record<string, Layout>>({});
   const reduceMotion = useReduceMotion();
 
@@ -144,7 +146,7 @@ export function FloatingTabBar({ state, descriptors, navigation, insets }: Botto
             );
           const accessibilityLabel =
             options.tabBarAccessibilityLabel ??
-            (Platform.OS === "ios" ? `${title}, tab, ${index + 1} of ${visible.length}` : title);
+            (Platform.OS === "ios" ? t("tabs.a11y", { title, index: index + 1, count: visible.length }) : title);
 
           return (
             <Pressable

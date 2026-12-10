@@ -94,10 +94,11 @@ const OATS = (date, extra) => food('oats', date, 'Oatmeal', { calories: 380, pro
 const CHICKEN = (date, extra) => food('chicken', date, 'Chicken breast', { calories: 165, protein: 31, carbs: 0, fat: 3.6 }, { portion: 200, time: '13:10', ...extra });
 const seeded = () => [OATS('2026-11-23'), CHICKEN('2026-11-23'), food('other', '2026-11-24', 'Rice', { calories: 130, protein: 2.7, carbs: 28, fat: 0.3 })];
 
-function summaryCardModule(state) {
+function summaryCardModule(state, i18n) {
   return h.loadFile('src/nutrition/DietSummaryCard.tsx', {
     globals: { React: { createElement: h.createElement } },
     modules: {
+      ...(i18n ? { '../i18n': i18n } : {}),
       'react-native': h.reactNative({ useWindowDimensions: () => ({ fontScale: state.fontScale }) }),
       '../lightTheme': { light, lightMacro },
       './dietJournal': journalMath,
@@ -105,10 +106,34 @@ function summaryCardModule(state) {
   });
 }
 
+/** The real src/i18n (store + React binding) over an in-memory storage holding `saved`. */
+function realI18n(hooks, saved) {
+  const messages = h.loadFile('src/i18n/messages.ts');
+  const core = h.loadFile('src/i18n/core.ts', { modules: { './messages': messages } });
+  const values = new Map([['bodytrack.ui_language', saved]]);
+  return h.loadFile('src/i18n/index.ts', {
+    modules: {
+      'expo-localization': { getLocales: () => [{ languageTag: 'en-US' }], useLocales: () => [{ languageTag: 'en-US' }] },
+      'expo-secure-store': {
+        getItemAsync: async (key) => values.get(key) ?? null,
+        setItemAsync: async (key, value) => { values.set(key, value); },
+        deleteItemAsync: async (key) => { values.delete(key); },
+      },
+      react: hooks.hooks,
+      'react-native': { Platform: { OS: 'ios' } },
+      './core': core,
+      './storage': h.loadFile('src/i18n/storage.ts', { modules: { './core': core } }),
+    },
+  });
+}
+
 function dietWorld({ user = { id: 'u1', timezone: 'Europe/Istanbul' }, now = '2026-11-23T10:00:00Z',
   fetchGoals = async () => ({ calorie_goal: 2400, protein_goal_g: 180, carb_goal_g: 260, fat_goal_g: 70 }),
-  fontScale = 1, entries = [] } = {}) {
+  fontScale = 1, entries = [], savedLanguage = null } = {}) {
   const hooks = h.createHooks();
+  // By default the harness's fixed English i18n; with `savedLanguage` the real language store
+  // and React binding, on an English device with that manual choice saved.
+  const i18n = savedLanguage === null ? null : realI18n(hooks, savedLanguage);
   const pushes = [];
   const alerts = [];
   const state = { user, fetches: 0, fetchGoals, fontScale };
@@ -148,7 +173,8 @@ function dietWorld({ user = { id: 'u1', timezone: 'Europe/Istanbul' }, now = '20
       '../../../src/auth/AuthContext': { useAuth: () => ({ user: state.user }) },
       '../../../src/lightTheme': { light, lightMacro },
       '../../../src/navigation/TabTopBar': { TabTopBar: 'TabTopBar' },
-      '../../../src/nutrition/DietSummaryCard': summaryCardModule(state),
+      ...(i18n ? { '../../../src/i18n': i18n } : {}),
+      '../../../src/nutrition/DietSummaryCard': summaryCardModule(state, i18n),
       '../../../src/nutrition/dietGoals': dietGoals,
       '../../../src/nutrition/dietJournal': journalMath,
       '../../../src/nutrition/dietJournalStore': { dietJournalFor: () => journal },
@@ -156,7 +182,7 @@ function dietWorld({ user = { id: 'u1', timezone: 'Europe/Istanbul' }, now = '20
     },
   }).default;
   const world = {
-    hooks, pushes, alerts, state, clock, timers, appState, journal,
+    hooks, pushes, alerts, state, clock, timers, appState, journal, i18n,
     /** Moves the clock to `to` and fires every timer that has come due, in order (each may schedule the next). */
     advanceTo(to) {
       const target = new RealDate(to).getTime();
@@ -210,6 +236,67 @@ test('Diet shows seven real days with today selected first, and pressing a day s
   // The selected day is drawn in the capsule style, the others are not.
   assert.notDeepEqual(h.plain(days[3].props.style({ pressed: false })), h.plain(days[1].props.style({ pressed: false })));
   assert.equal(world.state.fetches, 1); // picking a day does not reload the goals
+});
+
+test('Turkish: loading and unavailable goals are spoken in Turkish, with no English status words', async () => {
+  const slow = h.deferred();
+  const world = dietWorld({ fetchGoals: () => slow.promise, savedLanguage: 'tr' });
+  await world.i18n.languageStore.hydrate();
+  let tree = await world.show();
+  assert.equal(world.header(tree).props.title, 'Beslenme');
+  const spoken = (t) => h.nodes(t).map((n) => n.props?.accessibilityLabel ?? '').filter((label) => label.startsWith('Kalori'));
+  assert.ok(h.texts(tree).includes('Hedeflerin yükleniyor…'));
+  assert.ok(spoken(tree).some((label) => label.includes('Günlük hedef: yükleniyor.')), spoken(tree).join(' | '));
+  assert.ok(spoken(tree).some((label) => label.includes('Protein yükleniyor.')));
+  for (const label of spoken(tree)) assert.doesNotMatch(label, /loading|unavailable|Daily target/);
+
+  slow.reject(new Error('Offline'));
+  await h.settle();
+  tree = world.render();
+  assert.ok(h.texts(tree).join(' ').includes('Hedeflerin yüklenemedi. Offline'));
+  assert.ok(spoken(tree).some((label) => label.includes('Günlük hedef: kullanılamıyor.')), spoken(tree).join(' | '));
+  for (const label of spoken(tree)) assert.doesNotMatch(label, /loading|unavailable|Daily target/);
+});
+
+test('switching EN -> TR -> EN keeps the picked day, the Left/Eaten mode and the machine dates', async () => {
+  const world = dietWorld({ savedLanguage: 'en', entries: seeded() });
+  await world.i18n.languageStore.hydrate();
+  let tree = await world.show();
+  const days = (t) => h.nodes(t).filter((n) => n.type === 'Pressable' && n.props.accessibilityState?.selected !== undefined);
+  const selectedIndex = (t) => days(t).findIndex((d) => d.props.accessibilityState.selected);
+  // The Left/Eaten toggle in either language (its hint names the switch).
+  const card = (t) => h.texts(h.nodes(t).find((n) => n.type === 'Pressable' && /^(Switches|Kalori, protein)/.test(n.props.accessibilityHint ?? '')));
+  const journalLabel = (t) => h.nodes(t).find((n) => /^(Meal journal|Öğün günlüğü), /.test(n.props?.accessibilityLabel ?? '')).props.accessibilityLabel;
+  assert.equal(days(tree).length, 7);
+  days(tree)[1].props.onPress(); // Tuesday 24 Nov
+  tree = world.render();
+  world.toggles(tree)[0].props.onPress(); // Left -> Eaten
+  tree = world.render();
+  assert.equal(selectedIndex(tree), 1);
+  assert.equal(journalLabel(tree), 'Meal journal, Tuesday, November 24, 2026');
+  const eatenEn = card(tree);
+  assert.ok(eatenEn.includes('Eaten'));
+  assert.ok(eatenEn.includes('130'), `Tuesday's eaten calories: ${eatenEn.join(' | ')}`);
+  const fetches = world.state.fetches;
+
+  assert.equal(await world.i18n.languageStore.setPreference('tr'), true);
+  tree = world.render();
+  assert.equal(world.header(tree).props.title, 'Beslenme');
+  assert.equal(selectedIndex(tree), 1, 'the picked day is kept');
+  assert.equal(journalLabel(tree), 'Öğün günlüğü, 24 Kasım 2026 Salı');
+  assert.deepEqual(days(tree).map((d) => h.texts(d)[0]), ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']);
+  assert.deepEqual(days(tree).map((d) => h.texts(d)[1]), ['23', '24', '25', '26', '27', '28', '29']);
+  const eatenTr = card(tree);
+  assert.ok(eatenTr.includes('Yenen'), `still on Eaten: ${eatenTr.join(' | ')}`);
+  // Same numbers: only the words differ.
+  assert.deepEqual(eatenTr.filter((text) => /\d/.test(text)), eatenEn.filter((text) => /\d/.test(text)));
+
+  assert.equal(await world.i18n.languageStore.setPreference('en'), true);
+  tree = world.render();
+  assert.equal(selectedIndex(tree), 1);
+  assert.equal(journalLabel(tree), 'Meal journal, Tuesday, November 24, 2026');
+  assert.deepEqual(card(tree), eatenEn, 'same numbers and mode as before the switches');
+  assert.equal(world.state.fetches, fetches, 'a language switch does not reload the goals');
 });
 
 test('there is no separate Today / date caption under the week selector, no counter, no streak', async () => {

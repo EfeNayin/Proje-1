@@ -9,23 +9,10 @@
  * Weeks start on Monday, as on the Volume tab.
  */
 
+import { EN, type Translator } from "../i18n/core";
+
 export type CalendarDate = string;
 
-const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-const MONTHS = [
-  "January",
-  "February",
-  "March",
-  "April",
-  "May",
-  "June",
-  "July",
-  "August",
-  "September",
-  "October",
-  "November",
-  "December",
-];
 
 const pad = (value: number, length = 2) => String(value).padStart(length, "0");
 
@@ -90,25 +77,28 @@ export type WeekDay = {
 };
 
 /** Monday to Sunday of the week that contains `today`. */
-export function weekContaining(today: CalendarDate): WeekDay[] {
+export function weekContaining(today: CalendarDate, i18n: Translator = EN): WeekDay[] {
   const monday = startOfWeek(today);
-  return WEEKDAYS.map((name, index) => {
+  return Array.from({ length: 7 }, (_unused, index) => {
     const date = addDays(monday, index);
     return {
       date,
-      weekday: name.slice(0, 3),
+      weekday: i18n.weekday(index, "short"),
       dayOfMonth: parse(date).getUTCDate(),
       isToday: date === today,
       isFuture: date > today,
-      longLabel: formatLong(date),
+      longLabel: formatLong(date, i18n),
     };
   });
 }
 
 /** "Monday, November 23, 2026" */
-export function formatLong(date: CalendarDate): string {
+export function formatLong(date: CalendarDate, i18n: Translator = EN): string {
   const parsed = parse(date);
-  return `${WEEKDAYS[weekdayIndex(date)]}, ${MONTHS[parsed.getUTCMonth()]} ${parsed.getUTCDate()}, ${parsed.getUTCFullYear()}`;
+  const weekday = i18n.weekday(weekdayIndex(date), "long");
+  const month = i18n.month(parsed.getUTCMonth(), "long");
+  if (i18n.language === "tr") return `${parsed.getUTCDate()} ${month} ${parsed.getUTCFullYear()} ${weekday}`;
+  return `${weekday}, ${month} ${parsed.getUTCDate()}, ${parsed.getUTCFullYear()}`;
 }
 
 /**
@@ -116,12 +106,18 @@ export function formatLong(date: CalendarDate): string {
  * "Yesterday · …", "Tomorrow · …", otherwise "Sat, Nov 21"; the year is added when it is
  * not the current one.
  */
-export function formatMealContext(date: CalendarDate, today: CalendarDate): string {
+export function formatMealContext(date: CalendarDate, today: CalendarDate, i18n: Translator = EN): string {
   const parsed = parse(date);
-  const short = `${WEEKDAYS[weekdayIndex(date)].slice(0, 3)}, ${MONTHS[parsed.getUTCMonth()].slice(0, 3)} ${parsed.getUTCDate()}`;
-  const withYear = parsed.getUTCFullYear() === parse(today).getUTCFullYear() ? short : `${short}, ${parsed.getUTCFullYear()}`;
-  if (date === today) return `Today · ${withYear}`;
-  if (date === addDays(today, -1)) return `Yesterday · ${withYear}`;
-  if (date === addDays(today, 1)) return `Tomorrow · ${withYear}`;
+  const weekday = i18n.weekday(weekdayIndex(date), "short");
+  const month = i18n.month(parsed.getUTCMonth(), "short");
+  const turkish = i18n.language === "tr";
+  const short = turkish
+    ? `${weekday}, ${parsed.getUTCDate()} ${month}`
+    : `${weekday}, ${month} ${parsed.getUTCDate()}`;
+  const sameYear = parsed.getUTCFullYear() === parse(today).getUTCFullYear();
+  const withYear = sameYear ? short : `${short}${turkish ? "" : ","} ${parsed.getUTCFullYear()}`;
+  if (date === today) return `${i18n.t("common.today")} · ${withYear}`;
+  if (date === addDays(today, -1)) return `${i18n.t("common.yesterday")} · ${withYear}`;
+  if (date === addDays(today, 1)) return `${i18n.t("common.tomorrow")} · ${withYear}`;
   return withYear;
 }

@@ -22,6 +22,7 @@
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 
+import { useI18n } from "../i18n";
 import { light } from "../lightTheme";
 
 const MIN_TOUCH = 44;
@@ -60,6 +61,7 @@ export function FilterPanel({
   onApply: () => void;
   onDismiss: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={onDismiss}>
       {/* A Modal is its own native window: it needs its own safe-area provider. */}
@@ -79,12 +81,12 @@ export function FilterPanel({
               </Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Close ${title}`}
+                accessibilityLabel={t("exercises.closePanel", { title })}
                 hitSlop={8}
                 style={styles.close}
                 onPress={onDismiss}
               >
-                <Text style={styles.closeText}>Close</Text>
+                <Text style={styles.closeText}>{t("common.close")}</Text>
               </Pressable>
             </View>
 
@@ -115,7 +117,7 @@ export function FilterPanel({
                     style={styles.retry}
                     onPress={onRetry}
                   >
-                    <Text style={styles.retryText}>Try again</Text>
+                    <Text style={styles.retryText}>{t("common.tryAgain")}</Text>
                   </Pressable>
                 </View>
               ) : (
@@ -144,13 +146,13 @@ export function FilterPanel({
             <View style={styles.actions}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Clear Filters"
+                accessibilityLabel={t("exercises.clearFilters")}
                 accessibilityState={{ disabled: value === null }}
                 disabled={value === null}
                 style={({ pressed }) => [styles.action, styles.secondary, pressed && styles.pressed]}
                 onPress={() => onChange(null)}
               >
-                <Text style={[styles.secondaryText, value === null && styles.disabledText]}>Clear Filters</Text>
+                <Text style={[styles.secondaryText, value === null && styles.disabledText]}>{t("exercises.clearFilters")}</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"

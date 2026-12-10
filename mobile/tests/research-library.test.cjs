@@ -422,7 +422,8 @@ test('the live PubMed feed is untouched in behaviour and is not queried by the l
 test('the Start Workout home keeps its Research entry', () => {
   const home = read('app/(app)/(tabs)/index.tsx');
   assert.match(home, /router\.push\("\/research"\)/);
-  assert.match(home, /Research, explore training research/);
+  assert.match(home, /accessibilityLabel=\{t\("workout\.researchA11y"\)\}/);
+  assert.equal(loadTs('src/i18n/messages.ts').en['workout.researchA11y'], 'Research, explore training research');
 });
 
 test('the library is independent of the personal analysis', () => {

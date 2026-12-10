@@ -12,6 +12,7 @@ import type { ImageSource } from "expo-image";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import type { ExerciseSummary } from "../api/exercises";
+import { useI18n } from "../i18n";
 import { light } from "../lightTheme";
 import { primaryMuscleLabel } from "./exerciseFilters";
 
@@ -52,7 +53,8 @@ export function ExerciseRow({
   onPress: () => void;
   onInfo: () => void;
 }) {
-  const muscles = primaryMuscleLabel(exercise);
+  const i18n = useI18n();
+  const muscles = primaryMuscleLabel(exercise, i18n);
   return (
     <View
       style={[
@@ -64,7 +66,7 @@ export function ExerciseRow({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={muscles ? `${exercise.name}, ${muscles}` : exercise.name}
-        accessibilityHint={mode === "select" ? "Adds this exercise" : "Opens the exercise details"}
+        accessibilityHint={i18n.t(mode === "select" ? "exercises.hintSelect" : "exercises.hintBrowse")}
         style={({ pressed }) => [styles.main, first && styles.mainFirst, last && styles.mainLast, pressed && styles.pressed]}
         onPress={onPress}
       >
@@ -79,7 +81,7 @@ export function ExerciseRow({
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`How to perform ${exercise.name}`}
+        accessibilityLabel={i18n.t("exercises.howTo", { name: exercise.name })}
         hitSlop={4}
         // Visible feedback: a touch that reached the button always shows.
         style={({ pressed }) => [styles.info, last && styles.infoLast, first && styles.infoFirst, pressed && styles.pressed]}

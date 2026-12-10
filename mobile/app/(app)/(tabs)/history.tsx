@@ -29,6 +29,7 @@ import {
 } from "react-native";
 
 import * as workoutsApi from "../../../src/api/workouts";
+import { useI18n } from "../../../src/i18n";
 import { light } from "../../../src/lightTheme";
 import { TabTopBar } from "../../../src/navigation/TabTopBar";
 import { DietHistory } from "../../../src/nutrition/DietHistory";
@@ -47,11 +48,12 @@ function SectionSwitch({
   value: HistorySection;
   onChange: (section: HistorySection) => void;
 }) {
+  const { t } = useI18n();
   return (
     <View style={styles.switchRow}>
       {(["workouts", "diet"] as const).map((section) => {
         const selected = value === section;
-        const label = section === "workouts" ? "Workouts" : "Diet";
+        const label = t(section === "workouts" ? "history.workouts" : "history.diet");
         return (
           <Pressable
             key={section}
@@ -70,6 +72,8 @@ function SectionSwitch({
 }
 
 export default function HistoryScreen() {
+  const i18n = useI18n();
+  const { t } = i18n;
   const router = useRouter();
   const [history] = useState(() => createWorkoutHistory(workoutsApi.listWorkouts));
   const { items, loading, loadingMore, hasMore, error } = useSyncExternalStore(
@@ -93,7 +97,7 @@ export default function HistoryScreen() {
   );
 
   // Hidden rows (the session in progress) are dropped here, after paging.
-  const sections = useMemo(() => historySections(items), [items]);
+  const sections = useMemo(() => historySections(items, new Date(), i18n), [items, i18n]);
   const visibleCount = useMemo(
     () => sections.reduce((count, section) => count + section.data.length, 0),
     [sections],
@@ -109,7 +113,7 @@ export default function HistoryScreen() {
   if (section === "diet") {
     return (
       <View style={styles.screen}>
-        <TabTopBar title="History" />
+        <TabTopBar title={t("tabs.history")} />
         <SectionSwitch value={section} onChange={setSection} />
         <DietHistory />
       </View>
@@ -119,10 +123,10 @@ export default function HistoryScreen() {
   if (loading && items.length === 0) {
     return (
       <View style={styles.screen}>
-        <TabTopBar title="History" />
+        <TabTopBar title={t("tabs.history")} />
         <SectionSwitch value={section} onChange={setSection} />
         <View style={styles.centered}>
-          <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading workouts" />
+          <ActivityIndicator color={light.textSecondary} accessibilityLabel={t("history.loadingWorkouts")} />
         </View>
       </View>
     );
@@ -130,7 +134,7 @@ export default function HistoryScreen() {
 
   return (
     <View style={styles.screen}>
-      <TabTopBar title="History" />
+      <TabTopBar title={t("tabs.history")} />
       <SectionSwitch value={section} onChange={setSection} />
       <SectionList
         style={styles.list}
@@ -153,15 +157,15 @@ export default function HistoryScreen() {
           error === "refresh" ? (
             <View style={styles.errorBanner}>
               <Text accessibilityRole="alert" style={styles.errorText}>
-                Could not refresh your history.
+                {t("history.refreshError")}
               </Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Try refreshing history again"
+                accessibilityLabel={t("history.retryRefresh")}
                 style={styles.retry}
                 onPress={() => void history.refresh()}
               >
-                <Text style={styles.retryText}>Try again</Text>
+                <Text style={styles.retryText}>{t("common.tryAgain")}</Text>
               </Pressable>
             </View>
           ) : null
@@ -171,8 +175,8 @@ export default function HistoryScreen() {
           // hidden rows is not "no history".
           !error && !loading && !hasMore ? (
             <View style={styles.empty}>
-              <Text style={styles.emptyTitle}>No completed workouts yet</Text>
-              <Text style={styles.emptyText}>Finish a workout and it will show up here.</Text>
+              <Text style={styles.emptyTitle}>{t("history.emptyTitle")}</Text>
+              <Text style={styles.emptyText}>{t("history.emptyText")}</Text>
             </View>
           ) : null
         }
@@ -181,43 +185,43 @@ export default function HistoryScreen() {
             {error === "more" ? (
               <>
                 <Text accessibilityRole="alert" style={styles.errorText}>
-                  Could not load older workouts.
+                  {t("history.olderError")}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Try loading older workouts again"
+                  accessibilityLabel={t("history.retryOlder")}
                   style={styles.retry}
                   onPress={() => void history.loadMore(true)}
                 >
-                  <Text style={styles.retryText}>Try again</Text>
+                  <Text style={styles.retryText}>{t("common.tryAgain")}</Text>
                 </Pressable>
               </>
             ) : loadingMore ? (
-              <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading older workouts" />
+              <ActivityIndicator color={light.textSecondary} accessibilityLabel={t("history.loadingOlder")} />
             ) : !error && !loading && hasMore ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Load older workouts"
+                accessibilityLabel={t("history.loadOlder")}
                 style={styles.retry}
                 onPress={() => void history.loadMore()}
               >
-                <Text style={styles.retryText}>Load older workouts</Text>
+                <Text style={styles.retryText}>{t("history.loadOlder")}</Text>
               </Pressable>
             ) : !error && !loading && visibleCount > 0 ? (
-              <Text style={styles.caption}>All workouts loaded</Text>
+              <Text style={styles.caption}>{t("history.allLoaded")}</Text>
             ) : null}
           </View>
         }
         renderSectionHeader={({ section }) => <Text style={styles.dayHeader}>{section.title}</Text>}
         renderItem={({ item, index, section }) => {
-          const meta = cardMetaFor(item);
-          const title = item.title ?? "Workout";
+          const meta = cardMetaFor(item, i18n);
+          const title = item.title ?? t("history.untitled");
           const first = index === 0;
           const last = index === section.data.length - 1;
           return (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`${title}, ${meta.text}, ${item.total_sets} sets`}
+              accessibilityLabel={i18n.plural("history.rowA11y", item.total_sets, { title, meta: meta.text })}
               style={({ pressed }) => [
                 styles.workoutRow,
                 first && styles.rowFirst,
@@ -241,7 +245,7 @@ export default function HistoryScreen() {
                     weight, so a leg day always dwarfs an arm day regardless
                     of how good either was. */}
                 <Text style={styles.workoutSets}>{item.total_sets}</Text>
-                <Text style={styles.caption}>sets</Text>
+                <Text style={styles.caption}>{t("history.setsCaption")}</Text>
               </View>
               <Ionicons name="chevron-forward" size={16} color={light.textSecondary} />
             </Pressable>
