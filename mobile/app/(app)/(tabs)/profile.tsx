@@ -141,7 +141,7 @@ export default function ProfileScreen() {
     <View style={[styles.topBar, { paddingTop: insets.top }]}>
       <View style={styles.topBarRow}>
         <Text accessibilityRole="header" style={styles.topBarTitle}>
-          Profile
+          {t("profile.title")}
         </Text>
       </View>
     </View>

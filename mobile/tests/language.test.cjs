@@ -287,7 +287,7 @@ test('the Profile language picker: row, options, selection, cancel, and switchin
   assert.equal(modal(tree).props.visible, false);
 });
 
-test('a tab re-renders in the new language in place, keeping its own state', async () => {
+test('a tab title switches in place: the saved Turkish choice beats the device, then English applies', async () => {
   const { hooks, i18n } = binding({ device: 'en-US', initial: { [KEY]: 'tr' } });
   await i18n.languageStore.hydrate();
   const screen = h.loadFile('app/(app)/(tabs)/exercises.tsx', {
@@ -303,15 +303,118 @@ test('a tab re-renders in the new language in place, keeping its own state', asy
     },
   }).default;
   const title = (tree) => h.nodes(tree).find((node) => node.type === 'TabTopBar').props.title;
-  const first = hooks.render(screen);
-  assert.equal(title(first), 'Egzersizler', 'the saved Turkish choice beats the English device');
-  const browserBefore = h.nodes(first).find((node) => node.type === 'ExerciseBrowser').props.onRowPress;
-
+  assert.equal(title(hooks.render(screen)), 'Egzersizler', 'the saved Turkish choice beats the English device');
   await i18n.languageStore.setPreference('en');
-  const second = hooks.render(screen);
-  assert.equal(title(second), 'Exercises');
-  // Same hook slots, same handlers: nothing was remounted by the switch.
-  assert.equal(h.nodes(second).find((node) => node.type === 'ExerciseBrowser').props.onRowPress.toString(), browserBefore.toString());
+  assert.equal(title(hooks.render(screen)), 'Exercises');
+});
+
+test('the live rest timer keeps its countdown through EN -> TR -> EN; only the spoken label changes', async () => {
+  const { hooks, i18n } = binding({ device: 'en-US' });
+  await i18n.languageStore.hydrate();
+  const NOW = Date.UTC(2026, 11, 10, 9, 0, 0);
+  const timerStore = h.loadFile('src/workout/restTimerStore.ts');
+  // The countdown started 18 s ago and runs for 90 s, so 72 s (1:12) are left.
+  const timers = timerStore.createRestTimerStore(() => NOW - 18_000);
+  assert.equal(timers.start({ userId: 'user', workoutId: 'workout' }, 90), true);
+  const startedTimer = timers.getSnapshot().timer;
+  const intervals = [];
+  const fakeClock = { now: () => NOW };
+  const useRestTimer = h.loadFile('src/workout/useRestTimer.ts', {
+    globals: { Date: fakeClock, setInterval: (fn) => { intervals.push(fn); return intervals.length; }, clearInterval() {} },
+    modules: {
+      react: hooks.hooks,
+      'react-native': h.reactNative({ AppState: { addEventListener: () => ({ remove() {} }) } }),
+      './restTimerStore': { ...timerStore, restTimerStore: timers },
+    },
+  });
+  const pill = h.loadFile('src/workout/RestTimerPill.tsx', {
+    globals: { React: { createElement: h.createElement }, setTimeout: () => 1, clearTimeout() {} },
+    modules: {
+      react: hooks.hooks,
+      'expo-router': { useRouter: () => ({ push() {}, dismissTo() {} }), useSegments: () => ['(app)', '(tabs)', 'volume'], useGlobalSearchParams: () => ({}) },
+      '@expo/vector-icons': { Ionicons: 'Ionicons' },
+      'react-native': h.reactNative(),
+      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 34 }) },
+      '../auth/AuthContext': { useAuth: () => ({ user: { id: 'user' } }) },
+      '../i18n': i18n,
+      '../lightTheme': { light: {} },
+      './restPreference': { formatRest: (value) => `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}` },
+      './restTimerStore': { ...timerStore, restTimerStore: timers },
+      './useRestTimer': useRestTimer,
+    },
+  });
+  const view = () => {
+    const strip = h.expand(hooks.render(pill.RestTimerStrip));
+    const button = h.nodes(strip).find((node) => node.type === 'Pressable');
+    assert.ok(button, 'the strip shows a running countdown');
+    return { label: button.props.accessibilityLabel, time: h.texts(button).join('') };
+  };
+  const countdownIsUntouched = () => {
+    const timer = timers.getSnapshot().timer;
+    assert.equal(timer, startedTimer, 'the same timer object: not restarted, stopped or replaced');
+    assert.deepEqual(h.plain(timer), { userId: 'user', workoutId: 'workout', startedAt: NOW - 18_000, durationSeconds: 90 });
+  };
+
+  assert.deepEqual(view(), { label: 'Rest timer, 1 minute 12 seconds remaining. Return to workout', time: '1:12' });
+
+  assert.equal(await i18n.languageStore.setPreference('tr'), true);
+  assert.deepEqual(view(), { label: 'Dinlenme sayacı, 1 dakika 12 saniye kaldı. Antrenmana dön', time: '1:12' });
+  countdownIsUntouched();
+
+  assert.equal(await i18n.languageStore.setPreference('en'), true);
+  assert.deepEqual(view(), { label: 'Rest timer, 1 minute 12 seconds remaining. Return to workout', time: '1:12' });
+  countdownIsUntouched();
+  // A tick after the switches still counts from the original start.
+  fakeClock.now = () => NOW + 2_000;
+  intervals.at(-1)();
+  assert.deepEqual(view(), { label: 'Rest timer, 1 minute 10 seconds remaining. Return to workout', time: '1:10' });
+});
+
+test('the Profile header reads Profil in Turkish and Profile in English', async () => {
+  const { hooks, i18n } = binding({ device: 'tr-TR' });
+  await i18n.languageStore.hydrate();
+  const Profile = h.loadFile('app/(app)/(tabs)/profile.tsx', {
+    globals: { React: { createElement: h.createElement, Fragment: 'Fragment' } },
+    modules: {
+      '@expo/vector-icons': { Ionicons: 'Ionicons' },
+      'expo-router': { useFocusEffect: hooks.hooks.useFocusEffect, useRouter: () => ({ push() {} }) },
+      react: hooks.hooks,
+      'react-native': h.reactNative(),
+      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+      '../../../src/i18n': i18n,
+      '../../../src/profile/LanguagePicker': { LanguageSetting: () => null },
+      '../../../src/api/auth': { fullName: () => 'Test User', initials: () => 'TU' },
+      '../../../src/api/body': { fetchBodySummary: async () => ({}) },
+      '../../../src/auth/AuthContext': {
+        useAuth: () => ({
+          user: { id: 'u1', username: 'tester', email: 'a@b.c', weight_unit: 'kg', coach_enabled: false },
+          signOut: async () => {}, refreshProfile: async () => {},
+        }),
+      },
+      '../../../src/features': { COACHING_ENABLED: false },
+      '../../../src/lightTheme': { light: {} },
+      '../../../src/profile/bodySummaryLoader': {
+        createBodySummaryLoader: () => ({ load: async () => {}, invalidate() {} }),
+        initialBodySummaryState: { userId: null, summary: null, loading: false, error: null },
+      },
+      '../../../src/profile/profilePresentation': { describeLatestWeight: () => null },
+      '../../../src/profile/signOutAction': { createSignOutAction: () => async () => ({ kind: 'ignored' }) },
+    },
+  }).default;
+  const header = () => {
+    const tree = h.expand(hooks.render(Profile, {}));
+    const headers = h.nodes(tree).filter((node) => node.props?.accessibilityRole === 'header');
+    return { first: h.texts(headers[0]).join(''), texts: h.texts(tree) };
+  };
+  let shown = header();
+  assert.equal(shown.first, 'Profil');
+  assert.ok(shown.texts.includes('Hesap'));
+  assert.ok(shown.texts.includes('Sign out'), 'the rest of Profile stays English in this phase');
+
+  assert.equal(await i18n.languageStore.setPreference('en'), true);
+  shown = header();
+  assert.equal(shown.first, 'Profile');
+  assert.ok(shown.texts.includes('Account'));
 });
 
 test('source check: the language code touches no workout/timer/draft state and the provider has no remount key', () => {

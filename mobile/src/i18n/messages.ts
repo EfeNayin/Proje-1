@@ -32,6 +32,7 @@ export const en = {
   "language.device": "Device language",
   "language.deviceDetail": "Currently {language}",
   "language.saveFailed": "Your choice applies now, but it could not be saved on this device. Try again.",
+  "profile.title": "Profile",
   "profile.account": "Account",
 
   "region.upper": "Upper body",
@@ -203,6 +204,8 @@ export const en = {
   "diet.retryGoals": "Try loading goals again",
   "diet.loadingGoals": "Loading your goals",
   "diet.loadingGoalsCaption": "Loading your goals…",
+  "diet.pendingLoading": "loading",
+  "diet.pendingUnavailable": "unavailable",
   "diet.noGoals": "No daily goals saved yet.",
   "diet.entryA11y": "{name}, {detail}, {kcal} kilocalories",
   "diet.entryHint": "Edit portion or delete",
@@ -257,6 +260,7 @@ export const tr: Messages = {
   "language.device": "Cihaz dili",
   "language.deviceDetail": "Şu an {language}",
   "language.saveFailed": "Seçimin şimdi uygulandı ama bu cihaza kaydedilemedi. Tekrar dene.",
+  "profile.title": "Profil",
   "profile.account": "Hesap",
 
   "region.upper": "Üst vücut",
@@ -428,6 +432,8 @@ export const tr: Messages = {
   "diet.retryGoals": "Hedefleri yüklemeyi tekrar dene",
   "diet.loadingGoals": "Hedeflerin yükleniyor",
   "diet.loadingGoalsCaption": "Hedeflerin yükleniyor…",
+  "diet.pendingLoading": "yükleniyor",
+  "diet.pendingUnavailable": "kullanılamıyor",
   "diet.noGoals": "Henüz günlük hedef kaydedilmedi.",
   "diet.entryA11y": "{name}, {detail}, {kcal} kilokalori",
   "diet.entryHint": "Porsiyonu düzenle veya sil",

@@ -146,7 +146,8 @@ export default function DietScreen() {
   };
 
   // Why a value is not on screen yet (it is a dash either way, but it is spoken differently).
-  const pending = goals === null ? (error ? "unavailable" : "loading") : null;
+  const pending =
+    goals === null ? t(error ? "diet.pendingUnavailable" : "diet.pendingLoading") : null;
   const goalsAction = goals !== null && !hasAnyGoal(goals) ? t("diet.setGoals") : t("diet.targets");
 
   const dayEntries = entriesOn(entries, selected);
