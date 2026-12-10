@@ -2,7 +2,7 @@
   "expo": {
     "name": "Aures",
     "slug": "aures",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "orientation": "portrait",
     "runtimeVersion": {
       "policy": "appVersion"
@@ -51,7 +51,15 @@
         }
       ],
       "expo-secure-store",
-      "expo-localization"
+      "expo-localization",
+      [
+        "@sentry/react-native/expo",
+        {
+          "url": "https://sentry.io/",
+          "organization": "ironhero",
+          "project": "ironhero-mobile"
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

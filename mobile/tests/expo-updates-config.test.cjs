@@ -216,3 +216,26 @@ test('the check only reads: environment list, runtime resolve, build list and gi
   ];
   for (const command of commands) assert.ok(allowed.some((pattern) => pattern.test(command)), command);
 });
+
+// Task 005 added a native SDK (@sentry/react-native and its config plugin). The installed
+// TestFlight Aures 1.0.0 (5) does not contain it, so its JavaScript must never reach that
+// build: the version moved to 1.0.1, the appVersion policy gives the update runtime 1.0.1, and
+// the pre-publish check refuses a target build that still has runtime 1.0.0.
+test('the Sentry native SDK is isolated from Build 5 (runtime 1.0.0) by a new app version', () => {
+  assert.ok(pkg.dependencies['@sentry/react-native'], 'the native SDK is a dependency');
+  assert.ok(app.plugins.some((entry) => Array.isArray(entry) && entry[0] === '@sentry/react-native/expo'));
+  assert.notEqual(app.version, '1.0.0');
+  assert.deepEqual(app.runtimeVersion, { policy: 'appVersion' });
+
+  const intended = app.version; // what runtimeversion:resolve gives under the appVersion policy
+  const result = target({ intended, appVersion: app.version, builds: [build(5, '1.0.0')], changedFiles: ['package.json', 'app.json'] });
+  assert.equal(result.problems.length, 1);
+  assert.match(result.problems[0], /Runtime mismatch/);
+  assert.match(result.problems[0], /build 5/);
+  assert.ok(result.warnings.some((w) => /package\.json, app\.json/.test(w)));
+
+  // Only a new build made with this version can receive it.
+  const ok = target({ intended, appVersion: app.version, builds: [build(6, app.version, { appVersion: app.version }), build(5, '1.0.0')] });
+  assert.deepEqual(ok.problems, []);
+  assert.ok(ok.warnings.some((w) => /build 5 \(runtime 1\.0\.0\)/.test(w)));
+});

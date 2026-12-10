@@ -4,6 +4,9 @@
  * Wraps everything in the auth provider and holds the app on a spinner while
  * the stored session is verified, so a signed-in user never sees the login
  * screen flash on launch.
+ *
+ * Error reporting starts here, once, before anything renders; it stays off
+ * without EXPO_PUBLIC_SENTRY_DSN (src/monitoring/errorReporting.ts).
  */
 
 import { Stack } from "expo-router";
@@ -12,6 +15,9 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-nati
 
 import { AuthProvider, useAuth } from "../src/auth/AuthContext";
 import { light } from "../src/lightTheme";
+import { initErrorReporting, wrapRoot } from "../src/monitoring/errorReporting";
+
+initErrorReporting();
 
 function RootNavigator() {
   const { status, retryRestore } = useAuth();
@@ -49,7 +55,7 @@ function RootNavigator() {
   );
 }
 
-export default function RootLayout() {
+function RootLayout() {
   return (
     <AuthProvider>
       {/* The one status-bar owner: every screen is light, so dark icons everywhere. */}
@@ -58,6 +64,8 @@ export default function RootLayout() {
     </AuthProvider>
   );
 }
+
+export default wrapRoot(RootLayout);
 
 const styles = StyleSheet.create({
   title: { color: light.text, fontSize: 20, fontWeight: "600" },
