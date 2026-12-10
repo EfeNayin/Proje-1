@@ -6,10 +6,17 @@ rules that are easy to lose — weeks are cut in the user's timezone, and only
 direct work counts toward the landmarks.
 """
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from typing import Any
 
+import pytest
 from httpx import AsyncClient
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.domains.analytics.service import _week_muscle_aggregates
+from app.models import MuscleGroup, User
 
 
 def _monday_of_this_week() -> str:
@@ -341,6 +348,57 @@ class TestWeekBoundaries:
 
         assert _muscle(body, "chest", week_index=0)["direct_sets"] == 2
         assert _muscle(body, "chest", week_index=1)["direct_sets"] == 3
+
+
+    @pytest.mark.parametrize("session_zone", ["UTC", "Europe/Istanbul"])
+    async def test_local_week_keys_ignore_the_database_session_zone(
+        self,
+        client: AsyncClient,
+        auth_headers: dict[str, str],
+        bench_press_id: str,
+        db: AsyncSession,
+        session_zone: str,
+    ) -> None:
+        """The week key is the user's local Monday as a DATE. If it passed
+        through timestamptz, a non-UTC session zone would turn local Monday
+        00:00 into the previous Sunday in UTC and every bucket would be missed.
+
+        Closed historical weeks keep this independent of the current clock.
+        Both sessions fall on Sunday 2025-03-09 in UTC; in Istanbul (UTC+3)
+        they sit on either side of the Sunday/Monday boundary.
+        """
+        await _log(
+            client,
+            auth_headers,
+            [{"exercise_id": bench_press_id, "weight_kg": 100, "reps": 8}] * 2,
+            performed_at="2025-03-09T20:30:00+00:00",  # Sunday 23:30 local
+        )
+        await _log(
+            client,
+            auth_headers,
+            [{"exercise_id": bench_press_id, "weight_kg": 50, "reps": 10}] * 3,
+            performed_at="2025-03-09T22:00:00+00:00",  # Monday 01:00 local
+        )
+        user = await db.scalar(select(User).where(User.username == "efe"))
+        assert user is not None and user.timezone == "Europe/Istanbul"
+        chest = await db.scalar(select(MuscleGroup.id).where(MuscleGroup.name == "chest"))
+
+        # Transaction-local: affects only this session's connection, never the database.
+        await db.execute(text("SELECT set_config('TimeZone', :zone, true)"), {"zone": session_zone})
+        backend_pid = await db.scalar(text("SELECT pg_backend_pid()"))
+        current_week, by_week = await _week_muscle_aggregates(
+            db, user, 2, last_week=date(2025, 3, 10)
+        )
+        # Same connection, still inside the transaction that holds the zone.
+        assert await db.scalar(text("SELECT pg_backend_pid()")) == backend_pid
+        assert await db.scalar(text("SHOW TimeZone")) == session_zone
+
+        assert current_week == date(2025, 3, 10)
+        assert set(by_week) == {date(2025, 3, 3), date(2025, 3, 10)}
+        assert by_week[date(2025, 3, 3)][chest][0] == 2
+        assert by_week[date(2025, 3, 3)][chest][3] == Decimal("1600.00")
+        assert by_week[date(2025, 3, 10)][chest][0] == 3
+        assert by_week[date(2025, 3, 10)][chest][3] == Decimal("1500.00")
 
 
 class TestIsolation:
