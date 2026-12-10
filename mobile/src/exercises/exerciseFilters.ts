@@ -12,7 +12,7 @@
  */
 
 import type { Equipment, ExerciseFilters, ExerciseSummary, MuscleGroupSummary } from "../api/exercises";
-import { formatMuscleName } from "../volume/volumePresentation";
+import { EN, type Translator } from "../i18n/core";
 
 export const NO_FILTERS: ExerciseFilters = { muscle: null, equipment: null };
 
@@ -30,30 +30,27 @@ export type FilterOption<Value extends string> = {
 const EQUIPMENT: Equipment[] = ["barbell", "dumbbell", "machine", "cable", "bodyweight"];
 
 /** The equipment the API can filter by, in its own order. */
-export const EQUIPMENT_OPTIONS: FilterOption<Equipment>[] = EQUIPMENT.map((value) => ({
-  value,
-  label: value.charAt(0).toUpperCase() + value.slice(1),
-}));
+export function equipmentOptions(i18n: Translator = EN): FilterOption<Equipment>[] {
+  return EQUIPMENT.map((value) => ({ value, label: i18n.equipment(value) }));
+}
+export const EQUIPMENT_OPTIONS: FilterOption<Equipment>[] = equipmentOptions();
 
-const REGIONS: { code: MuscleGroupSummary["region"]; label: string }[] = [
-  { code: "upper", label: "Upper body" },
-  { code: "lower", label: "Lower body" },
-  { code: "core", label: "Core" },
-];
+const REGIONS: MuscleGroupSummary["region"][] = ["upper", "lower", "core"];
 
 /** The muscle-group catalogue as choices: upper body, lower body, core; by name within each. */
-export function muscleOptions(groups: MuscleGroupSummary[]): FilterOption<string>[] {
-  return REGIONS.flatMap(({ code, label }) =>
-    groups
+export function muscleOptions(groups: MuscleGroupSummary[], i18n: Translator = EN): FilterOption<string>[] {
+  return REGIONS.flatMap((code) => {
+    const label = i18n.t(`region.${code}`);
+    return groups
       .filter((group) => group.region === code)
-      .map((group) => ({ value: group.name, label: formatMuscleName(group.name), group: label }))
-      .sort((a, b) => a.label.localeCompare(b.label)),
-  );
+      .map((group) => ({ value: group.name, label: i18n.muscle(group.name), group: label }))
+      .sort((a, b) => a.label.localeCompare(b.label, i18n.locale));
+  });
 }
 
 /** The readable name of a muscle code, e.g. "front_delts" -> "Front Delts". */
-export function muscleLabel(code: string): string {
-  return formatMuscleName(code);
+export function muscleLabel(code: string, i18n: Translator = EN): string {
+  return i18n.muscle(code);
 }
 
 /**
@@ -61,6 +58,9 @@ export function muscleLabel(code: string): string {
  * server's order (best fit first). Secondary muscles are not named here; they
  * are on the exercise's details.
  */
-export function primaryMuscleLabel(exercise: Pick<ExerciseSummary, "primary_muscles">): string {
-  return (exercise.primary_muscles ?? []).map((muscle) => formatMuscleName(muscle.name)).join(", ");
+export function primaryMuscleLabel(
+  exercise: Pick<ExerciseSummary, "primary_muscles">,
+  i18n: Translator = EN,
+): string {
+  return (exercise.primary_muscles ?? []).map((muscle) => i18n.muscle(muscle.name)).join(", ");
 }

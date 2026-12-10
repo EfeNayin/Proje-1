@@ -30,6 +30,7 @@ import {
 
 import { fetchNutritionGoals } from "../../../src/api/nutrition";
 import { useAuth } from "../../../src/auth/AuthContext";
+import { useI18n } from "../../../src/i18n";
 import { light } from "../../../src/lightTheme";
 import { TabTopBar } from "../../../src/navigation/TabTopBar";
 import { DietSummaryCard } from "../../../src/nutrition/DietSummaryCard";
@@ -59,6 +60,8 @@ const MIN_TOUCH = 44;
 const MINUTE_MS = 60_000;
 
 export default function DietScreen() {
+  const i18n = useI18n();
+  const { t } = i18n;
   const router = useRouter();
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -77,7 +80,7 @@ export default function DietScreen() {
 
   const [now, setNow] = useState(() => new Date());
   const today = calendarDateIn(now, timeZone);
-  const week = weekContaining(today);
+  const week = weekContaining(today, i18n);
   const [picked, setPicked] = useState<CalendarDate | null>(null);
   // A day picked in a week that has since ended (the app stayed open past Sunday) is dropped.
   const selected = picked !== null && week.some((day) => day.date === picked) ? picked : today;
@@ -144,7 +147,7 @@ export default function DietScreen() {
 
   // Why a value is not on screen yet (it is a dash either way, but it is spoken differently).
   const pending = goals === null ? (error ? "unavailable" : "loading") : null;
-  const goalsAction = goals !== null && !hasAnyGoal(goals) ? "Set goals" : "Targets";
+  const goalsAction = goals !== null && !hasAnyGoal(goals) ? t("diet.setGoals") : t("diet.targets");
 
   const dayEntries = entriesOn(entries, selected);
   const editing = dayEntries.find((entry) => entry.id === editingId) ?? null;
@@ -170,18 +173,18 @@ export default function DietScreen() {
   };
   const addFood = () => {
     // No food logging exists yet: say so instead of pretending to search or save.
-    Alert.alert("Food logging isn't ready yet", "You will be able to add foods here soon. Nothing was added.");
+    Alert.alert(t("diet.foodNotReadyTitle"), t("diet.foodNotReadyBody"));
   };
 
   return (
     <View style={styles.screen}>
       <TabTopBar
-        title="Diet"
+        title={t("tabs.diet")}
         trailing={
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={goalsAction}
-            accessibilityHint="Opens your nutrition goals"
+            accessibilityHint={t("diet.goalsHint")}
             onPress={openGoals}
             style={({ pressed }) => [styles.action, pressed && styles.actionPressed]}
           >
@@ -213,14 +216,14 @@ export default function DietScreen() {
         />
 
         <Text accessibilityRole="header" style={styles.sectionTitle}>
-          Meal journal
+          {t("diet.mealJournal")}
         </Text>
         <View
-          accessibilityLabel={`Meal journal, ${formatLong(selected)}`}
+          accessibilityLabel={t("diet.mealJournalA11y", { date: formatLong(selected, i18n) })}
           style={styles.journal}
         >
           {dayEntries.length === 0 ? (
-            <Text style={styles.journalEmpty}>Foods you add will appear here.</Text>
+            <Text style={styles.journalEmpty}>{t("diet.journalEmpty")}</Text>
           ) : (
             dayEntries.map((entry, index) => (
               <View key={entry.id} style={index > 0 && styles.entryDivider}>
@@ -249,12 +252,12 @@ export default function DietScreen() {
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Add food"
+          accessibilityLabel={t("diet.addFood")}
           onPress={addFood}
           style={({ pressed }) => [styles.addFood, pressed && styles.addFoodPressed]}
         >
           <Ionicons name="add" size={20} color={light.onPrimary} />
-          <Text style={styles.addFoodText}>Add food</Text>
+          <Text style={styles.addFoodText}>{t("diet.addFood")}</Text>
         </Pressable>
       </ScrollView>
     </View>
@@ -270,6 +273,7 @@ function WeekSelector({
   selected: CalendarDate;
   onSelect: (date: CalendarDate) => void;
 }) {
+  const { t } = useI18n();
   return (
     <View style={styles.week}>
       {days.map((day) => {
@@ -278,7 +282,7 @@ function WeekSelector({
           <Pressable
             key={day.date}
             accessibilityRole="button"
-            accessibilityLabel={`${day.longLabel}${day.isToday ? ", today" : ""}`}
+            accessibilityLabel={day.isToday ? t("diet.dayToday", { label: day.longLabel }) : day.longLabel}
             accessibilityState={{ selected: isSelected }}
             onPress={() => onSelect(day.date)}
             style={({ pressed }) => [
@@ -321,21 +325,22 @@ function GoalsStatus({
   goals: DietGoals | null;
   onRetry: () => void;
 }) {
+  const { t } = useI18n();
   if (error) {
     return (
       <View style={styles.statusRow}>
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.statusError}>
           {goals === null
-            ? `Could not load your goals. ${error}`
-            : `Showing your last loaded goals. Could not refresh: ${error}`}
+            ? t("diet.goalsLoadError", { error })
+            : t("diet.goalsStale", { error })}
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Try loading goals again"
+          accessibilityLabel={t("diet.retryGoals")}
           onPress={onRetry}
           style={({ pressed }) => [styles.retry, pressed && styles.actionPressed]}
         >
-          <Text style={styles.actionText}>Try again</Text>
+          <Text style={styles.actionText}>{t("common.tryAgain")}</Text>
         </Pressable>
       </View>
     );
@@ -343,12 +348,12 @@ function GoalsStatus({
   if (loading) {
     return (
       <View style={styles.statusRow}>
-        <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading your goals" />
-        <Text style={styles.caption}>Loading your goals…</Text>
+        <ActivityIndicator color={light.textSecondary} accessibilityLabel={t("diet.loadingGoals")} />
+        <Text style={styles.caption}>{t("diet.loadingGoalsCaption")}</Text>
       </View>
     );
   }
-  return hasAnyGoal(goals) ? null : <Text style={styles.caption}>No daily goals saved yet.</Text>;
+  return hasAnyGoal(goals) ? null : <Text style={styles.caption}>{t("diet.noGoals")}</Text>;
 }
 
 /** One food: its name, portion and time, and its OWN kcal (never the day's remainder). */
@@ -361,14 +366,15 @@ function JournalEntry({
   open: boolean;
   onPress: () => void;
 }) {
+  const { t } = useI18n();
   const portion = `${formatPortion(entry.portion)} ${entry.unit}`;
   const detail = entry.time === null ? portion : `${portion} · ${entry.time}`;
   const kcal = formatAmount(entryNutrients(entry).calories);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${entry.name}, ${detail}, ${kcal} kilocalories`}
-      accessibilityHint="Edit portion or delete"
+      accessibilityLabel={t("diet.entryA11y", { name: entry.name, detail, kcal })}
+      accessibilityHint={t("diet.entryHint")}
       accessibilityState={{ expanded: open }}
       onPress={onPress}
       style={({ pressed }) => [styles.entry, pressed && styles.actionPressed]}
@@ -399,11 +405,12 @@ function PortionEditor({
   onDelete: () => void;
   onClose: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <View style={styles.editor}>
-      <Text style={styles.editorLabel}>Portion ({entry.unit})</Text>
+      <Text style={styles.editorLabel}>{t("diet.portionLabel", { unit: entry.unit })}</Text>
       <TextInput
-        accessibilityLabel={`Portion in ${entry.unit}`}
+        accessibilityLabel={t("diet.portionA11y", { unit: entry.unit })}
         value={draft}
         onChangeText={onChange}
         keyboardType="decimal-pad"
@@ -412,33 +419,33 @@ function PortionEditor({
       />
       {invalid ? (
         <Text accessibilityRole="alert" style={styles.statusError}>
-          Enter a portion greater than zero.
+          {t("diet.portionInvalid")}
         </Text>
       ) : null}
       <View style={styles.editorActions}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Save portion"
+          accessibilityLabel={t("diet.savePortion")}
           onPress={onSave}
           style={({ pressed }) => [styles.save, pressed && styles.addFoodPressed]}
         >
-          <Text style={styles.saveText}>Save portion</Text>
+          <Text style={styles.saveText}>{t("diet.savePortion")}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Delete"
+          accessibilityLabel={t("diet.delete")}
           onPress={onDelete}
           style={({ pressed }) => [styles.secondary, pressed && styles.actionPressed]}
         >
-          <Text style={styles.deleteText}>Delete</Text>
+          <Text style={styles.deleteText}>{t("diet.delete")}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessibilityLabel={t("common.close")}
           onPress={onClose}
           style={({ pressed }) => [styles.secondary, pressed && styles.actionPressed]}
         >
-          <Text style={styles.actionText}>Close</Text>
+          <Text style={styles.actionText}>{t("common.close")}</Text>
         </Pressable>
       </View>
     </View>

@@ -29,11 +29,12 @@ import {
 
 import * as exercisesApi from "../api/exercises";
 import type { Equipment, ExerciseFilters, ExerciseSummary, MuscleGroupSummary } from "../api/exercises";
+import { useI18n } from "../i18n";
 import { light } from "../lightTheme";
 import { ExerciseRow } from "./ExerciseRow";
 import { FilterPanel } from "./FilterPanel";
 import { browserView, createExerciseBrowser } from "./exerciseBrowserStore";
-import { EQUIPMENT_OPTIONS, NO_FILTERS, hasFilters, muscleLabel, muscleOptions } from "./exerciseFilters";
+import { NO_FILTERS, equipmentOptions, hasFilters, muscleLabel, muscleOptions } from "./exerciseFilters";
 
 const MIN_TOUCH = 44;
 const DEBOUNCE_MS = 250;
@@ -58,6 +59,8 @@ export function ExerciseBrowser({
   onInfo: (exercise: ExerciseSummary) => void;
   autoFocus?: boolean;
 }) {
+  const i18n = useI18n();
+  const { t } = i18n;
   const [browser] = useState(() => createExerciseBrowser(exercisesApi.searchExercises));
   const state = useSyncExternalStore(browser.subscribe, browser.getSnapshot);
   const [query, setQuery] = useState("");
@@ -148,24 +151,25 @@ export function ExerciseBrowser({
   };
   const applyLabel =
     pendingCount !== null && pendingCount.key === pendingKey
-      ? `Show ${pendingCount.total} ${pendingCount.total === 1 ? "result" : "results"}`
-      : "Show results";
+      ? i18n.plural("exercises.showResults", pendingCount.total)
+      : t("exercises.showResultsPlain");
 
   const view = browserView(state);
   const filtered = query.trim() !== "" || hasFilters(filters);
-  const muscleName = filters.muscle ? muscleLabel(filters.muscle) : null;
+  const muscleName = filters.muscle ? muscleLabel(filters.muscle, i18n) : null;
+  const equipment = equipmentOptions(i18n);
   const equipmentName =
-    EQUIPMENT_OPTIONS.find((option) => option.value === filters.equipment)?.label ?? null;
+    equipment.find((option) => option.value === filters.equipment)?.label ?? null;
 
   return (
     <View style={styles.browser}>
       <View style={styles.controls}>
         <TextInput
           style={styles.search}
-          accessibilityLabel="Search exercises"
+          accessibilityLabel={t("exercises.search")}
           value={query}
           onChangeText={setQuery}
-          placeholder="Search exercises"
+          placeholder={t("exercises.search")}
           placeholderTextColor={light.textSecondary}
           selectionColor={light.text}
           autoCapitalize="none"
@@ -177,15 +181,15 @@ export function ExerciseBrowser({
         {/* Two equal halves, equipment on the left; resetting lives inside the sheets. */}
         <View style={styles.filters}>
           <FilterButton
-            title="Equipment"
-            allLabel="All Equipment"
+            title={t("exercises.equipment")}
+            allLabel={t("exercises.allEquipment")}
             selected={equipmentName}
             expanded={sheet?.kind === "equipment"}
             onPress={() => openSheet("equipment")}
           />
           <FilterButton
-            title="Muscles"
-            allLabel="All Muscles"
+            title={t("exercises.muscles")}
+            allLabel={t("exercises.allMuscles")}
             selected={muscleName}
             expanded={sheet?.kind === "muscles"}
             onPress={() => openSheet("muscles")}
@@ -195,15 +199,15 @@ export function ExerciseBrowser({
 
       {sheet?.kind === "muscles" ? (
         <FilterPanel
-          title="Muscles"
-          allLabel="All Muscles"
-          options={muscles.status === "ready" ? muscleOptions(muscles.groups) : []}
+          title={t("exercises.muscles")}
+          allLabel={t("exercises.allMuscles")}
+          options={muscles.status === "ready" ? muscleOptions(muscles.groups, i18n) : []}
           value={sheet.pending}
           applyLabel={applyLabel}
           status={muscles.status === "ready" ? "ready" : muscles.status === "error" ? "error" : "loading"}
-          loadingLabel="Loading muscles"
-          errorText="Could not load the muscle list."
-          retryLabel="Try loading muscles again"
+          loadingLabel={t("exercises.loadingMuscles")}
+          errorText={t("exercises.musclesError")}
+          retryLabel={t("exercises.retryMuscles")}
           onRetry={loadMuscles}
           onChange={changePending}
           onApply={applySheet}
@@ -211,9 +215,9 @@ export function ExerciseBrowser({
         />
       ) : sheet?.kind === "equipment" ? (
         <FilterPanel
-          title="Equipment"
-          allLabel="All Equipment"
-          options={EQUIPMENT_OPTIONS}
+          title={t("exercises.equipment")}
+          allLabel={t("exercises.allEquipment")}
+          options={equipment}
           value={sheet.pending}
           applyLabel={applyLabel}
           onChange={changePending}
@@ -226,27 +230,27 @@ export function ExerciseBrowser({
       <View style={styles.results}>
         {view === "loading" ? (
           <View style={styles.centered}>
-            <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading exercises" />
+            <ActivityIndicator color={light.textSecondary} accessibilityLabel={t("exercises.loading")} />
           </View>
         ) : view === "error" ? (
           <View style={styles.centered}>
             <Text accessibilityRole="alert" style={styles.errorText}>
-              Could not load exercises.
+              {t("exercises.error")}
             </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Try loading exercises again"
+              accessibilityLabel={t("exercises.retry")}
               style={styles.retry}
               onPress={() => void browser.search(query, filters)}
             >
-              <Text style={styles.retryText}>Try again</Text>
+              <Text style={styles.retryText}>{t("common.tryAgain")}</Text>
             </Pressable>
           </View>
         ) : view === "empty" ? (
           <View style={styles.centered}>
-            <Text style={styles.emptyTitle}>No exercises found</Text>
+            <Text style={styles.emptyTitle}>{t("exercises.emptyTitle")}</Text>
             <Text style={styles.emptyText}>
-              {filtered ? "Try a different word or filter." : "The catalogue has no exercises yet."}
+              {t(filtered ? "exercises.emptyFiltered" : "exercises.emptyCatalogue")}
             </Text>
           </View>
         ) : (
@@ -264,8 +268,8 @@ export function ExerciseBrowser({
             ListHeaderComponent={
               <Text accessibilityLiveRegion="polite" style={styles.count}>
                 {state.loading
-                  ? "Searching…"
-                  : `${state.total} ${state.total === 1 ? "exercise" : "exercises"}`}
+                  ? t("exercises.searching")
+                  : i18n.plural("exercises.count", state.total)}
               </Text>
             }
             ListFooterComponent={
@@ -273,27 +277,27 @@ export function ExerciseBrowser({
                 {state.error === "more" ? (
                   <>
                     <Text accessibilityRole="alert" style={styles.errorText}>
-                      Could not load more exercises.
+                      {t("exercises.moreError")}
                     </Text>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Try loading more exercises again"
+                      accessibilityLabel={t("exercises.retryMore")}
                       style={styles.retry}
                       onPress={() => void browser.loadMore(true)}
                     >
-                      <Text style={styles.retryText}>Try again</Text>
+                      <Text style={styles.retryText}>{t("common.tryAgain")}</Text>
                     </Pressable>
                   </>
                 ) : state.loadingMore ? (
-                  <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading more exercises" />
+                  <ActivityIndicator color={light.textSecondary} accessibilityLabel={t("exercises.loadingMore")} />
                 ) : state.hasMore && !state.loading ? (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Load more exercises"
+                    accessibilityLabel={t("exercises.loadMore")}
                     style={styles.retry}
                     onPress={() => void browser.loadMore()}
                   >
-                    <Text style={styles.retryText}>Load more exercises</Text>
+                    <Text style={styles.retryText}>{t("exercises.loadMore")}</Text>
                   </Pressable>
                 ) : null}
               </View>
@@ -328,10 +332,15 @@ function FilterButton({
   expanded: boolean;
   onPress: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${title} filter, ${selected ? `${selected} selected` : allLabel}`}
+      accessibilityLabel={
+        selected
+          ? t("exercises.filterSelectedA11y", { title, selected })
+          : t("exercises.filterAllA11y", { title, all: allLabel })
+      }
       accessibilityState={{ expanded }}
       style={[styles.filter, selected !== null && styles.filterActive]}
       onPress={onPress}

@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { Tabs } from "expo-router";
 
+import { useI18n } from "../../../src/i18n";
 import { light } from "../../../src/lightTheme";
 import { TabBarWithRestTimer } from "../../../src/workout/TabBarWithRestTimer";
 
@@ -15,6 +16,7 @@ export const unstable_settings = {
 };
 
 export default function TabsLayout() {
+  const { t } = useI18n();
   return (
     <Tabs
       // The floating pill bar, with the rest countdown above it while one is running.
@@ -40,7 +42,7 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="volume"
         options={{
-          title: "Volume",
+          title: t("tabs.volume"),
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="stats-chart" size={size} color={color} />
           ),
@@ -49,15 +51,15 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="history"
         options={{
-          title: "History",
+          title: t("tabs.history"),
           tabBarIcon: ({ color, size }) => <Ionicons name="time" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
         name="index"
         options={{
-          title: "Workout",
-          tabBarAccessibilityLabel: "Workout",
+          title: t("tabs.workout"),
+          tabBarAccessibilityLabel: t("tabs.workout"),
           // A stable handle for the end-to-end flows: the visible text "Workout" is also the
           // home screen's heading, so it cannot pick out the tab.
           tabBarButtonTestID: "tab-workout",
@@ -67,14 +69,14 @@ export default function TabsLayout() {
       <Tabs.Screen
         name="exercises"
         options={{
-          title: "Exercises",
+          title: t("tabs.exercises"),
           tabBarIcon: ({ color, size }) => <Ionicons name="list" size={size} color={color} />,
         }}
       />
       <Tabs.Screen
         name="diet"
         options={{
-          title: "Diet",
+          title: t("tabs.diet"),
           tabBarIcon: ({ color, size }) => <Ionicons name="nutrition" size={size} color={color} />,
         }}
       />

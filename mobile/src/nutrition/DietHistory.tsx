@@ -12,6 +12,7 @@ import { useState, useSyncExternalStore } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { useAuth } from "../auth/AuthContext";
+import { useI18n } from "../i18n";
 import { light } from "../lightTheme";
 import { DietSummaryCard } from "./DietSummaryCard";
 import {
@@ -34,6 +35,8 @@ function groupByDay(entries: readonly DietEntry[]): { date: CalendarDate; entrie
 }
 
 export function DietHistory() {
+  const i18n = useI18n();
+  const { t } = i18n;
   const { user } = useAuth();
   const journal = dietJournalFor(user?.id ?? null);
   const { entries, targetSnapshots } = useSyncExternalStore(journal.subscribe, journal.getSnapshot);
@@ -45,16 +48,16 @@ export function DietHistory() {
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
       {days.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyTitle}>No diet history yet</Text>
+          <Text style={styles.emptyTitle}>{t("diet.historyEmptyTitle")}</Text>
           <Text style={styles.emptyText}>
-            Days you log food on will show up here once food logging is available.
+            {t("diet.historyEmptyText")}
           </Text>
         </View>
       ) : (
         days.map((day) => (
           <View key={day.date} style={styles.day}>
             <Text accessibilityRole="header" style={styles.dayHeader}>
-              {formatMealContext(day.date, today)}
+              {formatMealContext(day.date, today, i18n)}
             </Text>
             <DietSummaryCard
               targets={targetSnapshots[day.date] ?? null}
@@ -70,7 +73,7 @@ export function DietHistory() {
                   <View
                     key={entry.id}
                     accessible
-                    accessibilityLabel={`${entry.name}, ${detail}, ${kcal} kilocalories`}
+                    accessibilityLabel={t("diet.entryA11y", { name: entry.name, detail, kcal })}
                     style={[styles.food, index > 0 && styles.foodDivider]}
                   >
                     <View style={styles.foodMain}>

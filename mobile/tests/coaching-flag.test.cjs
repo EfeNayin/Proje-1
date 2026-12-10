@@ -68,6 +68,8 @@ function renderProfile(flagModule) {
       react: hooks.hooks,
       'react-native': h.reactNative(),
       'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+      // The language row has its own tests (tests/language.test.cjs).
+      '../../../src/profile/LanguagePicker': { LanguageSetting: () => null },
       '../../../src/api/auth': { fullName: () => 'Test User', initials: () => 'TU' },
       '../../../src/api/body': { fetchBodySummary: async () => ({}) },
       '../../../src/auth/AuthContext': {

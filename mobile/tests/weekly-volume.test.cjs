@@ -16,7 +16,14 @@ function load(file) {
   }).outputText;
   const module_ = { exports: {} };
   // Share this realm's Error/Array so `instanceof`/`isArray` match values built by the test.
-  vm.runInNewContext(code, { module: module_, exports: module_.exports, Error, Array, Math, Date });
+  vm.runInNewContext(code, {
+    module: module_, exports: module_.exports, Error, Array, Math, Date,
+    // Presentation defaults to English; the resources are the real ones.
+    require: (name) => {
+      if (name === '../i18n/core') return require('./support/screen-harness.cjs').englishI18n().core;
+      throw new Error(`Unexpected dependency: ${name}`);
+    },
+  });
   return module_.exports;
 }
 const { createWeeklyVolumeLoader, initialVolumeState } = load('src/volume/weeklyVolumeLoader.ts');

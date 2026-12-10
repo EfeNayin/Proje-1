@@ -40,10 +40,11 @@ import * as programsApi from "../../../src/api/programs";
 import type { ProgramSummary } from "../../../src/api/programs";
 import * as readinessApi from "../../../src/api/readiness";
 import * as workoutsApi from "../../../src/api/workouts";
+import { useI18n } from "../../../src/i18n";
 import { light } from "../../../src/lightTheme";
 import { TabTopBar } from "../../../src/navigation/TabTopBar";
-import { cardAccessibilityLabel, cardTitle } from "../../../src/programs/exampleDisplay";
-import { UNAVAILABLE_MESSAGE, createExampleLibrary } from "../../../src/programs/exampleLibrary";
+import { cardTitle } from "../../../src/programs/exampleDisplay";
+import { createExampleLibrary } from "../../../src/programs/exampleLibrary";
 import { createProgramsHub } from "../../../src/programs/programsHub";
 import { clearActiveWorkout, getActiveWorkout, setActiveWorkout } from "../../../src/workout/activeWorkout";
 import { isReadinessCheckinEnabled } from "../../../src/workout/readinessPreference";
@@ -55,6 +56,7 @@ const EXAMPLE_GRID_GAP = 12;
 const EXAMPLE_CARD_PADDING = 14;
 
 export default function StartWorkoutScreen() {
+  const { t } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [hub] = useState(() =>
@@ -148,12 +150,12 @@ export default function StartWorkoutScreen() {
   const profileButton = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Profile, open your profile and account"
+      accessibilityLabel={t("workout.profileA11y")}
       style={({ pressed }) => [styles.profileButton, pressed && styles.rowPressed]}
       onPress={() => go(() => router.push("/profile"))}
     >
       <Ionicons name="person-outline" size={18} color={light.text} />
-      <Text style={styles.profileButtonText}>Profile</Text>
+      <Text style={styles.profileButtonText}>{t("workout.profile")}</Text>
     </Pressable>
   );
 
@@ -163,22 +165,22 @@ export default function StartWorkoutScreen() {
         <View>
           <View style={styles.progressRow}>
             <View style={styles.progressDot} />
-            <Text style={styles.progressLabel}>Workout in progress</Text>
+            <Text style={styles.progressLabel}>{t("workout.inProgress")}</Text>
           </View>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Resume workout"
+            accessibilityLabel={t("workout.resume")}
             style={({ pressed }) => [styles.primary, pressed && styles.primaryPressed]}
             onPress={() => go(() => router.push(`/workout/${activeId}`))}
           >
             <Ionicons name="play" size={16} color={light.onPrimary} />
-            <Text style={styles.primaryText}>Resume workout</Text>
+            <Text style={styles.primaryText}>{t("workout.resume")}</Text>
           </Pressable>
         </View>
       ) : (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Start an Empty Workout"
+          accessibilityLabel={t("workout.startEmpty")}
           accessibilityState={{ busy: starting, disabled: starting }}
           style={({ pressed }) => [
             styles.primary,
@@ -191,7 +193,7 @@ export default function StartWorkoutScreen() {
           {starting ? (
             <ActivityIndicator color={light.onPrimary} />
           ) : (
-            <Text style={styles.primaryText}>Start an Empty Workout</Text>
+            <Text style={styles.primaryText}>{t("workout.startEmpty")}</Text>
           )}
         </Pressable>
       )}
@@ -204,35 +206,35 @@ export default function StartWorkoutScreen() {
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Create program"
-        accessibilityHint="Opens a form to name a new program"
+        accessibilityLabel={t("workout.createProgram")}
+        accessibilityHint={t("workout.createProgramHint")}
         style={({ pressed }) => [styles.secondary, pressed && styles.rowPressed]}
         onPress={() => go(() => router.push("/program/new"))}
       >
         <Ionicons name="add" size={20} color={light.text} />
-        <Text style={styles.secondaryText}>Create program</Text>
+        <Text style={styles.secondaryText}>{t("workout.createProgram")}</Text>
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Research, explore training research"
+        accessibilityLabel={t("workout.researchA11y")}
         style={({ pressed }) => [styles.secondary, pressed && styles.rowPressed]}
         onPress={() => go(() => router.push("/research"))}
       >
         <Ionicons name="library-outline" size={20} color={light.text} />
-        <Text style={styles.secondaryText}>Research</Text>
+        <Text style={styles.secondaryText}>{t("workout.research")}</Text>
       </Pressable>
 
       <Text accessibilityRole="header" style={styles.sectionTitle}>
-        My programs
+        {t("workout.myPrograms")}
       </Text>
 
       {/* Hidden while a session is active, as before: a second session is not offered from here. */}
       {!activeId && activeProgram ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Start from a template in ${activeProgram.name}`}
-          accessibilityHint="Choose a template to start from"
+          accessibilityLabel={t("workout.startFromTemplateIn", { program: activeProgram.name })}
+          accessibilityHint={t("workout.chooseTemplateHint")}
           accessibilityState={{ disabled: starting }}
           style={({ pressed }) => [
             styles.templateRow,
@@ -243,7 +245,7 @@ export default function StartWorkoutScreen() {
           disabled={starting}
         >
           <View style={styles.templateText}>
-            <Text style={styles.caption}>Start from a template</Text>
+            <Text style={styles.caption}>{t("workout.startFromTemplate")}</Text>
             <Text numberOfLines={2} style={styles.templateName}>
               {activeProgram.name}
             </Text>
@@ -255,11 +257,11 @@ export default function StartWorkoutScreen() {
       {programsError ? (
         <View style={styles.errorBanner}>
           <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorBannerText}>
-            {programs === null ? programsError : `Could not refresh: ${programsError}`}
+            {programs === null ? programsError : t("workout.couldNotRefresh", { error: programsError })}
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Try loading programs again"
+            accessibilityLabel={t("workout.retryPrograms")}
             disabled={programsLoading}
             style={styles.retry}
             onPress={() => void hub.refresh()}
@@ -267,7 +269,7 @@ export default function StartWorkoutScreen() {
             {programsLoading ? (
               <ActivityIndicator color={light.text} size="small" />
             ) : (
-              <Text style={styles.retryText}>Try again</Text>
+              <Text style={styles.retryText}>{t("common.tryAgain")}</Text>
             )}
           </Pressable>
         </View>
@@ -276,7 +278,7 @@ export default function StartWorkoutScreen() {
       {programs === null && !programsError ? (
         <ActivityIndicator
           color={light.textSecondary}
-          accessibilityLabel="Loading programs"
+          accessibilityLabel={t("workout.loadingPrograms")}
           style={styles.loading}
         />
       ) : null}
@@ -285,7 +287,7 @@ export default function StartWorkoutScreen() {
 
   return (
     <View style={styles.screen}>
-      <TabTopBar title="Workout" trailing={profileButton} />
+      <TabTopBar title={t("tabs.workout")} trailing={profileButton} />
 
       <FlatList
         style={styles.list}
@@ -312,7 +314,7 @@ export default function StartWorkoutScreen() {
         }
         ListEmptyComponent={
           programs !== null && !programsError ? (
-            <Text style={styles.empty}>No programs yet. Create one to plan your training days.</Text>
+            <Text style={styles.empty}>{t("workout.noPrograms")}</Text>
           ) : null
         }
         renderItem={({ item, index }) => (
@@ -345,7 +347,7 @@ export default function StartWorkoutScreen() {
             style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 16 }]}
             onPress={() => {}}
           >
-            <Text style={styles.caption}>Start from a template</Text>
+            <Text style={styles.caption}>{t("workout.startFromTemplate")}</Text>
             <Text accessibilityRole="header" style={styles.sheetTitle}>
               {activeProgram?.name}
             </Text>
@@ -365,7 +367,7 @@ export default function StartWorkoutScreen() {
               </Pressable>
             ))}
             {activeProgram?.templates.length === 0 ? (
-              <Text style={styles.sheetEmpty}>No templates in this program yet.</Text>
+              <Text style={styles.sheetEmpty}>{t("workout.noTemplates")}</Text>
             ) : null}
           </Pressable>
         </Pressable>
@@ -393,6 +395,7 @@ function ExamplePrograms({
   onRetry: () => void;
   onOpen: (id: string) => void;
 }) {
+  const { t } = useI18n();
   const [gridWidth, setGridWidth] = useState(0);
   const cardSize = gridWidth > 0 ? (gridWidth - EXAMPLE_GRID_GAP) / 2 : null;
   const pairs: ExampleSummary[][] = [];
@@ -401,17 +404,17 @@ function ExamplePrograms({
   return (
     <View>
       <Text accessibilityRole="header" style={styles.sectionTitle}>
-        Example programs
+        {t("workout.examples")}
       </Text>
 
       {unavailable ? (
         <View style={styles.errorBanner}>
           <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorBannerText}>
-            {UNAVAILABLE_MESSAGE}
+            {t("workout.examplesUnavailable")}
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Try loading example programs again"
+            accessibilityLabel={t("workout.retryExamples")}
             disabled={loading}
             style={styles.retry}
             onPress={onRetry}
@@ -419,7 +422,7 @@ function ExamplePrograms({
             {loading ? (
               <ActivityIndicator color={light.text} size="small" />
             ) : (
-              <Text style={styles.retryText}>Try again</Text>
+              <Text style={styles.retryText}>{t("common.tryAgain")}</Text>
             )}
           </Pressable>
         </View>
@@ -428,7 +431,7 @@ function ExamplePrograms({
       {examples === null && !unavailable ? (
         <ActivityIndicator
           color={light.textSecondary}
-          accessibilityLabel="Loading example programs"
+          accessibilityLabel={t("workout.loadingExamples")}
           style={styles.loading}
         />
       ) : null}
@@ -443,8 +446,8 @@ function ExamplePrograms({
               <Pressable
                 key={example.id}
                 accessibilityRole="button"
-                accessibilityLabel={cardAccessibilityLabel(example)}
-                accessibilityHint="Opens a preview. Nothing is added until you choose to"
+                accessibilityLabel={`${example.name}, ${t(`level.${example.level}`)}`}
+                accessibilityHint={t("workout.exampleHint")}
                 style={({ pressed }) => [
                   styles.exampleCard,
                   cardSize === null ? styles.exampleCardSquare : { minHeight: cardSize },
@@ -453,7 +456,7 @@ function ExamplePrograms({
                 onPress={() => onOpen(example.id)}
               >
                 <View style={styles.exampleCardText}>
-                  <Text style={styles.exampleMeta}>{example.level}</Text>
+                  <Text style={styles.exampleMeta}>{t(`level.${example.level}`)}</Text>
                   <Text style={styles.rowTitle}>{cardTitle(example)}</Text>
                 </View>
                 <Ionicons
@@ -484,12 +487,13 @@ function ProgramRow({
   last: boolean;
   onOpen: () => void;
 }) {
+  const { t } = useI18n();
   const active = program.is_active;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={active ? `${program.name}, active program` : program.name}
-      accessibilityHint="Opens the program"
+      accessibilityLabel={active ? t("workout.activeProgramA11y", { name: program.name }) : program.name}
+      accessibilityHint={t("workout.openProgramHint")}
       style={({ pressed }) => [
         styles.row,
         first && styles.rowFirst,
@@ -504,7 +508,7 @@ function ProgramRow({
         {active ? (
           <View style={styles.activeRow}>
             <View style={styles.activeDot} />
-            <Text style={styles.activeText}>Active program</Text>
+            <Text style={styles.activeText}>{t("workout.activeProgram")}</Text>
           </View>
         ) : null}
         <Text numberOfLines={2} style={styles.rowTitle}>

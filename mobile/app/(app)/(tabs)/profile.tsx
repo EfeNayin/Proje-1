@@ -31,11 +31,13 @@ import { fullName, initials } from "../../../src/api/auth";
 import * as bodyApi from "../../../src/api/body";
 import { useAuth } from "../../../src/auth/AuthContext";
 import { COACHING_ENABLED } from "../../../src/features";
+import { useI18n } from "../../../src/i18n";
 import { light } from "../../../src/lightTheme";
 import {
   createBodySummaryLoader,
   initialBodySummaryState,
 } from "../../../src/profile/bodySummaryLoader";
+import { LanguageSetting } from "../../../src/profile/LanguagePicker";
 import { describeLatestWeight } from "../../../src/profile/profilePresentation";
 import { createSignOutAction } from "../../../src/profile/signOutAction";
 
@@ -79,6 +81,7 @@ function MenuRow({
 }
 
 export default function ProfileScreen() {
+  const { t } = useI18n();
   const { user, signOut, refreshProfile } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -289,7 +292,7 @@ export default function ProfileScreen() {
         </View>
 
         <Text accessibilityRole="header" style={styles.sectionLabel}>
-          Account
+          {t("profile.account")}
         </Text>
         <View style={styles.group}>
           <MenuRow
@@ -303,6 +306,11 @@ export default function ProfileScreen() {
             label="Preferences"
             hint="Weight unit, rest timer, time zone"
             onPress={() => router.push("/profile/preferences")}
+          />
+          <LanguageSetting
+            renderRow={({ label, hint, onPress }) => (
+              <MenuRow icon="language-outline" label={label} hint={hint} onPress={onPress} />
+            )}
           />
           <MenuRow
             icon="trash-outline"

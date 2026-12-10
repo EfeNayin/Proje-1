@@ -27,13 +27,30 @@ function loadSource(source, { globals = {}, modules = {} } = {}) {
     JSON, parseInt, parseFloat, isNaN, Boolean,
     ...globals,
     require: (name) => {
-      if (!(name in modules)) throw new Error(`Unexpected dependency: ${name}`);
+      if (!(name in modules)) {
+        // Screens read the UI language through src/i18n. Unless a test hands in its own (e.g. a
+        // Turkish or switching store), they get a fixed English one, so English assertions stay
+        // deterministic whatever the machine's locale.
+        if (/(^|\/)i18n$/.test(name)) return englishI18n();
+        if (/(^|\/)i18n\/core$/.test(name)) return englishI18n().core;
+        throw new Error(`Unexpected dependency: ${name}`);
+      }
       return modules[name];
     },
   });
   return loaded.exports;
 }
 const loadFile = (file, options) => loadSource(read(file), options);
+
+let english;
+/** src/i18n with the real resources, fixed to English and without React or native storage. */
+function englishI18n() {
+  if (!english) {
+    const core = loadFile('src/i18n/core.ts', { modules: { './messages': loadFile('src/i18n/messages.ts') } });
+    english = { useI18n: () => core.translatorFor('en'), core };
+  }
+  return english;
+}
 
 /** Only the named top-level functions of a file (an `export` / `export default` is dropped). */
 function extractFunctions(file, names) {
@@ -184,6 +201,6 @@ function deferred() {
 }
 
 module.exports = {
-  read, loadSource, loadFile, extractFunctions, createElement, reactNative, createHooks,
+  read, loadSource, loadFile, englishI18n, extractFunctions, createElement, reactNative, createHooks,
   nodes, expand, byLabel, allByLabel, texts, textOf, plain, settle, deferred,
 };

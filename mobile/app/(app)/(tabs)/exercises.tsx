@@ -18,6 +18,7 @@ import { StyleSheet, View } from "react-native";
 
 import type { ExerciseSummary } from "../../../src/api/exercises";
 import { ExerciseBrowser } from "../../../src/exercises/ExerciseBrowser";
+import { useI18n } from "../../../src/i18n";
 import { light } from "../../../src/lightTheme";
 import { TabTopBar } from "../../../src/navigation/TabTopBar";
 
@@ -25,6 +26,7 @@ import { TabTopBar } from "../../../src/navigation/TabTopBar";
 const DOUBLE_TAP_MS = 600;
 
 export default function ExercisesScreen() {
+  const { t } = useI18n();
   const router = useRouter();
   const lastOpenRef = useRef(0);
 
@@ -42,7 +44,7 @@ export default function ExercisesScreen() {
 
   return (
     <View style={styles.screen}>
-      <TabTopBar title="Exercises" />
+      <TabTopBar title={t("tabs.exercises")} />
       <ExerciseBrowser mode="browse" onRowPress={open} onInfo={open} />
     </View>
   );

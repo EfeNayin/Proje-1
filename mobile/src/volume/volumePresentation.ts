@@ -5,6 +5,7 @@
  */
 
 import type { MuscleWeeklyVolume, VolumeStatus, WeeklyVolume } from "../api/analytics";
+import { EN, type Translator } from "../i18n/core";
 
 // Zero direct sets is a record of the week, not a claim about the person, so
 // the wording describes what was recorded.
@@ -29,20 +30,24 @@ export function formatMuscleName(name: string): string {
     .join(" ");
 }
 
-export function formatWeekRange(weekStart: string): string {
+export function statusLabel(status: VolumeStatus, i18n: Translator = EN): string {
+  return i18n.t(`volume.status.${status}`);
+}
+
+export function formatWeekRange(weekStart: string, i18n: Translator = EN): string {
   const start = new Date(`${weekStart}T00:00:00`);
   const end = new Date(start);
   end.setDate(end.getDate() + 6);
   const format = (date: Date) =>
-    date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    date.toLocaleDateString(i18n.locale, { day: "numeric", month: "short" });
   return `${format(start)} – ${format(end)}`;
 }
 
 /** `offset` is the position in the API's newest-first list: 0 is the current week. */
-export function formatWeekTitle(weekStart: string, offset: number): string {
-  if (offset === 0) return "This week";
-  if (offset === 1) return "Last week";
-  return formatWeekRange(weekStart);
+export function formatWeekTitle(weekStart: string, offset: number, i18n: Translator = EN): string {
+  if (offset === 0) return i18n.t("volume.thisWeek");
+  if (offset === 1) return i18n.t("volume.lastWeek");
+  return formatWeekRange(weekStart, i18n);
 }
 
 // ---- week selection ----
@@ -94,10 +99,10 @@ export type MuscleView = {
   accessibilityLabel: string;
 };
 
-export function describeMuscle(muscle: MuscleWeeklyVolume): MuscleView {
+export function describeMuscle(muscle: MuscleWeeklyVolume, i18n: Translator = EN): MuscleView {
   const { direct_sets: sets, mev, mav, mrv, status } = muscle;
-  const directLabel = `${sets} direct set${sets === 1 ? "" : "s"}`;
-  const statusLabel = STATUS_LABELS[status];
+  const directLabel = i18n.plural("volume.directSets", sets);
+  const status_ = statusLabel(status, i18n);
 
   const references = [
     mev !== null ? `MEV ${mev}` : null,
@@ -118,19 +123,19 @@ export function describeMuscle(muscle: MuscleWeeklyVolume): MuscleView {
   }
 
   const indirectSets = Math.max(0, muscle.involved_sets - sets);
-  const name = formatMuscleName(muscle.name);
+  const name = i18n.muscle(muscle.name);
 
-  const parts = [`${name}: ${directLabel}`, statusLabel];
-  if (references.length > 0) parts.push(`Reference ${references.join(", ")}`);
+  const parts = [`${name}: ${directLabel}`, status_];
+  if (references.length > 0) parts.push(i18n.t("volume.reference", { values: references.join(", ") }));
   if (indirectSets > 0) {
-    parts.push(`${indirectSets} indirect set${indirectSets === 1 ? "" : "s"}, not counted`);
+    parts.push(i18n.plural("volume.indirectNotCounted", indirectSets));
   }
 
   return {
     name,
     directSets: sets,
     directLabel,
-    statusLabel,
+    statusLabel: status_,
     references,
     bar,
     indirectSets,

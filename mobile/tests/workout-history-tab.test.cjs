@@ -88,7 +88,7 @@ test('sessions are grouped by the LOCAL calendar day, with Today and Yesterday n
   const sections = display.groupByDay(rows, NOW);
   assert.deepEqual(Array.from(sections, (section) => section.title), [
     'Today', 'Yesterday',
-    new Date(2026, 10, 10, 18, 0).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' }),
+    new Date(2026, 10, 10, 18, 0).toLocaleDateString('en-US', { weekday: 'short', day: 'numeric', month: 'short' }),
   ]);
   assert.deepEqual(Array.from(sections, (section) => ids(section.data)), [['a'], ['b', 'c'], ['d']]);
 });
@@ -293,7 +293,7 @@ test('the old Training list is gone from Start Workout and History reads the sam
   assert.doesNotMatch(start, /createWorkoutHistory|Recent workouts|SectionList/);
   const tab = h.read('app/(app)/(tabs)/history.tsx');
   assert.match(tab, /createWorkoutHistory\(workoutsApi\.listWorkouts\)/);
-  assert.match(tab, /historySections\(items\)/);
+  assert.match(tab, /historySections\(items, new Date\(\), i18n\)/);
   assert.match(tab, /router\.push\(`\/workout\/\$\{id\}`\)/);
   // The filter belongs to display, after paging: the store is not told what to hide.
   assert.doesNotMatch(h.read('src/workout/workoutHistory.ts'), /finished_at/);
