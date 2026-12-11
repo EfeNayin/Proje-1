@@ -118,7 +118,10 @@ async def _week_muscle_aggregates(
     # AT TIME ZONE in function form: converts the stored UTC instant into the
     # user's wall clock, so date_trunc cuts the week where they experienced it.
     local_time = func.timezone(user.timezone, Workout.performed_at)
-    week_start = func.date_trunc("week", local_time).cast(Set.created_at.type).label("week_start")
+    # Cast the local (zone-less) Monday straight to DATE. Going through
+    # timestamptz would reinterpret it in the DB session's zone, and a
+    # non-UTC session would turn local Monday 00:00 into Sunday in UTC.
+    week_start = func.date_trunc("week", local_time).cast(Date).label("week_start")
 
     is_direct = ExerciseMuscleGroup.role == _PRIMARY
 
@@ -155,7 +158,7 @@ async def _week_muscle_aggregates(
     # (week_start, muscle_group_id) -> aggregates
     by_week: _WeekMuscleAggregates = {}
     for row in rows:
-        bucket = by_week.setdefault(row.week_start.date(), {})
+        bucket = by_week.setdefault(row.week_start, {})
         bucket[row.muscle_group_id] = (
             row.direct_sets,
             row.involved_sets,
