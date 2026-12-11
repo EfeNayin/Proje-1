@@ -30,8 +30,9 @@ import { restTimerStore } from "../workout/restTimerStore";
 import { setDraftStore } from "../workout/setDraftStore";
 import { clearPasswordChangedNotice } from "./passwordChangedNotice";
 import { recoveryStore } from "./recoverySession";
+import { newAccountSignal } from "./newAccountSignal";
 import { createSessionController } from "./sessionController";
-import type { ProviderSignInResult } from "./sessionController";
+import type { EstablishOptions, ProviderSignInResult } from "./sessionController";
 
 type AuthStatus = "loading" | "signedIn" | "signedOut" | "unavailable";
 
@@ -43,7 +44,7 @@ type AuthContextValue = {
   /** Google / Apple: opens the sheet inside `request` and signs in, or returns an onboarding offer. */
   signInWithProvider: (request: () => Promise<SocialSignInResponse>) => Promise<ProviderSignInResult>;
   /** Signs in with a server answer that carries tokens (account created or linked in onboarding). */
-  establish: (request: () => Promise<AuthResponse>) => Promise<void>;
+  establish: (request: () => Promise<AuthResponse>, options?: EstablishOptions) => Promise<void>;
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   retryRestore: () => void;
@@ -94,6 +95,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setStatus(view.status);
         },
         announceDeletion: showAccountDeletedNotice,
+        newAccount: newAccountSignal.set,
       }),
     [],
   );

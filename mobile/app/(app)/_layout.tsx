@@ -89,6 +89,9 @@ export default function AppLayout() {
         <Stack.Screen name="program/template/[id]" options={{ title: "Template" }} />
         <Stack.Screen name="exercise/[id]" options={{ title: "Exercise" }} />
         <Stack.Screen name="example-program/[id]" options={{ title: "Example program" }} />
+        {/* Optional first entry (opened once after account creation) and the program finder. */}
+        <Stack.Screen name="welcome" options={{ title: "Welcome" }} />
+        <Stack.Screen name="program-finder" options={{ title: "Find a program" }} />
         <Stack.Screen
           name="profile/edit"
           options={{ title: "Edit Profile", presentation: "modal" }}

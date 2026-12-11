@@ -310,6 +310,7 @@ export default function StartWorkoutScreen() {
             loading={examplesLoading}
             onRetry={() => void library.refresh()}
             onOpen={(id) => go(() => router.push({ pathname: "/example-program/[id]", params: { id } }))}
+            onRecommend={() => go(() => router.push("/program-finder"))}
           />
         }
         ListEmptyComponent={
@@ -388,12 +389,15 @@ function ExamplePrograms({
   loading,
   onRetry,
   onOpen,
+  onRecommend,
 }: {
   examples: ExampleSummary[] | null;
   unavailable: boolean;
   loading: boolean;
   onRetry: () => void;
   onOpen: (id: string) => void;
+  /** Re-opens the optional program finder (the same step the first-entry welcome offers). */
+  onRecommend: () => void;
 }) {
   const { t } = useI18n();
   const [gridWidth, setGridWidth] = useState(0);
@@ -406,6 +410,14 @@ function ExamplePrograms({
       <Text accessibilityRole="header" style={styles.sectionTitle}>
         {t("workout.examples")}
       </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("workout.getRecommendation")}
+        style={styles.retry}
+        onPress={onRecommend}
+      >
+        <Text style={styles.retryText}>{t("workout.getRecommendation")}</Text>
+      </Pressable>
 
       {unavailable ? (
         <View style={styles.errorBanner}>

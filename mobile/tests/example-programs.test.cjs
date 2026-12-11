@@ -327,6 +327,7 @@ test('three cards, each with only its level above its name, in the catalogue ord
   const world = hubWorld();
   const footer = world.footer(await world.show());
   assert.deepEqual(labelsOf(footer), [
+    'Get a program suggestion',
     'Full Body A/B, Beginner',
     'Upper/Lower, Intermediate',
     'Push/Pull/Legs, Advanced',
@@ -334,6 +335,7 @@ test('three cards, each with only its level above its name, in the catalogue ord
   // Level first, then name, per card; nothing else: no intro, no frequency, no description.
   assert.deepEqual(h.texts(footer).map((t) => t.replace(/​/g, '')), [
     'Example programs',
+    'Get a program suggestion',
     'Beginner', 'Full Body A/B',
     'Intermediate', 'Upper/Lower',
     'Advanced', 'Push/Pull/Legs',
@@ -370,7 +372,8 @@ test('once the grid is measured each card is at least a square of one column, an
   const measure = h.nodes(world.footer(tree)).find((n) => typeof n.props?.onLayout === 'function');
   measure.props.onLayout({ nativeEvent: { layout: { width: 300 } } });
   tree = world.render();
-  const cards = h.nodes(world.footer(tree)).filter((n) => n.type === 'Pressable');
+  const cards = h.nodes(world.footer(tree)).filter((n) => n.type === 'Pressable' && n.props.accessibilityHint);
+  assert.equal(cards.length, 3);
   for (const card of cards) {
     const flat = Object.assign({}, ...[card.props.style({ pressed: false })].flat(Infinity).filter(Boolean));
     assert.equal(flat.minHeight, 144, '(300 - 12) / 2');
@@ -394,7 +397,8 @@ test('an unavailable example service shows a message and a retry inside its sect
   const tree = await world.show();
   const footer = world.footer(tree);
   assert.ok(h.texts(footer).includes(UNAVAILABLE_MESSAGE));
-  assert.deepEqual(labelsOf(footer), ['Try loading example programs again']);
+  // The suggestion action stays: it leads to a screen with its own retry.
+  assert.deepEqual(labelsOf(footer), ['Get a program suggestion', 'Try loading example programs again']);
   // Nothing above it noticed.
   assert.deepEqual(labelsOf(world.header(tree)).slice(0, 2), ['Start an Empty Workout', 'Create program']);
   assert.equal(world.list(tree).props.data.length, 1);
@@ -403,7 +407,7 @@ test('an unavailable example service shows a message and a retry inside its sect
   world.failing.value = false;
   h.byLabel(footer, 'Try loading example programs again').props.onPress();
   await h.settle();
-  assert.equal(labelsOf(world.footer(world.render())).length, 3);
+  assert.equal(labelsOf(world.footer(world.render())).length, 4, 'the suggestion action and three cards');
 });
 
 // ----------------------------------------------------------------- the preview
@@ -557,4 +561,14 @@ test('the preview says when it cannot be loaded, offers a retry, and tells a rem
   await h.settle();
   tree = world.render();
   assert.ok(world.add(tree));
+});
+
+test('Get a program suggestion opens the program finder once, and copies nothing', async () => {
+  const world = hubWorld();
+  const footer = world.footer(await world.show());
+  const action = h.byLabel(footer, 'Get a program suggestion');
+  action.props.onPress();
+  action.props.onPress();
+  assert.deepEqual(world.pushes, ['/program-finder']);
+  assert.equal(world.spies.exampleCopy, 0);
 });
