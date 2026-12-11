@@ -3,6 +3,13 @@
 Hipertrofi-odaklı, bilim-temelli bir bodybuilding antrenman platformu (Türkiye-first).
 Çalışma adıdır. Detaylı ürün/strateji bağlamı için `CLAUDE.md` dosyasına bakın.
 
+## Telif ve lisans kapsamı
+
+IronHero’nun özgün kodu, belgeleri ve görsel varlıkları üzerindeki tüm haklar saklıdır.
+Ayrıntılar için [telif bildirimine](COPYRIGHT) bakın.
+
+Üçüncü taraf bağımlılıklar, yazı tipleri ve diğer içerikler kendi lisans ve bildirimlerine tabidir.
+
 ## Monorepo yapısı
 
 | Klasör     | İçerik                                      | Durum             |
