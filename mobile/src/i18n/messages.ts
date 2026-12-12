@@ -147,11 +147,6 @@ export const en = {
 
   "workout.getRecommendation": "Get a program suggestion",
 
-  "welcome.screenTitle": "Welcome",
-  "welcome.title": "Where do you want to start?",
-  "welcome.findProgram": "Find a program",
-  "welcome.logWorkout": "Log a workout",
-  "welcome.nutrition": "Set nutrition goals",
   "welcome.skip": "Skip for now",
   "maintenance.skip": "Skip for now",
   "maintenance.continue": "Continue",
@@ -213,6 +208,8 @@ export const en = {
   "maintenance.goalOverwrite": "Your saved calorie and macro targets will be replaced by the calculated ones.",
   "maintenance.goalConfirm": "Save details and set {goal} targets",
   "maintenance.finish": "Done without a goal",
+  "maintenance.setupFinish": "Save and open the app",
+  "maintenance.setupFinishNote": "Finishing saves the details above to your profile. Your calorie and macro targets stay as they are.",
   "maintenance.manual": "Enter targets by hand",
   "maintenance.loading": "Calculating",
   "maintenance.failed": "Could not calculate right now. Nothing was changed.",
@@ -472,11 +469,6 @@ export const tr: Messages = {
 
   "workout.getRecommendation": "Program önerisi al",
 
-  "welcome.screenTitle": "Hoş geldin",
-  "welcome.title": "Nereden başlamak istersin?",
-  "welcome.findProgram": "Program bul",
-  "welcome.logWorkout": "Antrenman kaydet",
-  "welcome.nutrition": "Beslenme hedefi belirle",
   "welcome.skip": "Şimdilik geç",
   "maintenance.skip": "Şimdilik geç",
   "maintenance.continue": "Devam",
@@ -538,6 +530,8 @@ export const tr: Messages = {
   "maintenance.goalOverwrite": "Kayıtlı kalori ve makro hedeflerin hesaplananlarla değişecek.",
   "maintenance.goalConfirm": "Bilgileri kaydet ve {goal} hedeflerini belirle",
   "maintenance.finish": "Hedef seçmeden bitir",
+  "maintenance.setupFinish": "Kaydet ve uygulamayı aç",
+  "maintenance.setupFinishNote": "Bitirince yukarıdaki bilgiler profiline kaydedilir. Kalori ve makro hedeflerin olduğu gibi kalır.",
   "maintenance.manual": "Hedefleri elle gir",
   "maintenance.loading": "Hesaplanıyor",
   "maintenance.failed": "Şu an hesaplanamadı. Hiçbir şey değişmedi.",

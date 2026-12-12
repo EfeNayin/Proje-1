@@ -7,7 +7,7 @@ import { light } from "../lightTheme";
 
 export const MIN_TOUCH = 44;
 
-export type MaintenanceOrigin = "welcome" | "targets";
+export type MaintenanceOrigin = "setup" | "targets";
 
 /** Where Skip (or finishing without a goal) goes: back to where the flow was opened from. */
 export function leaveHref(origin: string | undefined): "/" | "/profile/nutrition-goals" {

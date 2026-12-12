@@ -641,6 +641,71 @@ class TestApplyEstimateGoal:
         monkeypatch.undo()
         assert await _existing_state(client, auth_headers) == before
 
+    async def test_without_a_goal_saves_the_profile_and_leaves_every_target_alone(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        before = await _seed_existing(client, auth_headers)
+        response = await _apply(client, auth_headers, nutrition_goal=None, body_fat_pct=22)
+        assert response.status_code == 200, response.text  # type: ignore[attr-defined]
+        after = await _existing_state(client, auth_headers)
+        goals_before = before["goals"]
+        goals_after = after["goals"]
+        # The confirmed activity category is saved; goal and all four targets are not touched.
+        assert goals_after["activity_level"] == "light"  # type: ignore[index]
+        untouched = (
+            "nutrition_goal",
+            "calorie_goal",
+            "protein_goal_g",
+            "carb_goal_g",
+            "fat_goal_g",
+        )
+        for key in untouched:
+            assert goals_after[key] == goals_before[key], key  # type: ignore[index]
+        assert after["profile"] == {
+            "gender": "female",
+            "height_cm": "165.0",
+            "date_of_birth": "2000-01-01",
+        }
+        assert len(after["weigh_ins"]) == len(before["weigh_ins"]) + 1  # type: ignore[arg-type]
+
+    async def test_without_a_goal_a_new_account_gets_no_invented_goal(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        response = await _apply(client, auth_headers, nutrition_goal=None)
+        assert response.status_code == 200, response.text  # type: ignore[attr-defined]
+        body = response.json()  # type: ignore[attr-defined]
+        assert body["activity_level"] == "light"
+        assert body["nutrition_goal"] is None
+        assert body["calorie_goal"] is None
+        assert body["protein_goal_g"] is None
+
+    async def test_without_a_goal_validation_and_commit_failures_change_nothing(
+        self,
+        client: AsyncClient,
+        auth_headers: dict[str, str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        before = await _seed_existing(client, auth_headers)
+        for bad in (
+            {"date_of_birth": "2012-06-01"},
+            {"pregnant_or_breastfeeding": True},
+            {"pregnant_or_breastfeeding": None},
+            {"weight_kg": 5},
+            {"sex": None},
+        ):
+            response = await _apply(client, auth_headers, nutrition_goal=None, **bad)
+            assert response.status_code == 422, bad  # type: ignore[attr-defined]
+            assert await _existing_state(client, auth_headers) == before, bad
+
+        async def _boom(*args: object, **kwargs: object) -> None:
+            raise RuntimeError("weigh-in failed")
+
+        monkeypatch.setattr("app.domains.nutrition.service._record_weigh_in", _boom)
+        with pytest.raises(RuntimeError):
+            await _apply(client, auth_headers, nutrition_goal=None)
+        monkeypatch.undo()
+        assert await _existing_state(client, auth_headers) == before
+
     async def test_requires_authentication_and_leaves_other_accounts_alone(
         self,
         client: AsyncClient,

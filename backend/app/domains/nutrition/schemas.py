@@ -108,6 +108,8 @@ class MaintenanceGoalApplyRequest(BaseModel):
     # The category the person saw (suggested or corrected); raw activity
     # answers are not part of the confirmation and are never stored.
     activity_level: ActivityLevel
-    nutrition_goal: NutritionGoalKind
+    # Omitted = first-entry completion without a goal: profile fields, activity
+    # category and the weigh-in are saved, goal and every target stay as they are.
+    nutrition_goal: NutritionGoalKind | None = None
     # Optional known body fat for the weigh-in only; never used in the maths.
     body_fat_pct: Decimal | None = Field(default=None, ge=1, le=70, decimal_places=1)

@@ -82,7 +82,7 @@ export type ApplyEstimateRequest = {
   weight_kg: number;
   pregnant_or_breastfeeding?: boolean;
   activity_level: ActivityLevel;
-  nutrition_goal: "cut" | "maintain" | "bulk";
+  nutrition_goal?: "cut" | "maintain" | "bulk";
   body_fat_pct?: number;
 };
 

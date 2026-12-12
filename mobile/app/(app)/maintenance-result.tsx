@@ -3,7 +3,10 @@
  *
  * The number comes from the server's stateless estimate; showing it saves nothing. Saving the
  * typed profile values and picking a cut/maintain/bulk goal are separate, explicit taps that go
- * through the existing profile endpoints (details) and one atomic server confirmation (goal). Incomplete, under-age or
+ * through the existing profile endpoints (details) and one atomic server confirmation (goal).
+ * Opened as first entry (origin "setup"), the finish button saves the profile fields and the
+ * confirmed category (plus the goal when one was picked) in that same confirmation and then
+ * opens the app; a failed save keeps the person here. Incomplete, under-age or
  * pregnancy/breastfeeding answers get a clear skip or manual path instead of a number.
  */
 
@@ -159,15 +162,19 @@ export default function MaintenanceResultScreen() {
     }
   };
 
-  const confirmGoal = async () => {
+  const isSetup = origin === "setup";
+
+  // The one explicit confirmation. With a goal (from either origin) goal and targets are set;
+  // without one (first entry only) the targets are left as they were.
+  const confirm = async (goal: GoalKind | null) => {
     const level = estimate?.activity_level;
-    if (pendingGoal === null || !level) return;
+    if (!level || busy) return;
     setBusy(true);
     setSaveError(false);
     try {
       const request = buildApplyRequest(maintenanceDraft.get(profile.id), unit, {
         activity_level: level,
-        nutrition_goal: pendingGoal,
+        ...(goal !== null ? { nutrition_goal: goal } : {}),
       });
       if (request === null) {
         setSaveError(true);
@@ -175,13 +182,20 @@ export default function MaintenanceResultScreen() {
       }
       // One server call: validated, recalculated and written atomically, or not at all.
       await applyEstimateGoal(request);
-      await refreshProfile();
-      router.dismissTo({ pathname: "/profile/nutrition-goals", params: { refreshed: String(Date.now()) } });
     } catch {
       setSaveError(true);
-    } finally {
       setBusy(false);
+      return;
     }
+    // Saved. A failed profile refresh must not keep the person in the setup.
+    try {
+      await refreshProfile();
+    } catch {
+      // The next profile load picks the saved values up.
+    }
+    setBusy(false);
+    if (isSetup) router.dismissTo("/");
+    else router.dismissTo({ pathname: "/profile/nutrition-goals", params: { refreshed: String(Date.now()) } });
   };
 
   let body;
@@ -266,7 +280,7 @@ export default function MaintenanceResultScreen() {
             <PrimaryButton
               disabled={busy}
               label={t("maintenance.goalConfirm", { goal: t(`maintenance.goal.${pendingGoal}`) })}
-              onPress={() => void confirmGoal()}
+              onPress={() => void confirm(pendingGoal)}
             />
           </View>
         ) : null}
@@ -282,7 +296,17 @@ export default function MaintenanceResultScreen() {
           </Text>
         ) : null}
 
-        <TextButton muted label={t("maintenance.finish")} onPress={leave} />
+        {isSetup && pendingGoal === null ? (
+          <View>
+            <Text style={parts.note}>{t("maintenance.setupFinishNote")}</Text>
+            <PrimaryButton disabled={busy} label={t("maintenance.setupFinish")} onPress={() => void confirm(null)} />
+            <TextButton muted label={t("maintenance.skip")} onPress={leave} />
+          </View>
+        ) : isSetup ? (
+          <TextButton muted label={t("maintenance.skip")} onPress={leave} />
+        ) : (
+          <TextButton muted label={t("maintenance.finish")} onPress={leave} />
+        )}
       </View>
     );
   }

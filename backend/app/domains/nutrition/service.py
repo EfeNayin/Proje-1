@@ -363,7 +363,10 @@ def estimate_maintenance(
 async def apply_estimate_goal(
     db: AsyncSession, user: User, payload: MaintenanceGoalApplyRequest
 ) -> NutritionGoalsRead:
-    """The explicit confirmation of an estimate with a goal, as ONE transaction.
+    """The explicit confirmation of an estimate, as ONE transaction. With a goal
+    it also sets goal and targets; without one (first-entry completion) only the
+    profile fields, activity category and weigh-in are saved and the existing
+    goal and targets are left exactly as they were.
 
     Order: eligibility -> trusted calculation (same _bmr/_calculate as the
     generate endpoint) -> only then writes: profile fields, activity level,
@@ -379,14 +382,16 @@ async def apply_estimate_goal(
     if payload.sex == "female" and payload.pregnant_or_breastfeeding is None:
         raise ValidationAppError("An eligibility answer is required")
 
-    calorie_goal, protein_goal_g, carb_goal_g, fat_goal_g = _calculate(
-        weight_kg=payload.weight_kg,
-        height_cm=payload.height_cm,
-        age=age,
-        gender=payload.sex,
-        activity_level=payload.activity_level,
-        goal=payload.nutrition_goal,
-    )
+    targets: tuple[int, int, int, int] | None = None
+    if payload.nutrition_goal is not None:
+        targets = _calculate(
+            weight_kg=payload.weight_kg,
+            height_cm=payload.height_cm,
+            age=age,
+            gender=payload.sex,
+            activity_level=payload.activity_level,
+            goal=payload.nutrition_goal,
+        )
 
     try:
         if user.gender != payload.sex:
@@ -396,11 +401,9 @@ async def apply_estimate_goal(
         if user.date_of_birth != payload.date_of_birth:
             user.date_of_birth = payload.date_of_birth
         user.activity_level = payload.activity_level
-        user.nutrition_goal = payload.nutrition_goal
-        user.calorie_goal = calorie_goal
-        user.protein_goal_g = protein_goal_g
-        user.carb_goal_g = carb_goal_g
-        user.fat_goal_g = fat_goal_g
+        if payload.nutrition_goal is not None and targets is not None:
+            user.nutrition_goal = payload.nutrition_goal
+            user.calorie_goal, user.protein_goal_g, user.carb_goal_g, user.fat_goal_g = targets
         await _record_weigh_in(db, user, payload.weight_kg, payload.body_fat_pct)
         await db.commit()
     except Exception:

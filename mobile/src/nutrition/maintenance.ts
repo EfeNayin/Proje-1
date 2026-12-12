@@ -353,13 +353,15 @@ export type ApplyRequest = {
   weight_kg: number;
   pregnant_or_breastfeeding?: boolean;
   activity_level: ActivityCategory;
-  nutrition_goal: GoalKind;
+  /** Omitted = first-entry finish without a goal: goal and targets stay as they are. */
+  nutrition_goal?: GoalKind;
   body_fat_pct?: number;
 };
 
 /**
  * The body of the single confirmation call (POST /nutrition/goals/apply-estimate): the
- * confirmed inputs, the category the person saw and the goal they picked. The server validates,
+ * confirmed inputs, the category the person saw and the goal they picked (none for a first-entry
+ * finish without a goal; then only profile, category and weigh-in are saved). The server validates,
  * recalculates and writes profile, weigh-in, goal and targets in one transaction, so nothing
  * is sequenced here and there is nothing to undo on failure. Null when an input is missing or
  * invalid (the result screen only offers a goal once an estimate exists, so that is not
@@ -368,7 +370,7 @@ export type ApplyRequest = {
 export function buildApplyRequest(
   draft: Draft,
   unit: WeightUnit,
-  choice: { activity_level: ActivityCategory; nutrition_goal: GoalKind },
+  choice: { activity_level: ActivityCategory; nutrition_goal?: GoalKind },
 ): ApplyRequest | null {
   const dob = parseDob(draft.day, draft.month, draft.year);
   const height = parseHeightCm(draft.heightText);

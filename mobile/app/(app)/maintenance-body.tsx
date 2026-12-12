@@ -1,9 +1,10 @@
 /**
  * Maintenance estimate, step 1 of 2: the inputs of the resting-energy equation.
  *
- * Opened from the first-entry welcome or from Nutrition Goals. Everything typed stays in the
- * account-owned in-memory draft (src/nutrition/maintenance.ts); nothing is saved here. Back
- * and Skip never change saved data. Blank is allowed: the result step names what is missing.
+ * Opened first, straight after account creation (origin "setup"; the new-account signal is
+ * consumed as it opens), or from Nutrition Goals. Everything typed stays in the account-owned
+ * in-memory draft (src/nutrition/maintenance.ts); nothing is saved here. Back and Skip never
+ * change saved data. Blank is allowed: the result step names what is missing.
  */
 
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -13,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { fetchBodySummary } from "../../src/api/body";
 import { useAuth } from "../../src/auth/AuthContext";
+import { newAccountSignal } from "../../src/auth/newAccountSignal";
 import { useI18n } from "../../src/i18n";
 import { light } from "../../src/lightTheme";
 import {
@@ -43,6 +45,10 @@ export default function MaintenanceBodyScreen() {
   const unit: WeightUnit = user?.weight_unit === "lb" ? "lb" : "kg";
 
   const [draft, setDraft] = useState<Draft>(() => maintenanceDraft.get(userId));
+  // Shown once: a later redirect for this account goes straight to the Workout tab.
+  useEffect(() => {
+    if (origin === "setup") newAccountSignal.take(userId);
+  }, [origin, userId]);
   const [showErrors, setShowErrors] = useState(false);
   const [fatUnknown, setFatUnknown] = useState(false);
 
