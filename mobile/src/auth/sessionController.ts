@@ -46,7 +46,15 @@ export type SessionHooks = {
   apply: (view: AccountView) => void;
   /** The account was deleted on the server (not merely signed out). Lets the sign-in screen say so. */
   announceDeletion?: () => void;
+  /**
+   * The one-shot first-entry signal (auth/newAccountSignal.ts): a user id only when this
+   * sign-in created the account and is still current, null on every other transition.
+   */
+  newAccount?: (userId: string | null) => void;
 };
+
+/** `created`: the request creates the account (sign-up, Google/Apple onboarding), not a sign-in or a link. */
+export type EstablishOptions = { created?: boolean };
 
 /**
  * What a sign-out achieved. Two separate facts, on purpose:
@@ -67,6 +75,7 @@ export function createSessionController(hooks: SessionHooks) {
 
   function leaveAccount(): void {
     advanceAuthEpoch();
+    hooks.newAccount?.(null);
     hooks.resetAccountState();
     hooks.apply({ status: "signedOut", user: null });
   }
@@ -142,22 +151,26 @@ export function createSessionController(hooks: SessionHooks) {
   /** The API client gave up on the session (refresh rejected). The epoch has moved on already. */
   function sessionExpired(): void {
     cleanup = clearActiveWorkout().catch(() => undefined);
+    hooks.newAccount?.(null);
     hooks.resetAccountState();
     hooks.apply({ status: "signedOut", user: null });
   }
 
-  async function finishSignIn(epoch: number, result: AuthResponse): Promise<void> {
+  async function finishSignIn(epoch: number, result: AuthResponse, created = false): Promise<void> {
     await cleanup;
     if (!(await persistTokens(result.tokens, epoch))) throw new SessionChangedError();
     if (currentAuthEpoch() !== epoch) throw new SessionChangedError();
+    // Only past both checks: an obsolete or failed creation never marks anyone, and any
+    // other sign-in replaces whatever an earlier account left pending.
+    hooks.newAccount?.(created ? result.user.id : null);
     hooks.apply({ status: "signedIn", user: result.user });
   }
 
-  async function establish(request: () => Promise<AuthResponse>): Promise<void> {
+  async function establish(request: () => Promise<AuthResponse>, options?: EstablishOptions): Promise<void> {
     // A new sign-in supersedes whatever an earlier attempt, or the previous
     // account, still has in flight.
     const epoch = advanceAuthEpoch();
-    await finishSignIn(epoch, await request());
+    await finishSignIn(epoch, await request(), options?.created === true);
   }
 
   /**
@@ -184,7 +197,7 @@ export function createSessionController(hooks: SessionHooks) {
   }
 
   function signUp(input: RegisterInput): Promise<void> {
-    return establish(() => authApi.register(input));
+    return establish(() => authApi.register(input), { created: true });
   }
 
   /** The launch-time restore, or null when the account changed while it ran. */

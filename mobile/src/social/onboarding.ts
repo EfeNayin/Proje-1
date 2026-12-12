@@ -110,7 +110,7 @@ type Gate = { tryEnter: () => boolean; leave: () => void };
 export type OnboardingDeps<Signed> = {
   store: OnboardingStore;
   /** Signs in with the response, as sessionController.establish does. */
-  establish: (request: () => Promise<Signed>) => Promise<void>;
+  establish: (request: () => Promise<Signed>, options?: { created?: boolean }) => Promise<void>;
   complete: (input: {
     onboarding_token: string;
     username: string;
@@ -130,12 +130,13 @@ export type OnboardingDeps<Signed> = {
 export type CreateFields = { username: string; firstName: string; email: string };
 
 export function createOnboarding<Signed>(deps: OnboardingDeps<Signed>) {
-  async function run(request: (token: string) => Promise<Signed>): Promise<OnboardingOutcome> {
+  async function run(request: (token: string) => Promise<Signed>, created: boolean): Promise<OnboardingOutcome> {
     const offer = deps.store.current();
     if (!offer) return { kind: "expired", message: EXPIRED };
     if (!deps.gate.tryEnter()) return { kind: "ignored" };
     try {
-      await deps.establish(() => request(offer.token));
+      // Only `create` makes a new account; linking signs in to an existing one.
+      await deps.establish(() => request(offer.token), { created });
       deps.store.clear();
       return { kind: "success" };
     } catch (error) {
@@ -167,6 +168,7 @@ export function createOnboarding<Signed>(deps: OnboardingDeps<Signed>) {
           ...(!offer.email_is_usable ? { email } : {}),
           timezone: deps.timezone?.(),
         }),
+        true,
       );
     },
 
@@ -181,6 +183,7 @@ export function createOnboarding<Signed>(deps: OnboardingDeps<Signed>) {
           email: fields.email.trim(),
           password: fields.password,
         }),
+        false,
       );
     },
   };
