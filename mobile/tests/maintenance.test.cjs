@@ -1,0 +1,385 @@
+// The first-entry maintenance-calorie estimate (client side): the account-owned draft, input
+// parsing, the request (no body fat, no experience), the minimal explicit writes, the order and
+// failure behaviour of saves, and the screens' skip/back/prefill wiring. The calculation and the
+// activity heuristic themselves are tested on the server (backend/tests/test_nutrition.py).
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { loadTs } = require('./support/load-ts.cjs');
+const h = require('./support/screen-harness.cjs');
+
+const m = loadTs('src/nutrition/maintenance.ts');
+const plain = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+const draftWith = (patch) => ({ ...m.emptyDraft(), ...patch });
+const PROFILE = { gender: null, date_of_birth: null, height_cm: null };
+
+test('the draft belongs to one account: another account, or a reset, starts empty', () => {
+  const store = m.createMaintenanceDraftStore();
+  store.update('A', { heightText: '180', sex: 'male' });
+  assert.equal(store.get('A').heightText, '180');
+  assert.equal(store.get('B').heightText, '', 'B never sees A');
+  store.update('B', { heightText: '160' });
+  assert.equal(store.get('A').heightText, '', 'and A is not restored from B');
+  store.update(null, { heightText: '1' });
+  assert.equal(store.get(null).heightText, '');
+  store.reset();
+  assert.equal(store.get('B').heightText, '');
+});
+
+test('inputs: ranges match the API, lb converts to kg at one decimal, comma decimals work', () => {
+  assert.deepEqual(plain(m.parseHeightCm('180,5')), { kind: 'ok', value: 180.5 });
+  assert.equal(m.parseHeightCm('20').kind, 'invalid');
+  assert.equal(m.parseHeightCm('').kind, 'empty');
+  assert.deepEqual(plain(m.parseWeightKg('180', 'lb')), { kind: 'ok', value: 81.6 });
+  assert.equal(m.parseWeightKg('10', 'kg').kind, 'invalid');
+  assert.equal(m.parseWeightKg('500', 'kg').kind, 'invalid');
+  assert.equal(m.parseBodyFat('0').kind, 'invalid');
+  assert.deepEqual(plain(m.parseBodyFat('18.5')), { kind: 'ok', value: 18.5 });
+  assert.deepEqual(plain(m.parseDob('5', '3', '1999')), { kind: 'ok', value: '1999-03-05' });
+  for (const bad of [['31', '2', '1999'], ['1', '1', '99'], ['1', '1', '2999'], ['x', '1', '1999'], ['1', '', '1999']]) {
+    assert.equal(m.parseDob(...bad).kind, 'invalid', bad.join('/'));
+  }
+  assert.equal(m.parseDob('', '', '').kind, 'empty');
+});
+
+test('typed-but-wrong fields block Continue; blanks do not (the result names what is missing)', () => {
+  assert.deepEqual(plain(m.invalidBodyFields(m.emptyDraft(), 'kg')), []);
+  const bad = draftWith({ day: '40', month: '1', year: '2000', heightText: '10', weightText: '5', bodyFatText: '99' });
+  assert.deepEqual(plain(m.invalidBodyFields(bad, 'kg')), ['dob', 'height', 'weight', 'bodyFat']);
+});
+
+test('prefill: saved profile and latest weight fill blanks once; typed values and other sexes are left alone', () => {
+  const profile = { gender: 'female', date_of_birth: '1999-03-05', height_cm: '165.0' };
+  const patch = m.prefillPatch(m.emptyDraft(), profile, 82.5, 'lb');
+  assert.deepEqual(plain(patch), {
+    prefilled: true, sex: 'female', year: '1999', month: '3', day: '5', heightText: '165', weightText: '181.9',
+  });
+  assert.deepEqual(plain(m.prefillPatch(draftWith({ prefilled: true }), profile, 82.5, 'kg')), {});
+  const typed = m.prefillPatch(draftWith({ heightText: '170', sex: 'male' }), profile, null, 'kg');
+  assert.equal(typed.heightText, undefined);
+  assert.equal(typed.sex, undefined);
+  assert.equal(m.prefillPatch(m.emptyDraft(), { ...profile, gender: 'other' }, null, 'kg').sex, undefined);
+});
+
+test('the estimate request carries only given, valid values; body fat and experience never go in', () => {
+  const draft = draftWith({
+    sex: 'male', day: '15', month: '1', year: '2004', heightText: '170', weightText: '77',
+    bodyFatText: '15', experience: 'advanced', movement: 'seated', sessions: 0, minutes: 60,
+  });
+  const request = plain(m.buildEstimateRequest(draft, 'kg'));
+  assert.deepEqual(request, {
+    sex: 'male', date_of_birth: '2004-01-15', height_cm: 170, weight_kg: 77,
+    daily_movement: 'seated', sessions_per_week: 0,
+  });
+  const text = JSON.stringify(request);
+  assert.equal(/fat|experience/.test(text), false);
+  assert.deepEqual(plain(m.buildEstimateRequest(m.emptyDraft(), 'kg')), {});
+  const female = m.buildEstimateRequest(draftWith({ sex: 'female', pregnancy: 'no', sessions: 3, minutes: 45, activityOverride: 'light' }), 'kg');
+  assert.equal(female.pregnant_or_breastfeeding, false);
+  assert.equal(female.session_minutes, 45);
+  assert.equal(female.activity_level, 'light');
+  assert.equal(m.buildEstimateRequest(draftWith({ sex: 'male', pregnancy: 'yes' }), 'kg').pregnant_or_breastfeeding, undefined);
+});
+
+const FULL = draftWith({ sex: 'male', day: '15', month: '1', year: '2004', heightText: '170', weightText: '77' });
+const plan = (draft, profile, latest, today = '2026-06-01') =>
+  plain(m.planProfileWrites({ draft, unit: 'kg', profile, latest, today }));
+
+test('writes: only what differs; nothing at all when the profile already matches', () => {
+  const saved = { gender: 'male', date_of_birth: '2004-01-15', height_cm: '170.0' };
+  const latest = { measured_on: '2026-05-01', weight_kg: '77.0', body_fat_pct: null, notes: null };
+  const same = plan(FULL, saved, latest);
+  assert.deepEqual(same, { userPatch: {}, weigh: null });
+  assert.equal(m.hasWrites(same), false);
+  const changed = plan(draftWith({ ...FULL, heightText: '171' }), saved, latest);
+  assert.deepEqual(changed.userPatch, { height_cm: 171 });
+  assert.equal(changed.weigh, null);
+  const fresh = plan(FULL, PROFILE, null);
+  assert.deepEqual(fresh.userPatch, { gender: 'male', height_cm: 170, date_of_birth: '2004-01-15' });
+  assert.deepEqual(fresh.weigh, { weight_kg: 77, body_fat_pct: null, notes: null });
+});
+
+test('writes: a new weight today does not drop same-day body fat or notes; a typed body fat is recorded', () => {
+  const saved = { gender: 'male', date_of_birth: '2004-01-15', height_cm: '170' };
+  const today = { measured_on: '2026-06-01', weight_kg: '80.0', body_fat_pct: '16.0', notes: 'morning' };
+  assert.deepEqual(plan(FULL, saved, today).weigh, { weight_kg: 77, body_fat_pct: 16, notes: 'morning' });
+  const earlier = { ...today, measured_on: '2026-05-20' };
+  assert.deepEqual(plan(FULL, saved, earlier).weigh, { weight_kg: 77, body_fat_pct: null, notes: null });
+  const sameWeight = { ...today, weight_kg: '77.0', body_fat_pct: null, notes: null };
+  assert.equal(plan(FULL, saved, sameWeight).weigh, null, 'same weight is not a second measurement');
+  assert.deepEqual(plan(draftWith({ ...FULL, bodyFatText: '14' }), saved, sameWeight).weigh,
+    { weight_kg: 77, body_fat_pct: 14, notes: null });
+});
+
+test('today is read in the account time zone', () => {
+  const instant = new Date('2026-06-01T22:30:00Z');
+  assert.equal(m.todayIn('Europe/Istanbul', instant), '2026-06-02');
+  assert.equal(m.todayIn('UTC', instant), '2026-06-01');
+});
+
+function writeDeps({ failOn } = {}) {
+  const calls = [];
+  const step = (name) => async (arg) => {
+    calls.push([name, plain(arg)]);
+    if (failOn === name) throw new Error('boom');
+  };
+  return { calls, deps: { updateMe: step('updateMe'), upsertMeasurement: step('weigh'), generateGoals: step('generate') } };
+}
+const WRITES = { userPatch: { height_cm: 171 }, weigh: { weight_kg: 77, body_fat_pct: null, notes: null } };
+
+test('an explicit goal choice saves the weigh-in, then profile with category and goal, then generates', async () => {
+  const w = writeDeps();
+  await m.commitGoalChoice(WRITES, { activity_level: 'moderate', nutrition_goal: 'cut' }, w.deps);
+  assert.deepEqual(w.calls, [
+    ['weigh', WRITES.weigh],
+    ['updateMe', { height_cm: 171, activity_level: 'moderate', nutrition_goal: 'cut' }],
+    ['generate', undefined],
+  ]);
+});
+
+test('a failed save stops before anything later and never reaches the goals', async () => {
+  for (const [failOn, after] of [['weigh', []], ['updateMe', ['weigh']]]) {
+    const w = writeDeps({ failOn });
+    await assert.rejects(m.commitGoalChoice(WRITES, { activity_level: 'light', nutrition_goal: 'bulk' }, w.deps), /boom/);
+    assert.deepEqual(w.calls.map((c) => c[0]).filter((n) => n !== failOn), after);
+    assert.equal(w.calls.some((c) => c[0] === 'generate'), false);
+  }
+});
+
+test('saving details alone never touches goals, and an empty plan makes no request', async () => {
+  const w = writeDeps();
+  await m.commitWrites(WRITES, {}, w.deps);
+  assert.deepEqual(w.calls.map((c) => c[0]), ['weigh', 'updateMe']);
+  const none = writeDeps();
+  await m.commitWrites({ userPatch: {}, weigh: null }, {}, none.deps);
+  assert.deepEqual(none.calls, []);
+});
+
+// ── screens ─────────────────────────────────────────────────────────────
+
+const routerSpy = () => {
+  const calls = [];
+  return {
+    calls,
+    router: {
+      push: (href) => calls.push(['push', plain(href)]),
+      dismissTo: (href) => calls.push(['dismissTo', plain(href)]),
+      back: () => calls.push(['back']),
+    },
+  };
+};
+
+function bodyWorld(origin, store = m.createMaintenanceDraftStore(), user = { id: 'A', weight_unit: 'kg', gender: 'male', date_of_birth: '1990-02-03', height_cm: '180.0' }) {
+  const hooks = h.createHooks();
+  const nav = routerSpy();
+  const screen = h.loadFile('app/(app)/maintenance-body.tsx', {
+    globals: { React: { createElement: h.createElement } },
+    modules: {
+      'expo-router': { Stack: { Screen: 'StackScreen' }, useRouter: () => nav.router, useLocalSearchParams: () => ({ origin }) },
+      react: hooks.hooks,
+      'react-native': h.reactNative(),
+      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+      '../../src/api/body': { fetchBodySummary: async () => ({ current_weight_kg: '82.5' }) },
+      '../../src/auth/AuthContext': { useAuth: () => ({ user }) },
+      '../../src/lightTheme': { light: {} },
+      '../../src/nutrition/MaintenanceParts': {
+        ...h.loadFile('src/nutrition/MaintenanceParts.tsx', {
+          globals: { React: { createElement: h.createElement } },
+          modules: { react: hooks.hooks, 'react-native': h.reactNative(), '../lightTheme': { light: {} } },
+        }),
+      },
+      '../../src/nutrition/maintenance': { ...m, maintenanceDraft: store },
+      '../../src/units/weight': loadTs('src/units/weight.ts'),
+    },
+  }).default;
+  return { nav, store, render: () => h.expand(hooks.render(screen)) };
+}
+
+test('step 1: Skip leaves to where the flow opened and saves nothing; Continue goes to step 2', async () => {
+  const welcome = bodyWorld('welcome');
+  h.byLabel(welcome.render(), 'Skip for now').props.onPress();
+  const targets = bodyWorld('targets');
+  h.byLabel(targets.render(), 'Skip for now').props.onPress();
+  assert.deepEqual(welcome.nav.calls, [['dismissTo', '/']]);
+  assert.deepEqual(targets.nav.calls, [['dismissTo', '/profile/nutrition-goals']]);
+  const next = bodyWorld('welcome');
+  h.byLabel(next.render(), 'Continue').props.onPress();
+  assert.deepEqual(next.nav.calls, [['push', { pathname: '/maintenance-activity', params: { origin: 'welcome' } }]]);
+});
+
+test('step 1: asks for pregnancy only for women, explains the sex input, offers "I don\'t know" for body fat', async () => {
+  const w = bodyWorld('welcome');
+  w.render();
+  await h.settle();
+  let tree = w.render();
+  assert.equal(h.byLabel(tree, 'Male').props.accessibilityState.checked, true, 'prefilled from the profile');
+  assert.equal(h.texts(tree).includes('Are you pregnant or breastfeeding?'), false);
+  assert.ok(h.texts(tree).some((t) => t.startsWith('The equation has one version for each.')));
+  assert.ok(h.byLabel(tree, "I don't know"));
+  h.byLabel(tree, 'Female').props.onPress();
+  tree = w.render();
+  assert.ok(h.texts(tree).includes('Are you pregnant or breastfeeding?'));
+});
+
+test('step 1: a typed-but-invalid value blocks Continue and shows why; typed values survive going back', async () => {
+  const w = bodyWorld('welcome');
+  w.render();
+  await h.settle();
+  h.byLabel(w.render(), 'Height (cm)').props.onChangeText('10');
+  h.byLabel(w.render(), 'Continue').props.onPress();
+  assert.deepEqual(w.nav.calls, []);
+  assert.ok(h.texts(w.render()).includes('Height must be 50 to 300 cm.'));
+  h.byLabel(w.render(), 'Height (cm)').props.onChangeText('181');
+  const again = w.render();
+  assert.equal(w.store.get('A').heightText, '181', 'kept for the next visit');
+  assert.ok(again);
+  const other = bodyWorld('welcome', w.store, { id: 'B', weight_unit: 'kg', gender: null, date_of_birth: null, height_cm: null });
+  assert.equal(h.byLabel(other.render(), 'Height (cm)').props.value, '', 'another account starts empty');
+});
+
+test('the program finder offers the experience given here but never the days', () => {
+  const src = h.read('app/(app)/program-finder.tsx');
+  assert.match(src, /maintenanceDraft\.get\(user\?\.id\)\.experience/);
+  assert.equal(/maintenanceDraft\.get\([^)]*\)\.(sessions|minutes)/.test(src), false);
+});
+
+test('the estimate screens are registered, and the goals screen offers re-entry', () => {
+  const layout = h.read('app/(app)/_layout.tsx');
+  for (const name of ['maintenance-body', 'maintenance-activity', 'maintenance-result']) {
+    assert.ok(layout.includes(`name="${name}"`), name);
+  }
+  assert.match(h.read('app/(app)/profile/nutrition-goals.tsx'), /pathname: "\/maintenance-body", params: \{ origin: "targets" \}/);
+});
+
+test('draft is cleared with the other account state on sign-out and account change', () => {
+  const src = h.read('src/auth/AuthContext.tsx');
+  assert.match(src, /resetAccountState: \(\) => \{[\s\S]*maintenanceDraft\.reset\(\)/);
+});
+
+test('TR and EN both have every maintenance message', () => {
+  const messages = h.loadFile('src/i18n/messages.ts');
+  const keys = Object.keys(messages.en).filter((k) => k.startsWith('maintenance.'));
+  assert.ok(keys.length > 60);
+  for (const key of keys) assert.ok(messages.tr[key], key);
+});
+
+// ── result screen ───────────────────────────────────────────────────────
+
+function resultWorld(estimate, { origin = 'welcome', targets = { calorie_goal: 2200 }, failWeigh = false } = {}) {
+  const hooks = h.createHooks();
+  const nav = routerSpy();
+  const calls = [];
+  const rec = (name, value) => async (arg) => { calls.push([name, plain(arg)]); return value; };
+  const store = m.createMaintenanceDraftStore();
+  store.update('A', { ...FULL, movement: 'seated', sessions: 0 });
+  const user = { id: 'A', weight_unit: 'kg', timezone: 'UTC', gender: null, date_of_birth: null, height_cm: null };
+  const parts = h.loadFile('src/nutrition/MaintenanceParts.tsx', {
+    globals: { React: { createElement: h.createElement } },
+    modules: { react: hooks.hooks, 'react-native': h.reactNative(), '../lightTheme': { light: {} } },
+  });
+  const screen = h.loadFile('app/(app)/maintenance-result.tsx', {
+    globals: { React: { createElement: h.createElement } },
+    modules: {
+      'expo-router': { Stack: { Screen: 'StackScreen' }, useRouter: () => nav.router, useLocalSearchParams: () => ({ origin }) },
+      react: hooks.hooks,
+      'react-native': h.reactNative(),
+      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+      '../../src/api/auth': { updateMe: rec('updateMe', {}) },
+      '../../src/api/body': {
+        fetchBodySummary: async () => ({ current_weight_kg: '80.0' }),
+        listMeasurements: async () => ({ items: [] }),
+        upsertMeasurement: async (arg) => { calls.push(['weigh', plain(arg)]); if (failWeigh) throw new Error('offline'); return {}; },
+      },
+      '../../src/api/nutrition': {
+        estimateMaintenance: rec('estimate', estimate),
+        fetchNutritionGoals: async () => targets,
+        generateNutritionGoals: rec('generate', {}),
+      },
+      '../../src/auth/AuthContext': { useAuth: () => ({ user, refreshProfile: async () => { calls.push(['refresh']); } }) },
+      '../../src/lightTheme': { light: {} },
+      '../../src/nutrition/MaintenanceParts': parts,
+      '../../src/nutrition/maintenance': { ...m, maintenanceDraft: store },
+      '../../src/units/weight': loadTs('src/units/weight.ts'),
+    },
+  }).default;
+  const world = { nav, calls, store, render: () => h.expand(hooks.render(screen)) };
+  world.show = async () => { world.render(); await h.settle(); return world.render(); };
+  return world;
+}
+const OK = { status: 'ok', missing: [], maintenance_kcal: 2678, suggested_activity_level: 'moderate', activity_level: 'moderate' };
+
+test('result: shows the maintenance estimate with its label and next action, and saves nothing', async () => {
+  const w = resultWorld(OK);
+  const tree = await w.show();
+  const texts = h.texts(tree);
+  assert.ok(texts.includes('Estimated maintenance calories'));
+  assert.ok(texts.includes('2678 kcal/day'));
+  assert.ok(texts.some((t) => t.startsWith('A starting estimate')));
+  assert.ok(texts.some((t) => t.startsWith('Optionally pick a goal')));
+  assert.equal(h.byLabel(tree, 'Moderate').props.accessibilityState.checked, true);
+  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate'], 'a preview only: no weigh-in, profile or goal write');
+});
+
+test('result: picking a goal changes nothing until the explicit confirmation, which then saves and generates', async () => {
+  const w = resultWorld(OK);
+  await w.show();
+  h.byLabel(w.render(), 'Cut').props.onPress();
+  const tree = w.render();
+  assert.ok(h.texts(tree).includes('Your saved calorie and macro targets will be replaced by the calculated ones.'));
+  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate']);
+  h.byLabel(tree, 'Save details and set Cut targets').props.onPress();
+  await h.settle();
+  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate', 'weigh', 'updateMe', 'generate', 'refresh']);
+  assert.deepEqual(w.calls[2][1], { gender: 'male', height_cm: 170, date_of_birth: '2004-01-15', activity_level: 'moderate', nutrition_goal: 'cut' });
+  assert.equal(w.nav.calls.length, 1);
+  assert.equal(w.nav.calls[0][1].pathname, '/profile/nutrition-goals');
+});
+
+test('result: a failed save leaves the profile and every saved target as they were, and says so', async () => {
+  const w = resultWorld(OK, { failWeigh: true });
+  await w.show();
+  h.byLabel(w.render(), 'Bulk').props.onPress();
+  h.byLabel(w.render(), 'Save details and set Bulk targets').props.onPress();
+  await h.settle();
+  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate', 'weigh'], 'no profile write, no goal generation');
+  assert.deepEqual(w.nav.calls, []);
+  assert.ok(h.texts(w.render()).includes('Could not save. Nothing further was changed. Try again.'));
+  assert.ok(h.texts(w.render()).includes('2678 kcal/day'), 'the estimate stays on screen');
+});
+
+test('result: missing, under-age and pregnancy answers get a skip or manual path, never a number', async () => {
+  const needs = resultWorld({ status: 'needs_input', missing: ['sex', 'weight'], maintenance_kcal: null, suggested_activity_level: null, activity_level: null });
+  let tree = await needs.show();
+  assert.ok(h.texts(tree).includes('• Sex used by the equation'));
+  assert.ok(h.texts(tree).includes('• Current weight'));
+  assert.equal(h.texts(tree).some((t) => /kcal/.test(t)), false);
+  h.byLabel(tree, 'Go back and fill in').props.onPress();
+  h.byLabel(needs.render(), 'Enter targets by hand').props.onPress();
+  h.byLabel(needs.render(), 'Skip for now').props.onPress();
+  assert.deepEqual(needs.nav.calls, [['back'], ['dismissTo', '/profile/nutrition-goals'], ['dismissTo', '/']]);
+
+  for (const [status, text] of [['adult_only', 'This estimate is for adults'], ['not_supported', 'We do not calculate an automatic number during pregnancy']]) {
+    const w = resultWorld({ status, missing: [], maintenance_kcal: null, suggested_activity_level: null, activity_level: null });
+    tree = await w.show();
+    assert.ok(h.texts(tree).some((t) => t.startsWith(text)), status);
+    assert.ok(h.byLabel(tree, 'Enter targets by hand'));
+    assert.equal(h.texts(tree).some((t) => /kcal/.test(t)), false);
+    assert.equal(h.byLabel(tree, 'Cut'), undefined, 'no goal offer without an estimate');
+  }
+});
+
+test('result: correcting the category and reopening against the latest weight rerun the same estimate', async () => {
+  const w = resultWorld(OK);
+  await w.show();
+  h.byLabel(w.render(), 'Light').props.onPress();
+  w.render();
+  await h.settle();
+  assert.equal(w.calls[1][0], 'estimate');
+  assert.equal(w.calls[1][1].activity_level, 'light');
+  w.render();
+  h.byLabel(w.render(), 'Recalculate with my latest weight').props.onPress();
+  await h.settle();
+  w.render();
+  await h.settle();
+  assert.equal(w.calls[2][1].weight_kg, 80);
+  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate', 'estimate', 'estimate'], 'still no writes');
+});

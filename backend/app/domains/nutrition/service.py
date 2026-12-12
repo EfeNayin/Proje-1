@@ -23,7 +23,12 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ValidationAppError
-from app.domains.nutrition.schemas import NutritionGoalsManualUpdate, NutritionGoalsRead
+from app.domains.nutrition.schemas import (
+    MaintenanceEstimateRead,
+    MaintenanceEstimateRequest,
+    NutritionGoalsManualUpdate,
+    NutritionGoalsRead,
+)
 from app.models import BodyMeasurement, User
 
 # kcal/kg body weight * activity level. Sedentary = little to no exercise,
@@ -109,23 +114,28 @@ def _missing_fields_message(missing: list[str]) -> str:
     return f"{joined} {'is' if len(labels) == 1 else 'are'} required to calculate your goals"
 
 
+def _bmr(*, weight_kg: Decimal, height_cm: Decimal, age: int, gender: str) -> float:
+    """Mifflin-St Jeor resting estimate, kcal/day. Shared by the goal
+    calculation and the read-only maintenance preview."""
+    w, h = float(weight_kg), float(height_cm)
+    bmr_male = 10 * w + 6.25 * h - 5 * age + 5
+    bmr_female = 10 * w + 6.25 * h - 5 * age - 161
+    if gender == "male":
+        return bmr_male
+    if gender == "female":
+        return bmr_female
+    # No EMG-grade way to do better for 'other'/'prefer_not_to_say' than
+    # split the difference — not a made-up third formula, just the
+    # average of the two real ones.
+    return (bmr_male + bmr_female) / 2
+
+
 def _calculate(
     *, weight_kg: Decimal, height_cm: Decimal, age: int, gender: str, activity_level: str, goal: str
 ) -> tuple[int, int, int, int]:
     """Returns (calorie_goal, protein_goal_g, carb_goal_g, fat_goal_g)."""
-    w, h = float(weight_kg), float(height_cm)
-
-    bmr_male = 10 * w + 6.25 * h - 5 * age + 5
-    bmr_female = 10 * w + 6.25 * h - 5 * age - 161
-    if gender == "male":
-        bmr = bmr_male
-    elif gender == "female":
-        bmr = bmr_female
-    else:
-        # No EMG-grade way to do better for 'other'/'prefer_not_to_say' than
-        # split the difference — not a made-up third formula, just the
-        # average of the two real ones.
-        bmr = (bmr_male + bmr_female) / 2
+    w = float(weight_kg)
+    bmr = _bmr(weight_kg=weight_kg, height_cm=height_cm, age=age, gender=gender)
 
     tdee = bmr * _ACTIVITY_MULTIPLIERS[activity_level]
     raw_calories = tdee + _GOAL_DELTAS[goal]
@@ -226,3 +236,123 @@ async def update_goals(
 
     missing = await _missing_fields(db, user)
     return _to_read(user, missing)
+
+
+# ── Read-only maintenance preview ─────────────────────────────────────────
+#
+# PRODUCT HEURISTIC, not physiology. The five activity categories above are
+# the existing ones and keep their multipliers; this only suggests which one
+# to start from. Each fact is counted exactly once:
+#   * everyday movement outside training  -> a base step 0..3
+#   * current training (sessions x minutes per week) -> a training step 0..3
+# The category is the ladder position base + training, capped at very_active.
+# The user always sees the suggestion and can correct it.
+_LADDER: tuple[str, ...] = ("sedentary", "light", "moderate", "active", "very_active")
+_MOVEMENT_STEPS: dict[str, int] = {
+    "seated": 0,
+    "standing_walking": 1,
+    "mostly_active": 2,
+    "physically_demanding": 3,
+}
+# Weekly training minutes -> step: under an hour is not counted, then roughly
+# 1-3 sessions, 4-5 sessions, and 7+ hours a week.
+_TRAINING_STEP_FLOORS_MIN: tuple[int, ...] = (60, 240, 420)
+
+_MIN_ADULT_AGE = 18
+_MAX_ESTIMATE_AGE = 100
+
+
+def suggest_activity_level(
+    daily_movement: str, sessions_per_week: int, session_minutes: int | None
+) -> str | None:
+    """None when training is described incompletely (sessions but no duration):
+    the duration is asked for rather than assumed."""
+    weekly_minutes = 0
+    if sessions_per_week > 0:
+        if session_minutes is None:
+            return None
+        weekly_minutes = sessions_per_week * session_minutes
+    training_step = sum(1 for floor in _TRAINING_STEP_FLOORS_MIN if weekly_minutes >= floor)
+    rung = min(_MOVEMENT_STEPS[daily_movement] + training_step, len(_LADDER) - 1)
+    return _LADDER[rung]
+
+
+def _needs_input(missing: list[str], suggested: str | None) -> MaintenanceEstimateRead:
+    return MaintenanceEstimateRead.model_validate(
+        {
+            "status": "needs_input",
+            "missing": missing,
+            "maintenance_kcal": None,
+            "suggested_activity_level": suggested,
+            "activity_level": None,
+        }
+    )
+
+
+def _no_estimate(status: str) -> MaintenanceEstimateRead:
+    return MaintenanceEstimateRead.model_validate(
+        {
+            "status": status,
+            "missing": [],
+            "maintenance_kcal": None,
+            "suggested_activity_level": None,
+            "activity_level": None,
+        }
+    )
+
+
+def estimate_maintenance(
+    user: User, payload: MaintenanceEstimateRequest
+) -> MaintenanceEstimateRead:
+    """Resting estimate x activity factor from the given inputs only. Reads and
+    writes nothing; the user's saved profile/goals are never consulted, so
+    there is nothing to leak or overwrite. Adults only; no automatic number in
+    pregnancy or breastfeeding; missing inputs are named, never guessed."""
+    suggested: str | None = None
+    if payload.daily_movement is not None and payload.sessions_per_week is not None:
+        suggested = suggest_activity_level(
+            payload.daily_movement, payload.sessions_per_week, payload.session_minutes
+        )
+
+    # Eligibility comes first so an ineligible person is not asked for more.
+    age: int | None = None
+    if payload.date_of_birth is not None:
+        age = _age_years(payload.date_of_birth, _today_in(user.timezone))
+    elif payload.age_years is not None:
+        age = payload.age_years
+    if age is not None and not _MIN_ADULT_AGE <= age <= _MAX_ESTIMATE_AGE:
+        return _no_estimate("adult_only")
+    if payload.pregnant_or_breastfeeding is True:
+        return _no_estimate("not_supported")
+
+    missing: list[str] = []
+    if payload.sex is None:
+        missing.append("sex")
+    elif payload.sex == "female" and payload.pregnant_or_breastfeeding is None:
+        missing.append("pregnant_or_breastfeeding")
+    if age is None:
+        missing.append("date_of_birth")
+    if payload.height_cm is None:
+        missing.append("height")
+    if payload.weight_kg is None:
+        missing.append("weight")
+    level = payload.activity_level or suggested
+    if level is None:
+        missing.append("activity")
+    if missing or age is None or payload.sex is None:
+        return _needs_input(missing, suggested)
+    assert payload.height_cm is not None and payload.weight_kg is not None
+    assert level is not None
+
+    bmr = _bmr(
+        weight_kg=payload.weight_kg, height_cm=payload.height_cm, age=age, gender=payload.sex
+    )
+    return MaintenanceEstimateRead.model_validate(
+        {
+            "status": "ok",
+            "missing": [],
+            "maintenance_kcal": round(bmr * _ACTIVITY_MULTIPLIERS[level]),
+            "suggested_activity_level": suggested,
+            "activity_level": level,
+        }
+    )

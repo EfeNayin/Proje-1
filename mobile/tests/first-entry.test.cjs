@@ -210,7 +210,7 @@ test('each welcome choice routes to an existing screen and creates nothing', () 
   const cases = [
     ['Find a program', ['push', '/program-finder']],
     ['Log a workout', ['dismissTo', '/']],
-    ['Set nutrition goals', ['replace', '/profile/nutrition-goals']],
+    ['Set nutrition goals', ['push', { pathname: '/maintenance-body', params: { origin: 'welcome' } }]],
     ['Skip for now', ['dismissTo', '/']],
   ];
   for (const [label, expected] of cases) {
@@ -246,6 +246,8 @@ function finderWorld({ fail = false } = {}) {
         copyExampleProgram: async () => { spies.copy++; return {}; },
       },
       '../../src/lightTheme': { light: {} },
+      '../../src/auth/AuthContext': { useAuth: () => ({ user: { id: 'A' } }) },
+      '../../src/nutrition/maintenance': { maintenanceDraft: { get: () => ({ experience: null }) } },
       '../../src/programs/exampleLibrary': h.loadFile('src/programs/exampleLibrary.ts'),
       '../../src/programs/recommendation': h.loadFile('src/programs/recommendation.ts'),
     },

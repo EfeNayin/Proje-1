@@ -1,5 +1,9 @@
 """Request and response models for nutrition goals."""
 
+from datetime import date
+from decimal import Decimal
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 # Re-exported so callers have one obvious place to import these from, even
@@ -8,7 +12,17 @@ from pydantic import BaseModel, Field
 # through PATCH /users/me).
 from app.domains.auth.schemas import ActivityLevel, NutritionGoalKind
 
-__all__ = ["ActivityLevel", "NutritionGoalKind", "NutritionGoalsManualUpdate", "NutritionGoalsRead"]
+__all__ = [
+    "ActivityLevel",
+    "DailyMovement",
+    "MaintenanceEstimateRead",
+    "MaintenanceEstimateRequest",
+    "NutritionGoalKind",
+    "NutritionGoalsManualUpdate",
+    "NutritionGoalsRead",
+]
+
+DailyMovement = Literal["seated", "standing_walking", "mostly_active", "physically_demanding"]
 
 
 class NutritionGoalsRead(BaseModel):
@@ -38,3 +52,41 @@ class NutritionGoalsManualUpdate(BaseModel):
     protein_goal_g: int | None = Field(default=None, ge=0, le=500)
     carb_goal_g: int | None = Field(default=None, ge=0, le=1000)
     fat_goal_g: int | None = Field(default=None, ge=0, le=400)
+
+
+class MaintenanceEstimateRequest(BaseModel):
+    """Inputs of the read-only maintenance preview. Nothing here is stored:
+    the endpoint is a pure calculation, so a skipped, abandoned or failed
+    first-entry flow leaves the profile and the saved goals untouched.
+
+    Every input is optional so that "not given" is a state the response can
+    name (status=needs_input) rather than a 422 — a missing equation input is
+    never filled with a guess. Ranges mirror the profile/body endpoints."""
+
+    sex: Literal["male", "female"] | None = None
+    date_of_birth: date | None = None
+    age_years: int | None = Field(default=None, ge=0, le=130)
+    height_cm: Decimal | None = Field(default=None, ge=50, le=300, decimal_places=1)
+    weight_kg: Decimal | None = Field(default=None, ge=20, le=400, decimal_places=1)
+    # Asked of (and only meaningful for) women; a "yes" means no automatic number.
+    pregnant_or_breastfeeding: bool | None = None
+    daily_movement: DailyMovement | None = None
+    sessions_per_week: int | None = Field(default=None, ge=0, le=14)
+    session_minutes: int | None = Field(default=None, ge=5, le=300)
+    # The user's own correction of the suggested category; wins over the heuristic.
+    activity_level: ActivityLevel | None = None
+
+
+MaintenanceStatus = Literal["ok", "needs_input", "adult_only", "not_supported"]
+
+
+class MaintenanceEstimateRead(BaseModel):
+    """status=ok carries maintenance_kcal. Anything else carries no number and
+    the client offers skip / manual goals instead; missing lists the inputs
+    still needed (needs_input only)."""
+
+    status: MaintenanceStatus
+    missing: list[str]
+    maintenance_kcal: int | None
+    suggested_activity_level: ActivityLevel | None
+    activity_level: ActivityLevel | None

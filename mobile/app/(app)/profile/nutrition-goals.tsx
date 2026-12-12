@@ -24,7 +24,7 @@
  */
 
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -47,6 +47,7 @@ import {
   updateNutritionGoals,
 } from "../../../src/api/nutrition";
 import { useAuth } from "../../../src/auth/AuthContext";
+import { useI18n } from "../../../src/i18n";
 import { light } from "../../../src/lightTheme";
 import {
   isMacroAutoAdjustEnabled,
@@ -164,6 +165,9 @@ function OptionRow({
 export default function NutritionGoalsScreen() {
   const { user, refreshProfile } = useAuth();
   const router = useRouter();
+  const { t } = useI18n();
+  // Set by the maintenance estimate after it changed the saved goals, so this screen reloads them.
+  const { refreshed } = useLocalSearchParams<{ refreshed?: string }>();
 
   const [goals, setGoals] = useState<NutritionGoals | null>(null);
   const [loading, setLoading] = useState(true);
@@ -207,7 +211,7 @@ export default function NutritionGoalsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey]);
+  }, [reloadKey, refreshed]);
 
   if (!user || loading) {
     return (
@@ -353,6 +357,15 @@ export default function NutritionGoalsScreen() {
       contentContainerStyle={styles.content}
       keyboardShouldPersistTaps="handled"
     >
+
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("maintenance.open")}
+        style={({ pressed }) => [styles.generateButton, styles.estimateLink, pressed && styles.pressed]}
+        onPress={() => router.push({ pathname: "/maintenance-body", params: { origin: "targets" } })}
+      >
+        <Text style={styles.generateButtonText}>{t("maintenance.open")}</Text>
+      </Pressable>
 
       <View style={styles.autoAdjustRow}>
         <View style={styles.autoAdjustText}>
@@ -596,6 +609,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 24,
   },
+  estimateLink: { marginTop: 0, marginBottom: 16 },
   generateButtonText: { color: light.text, fontSize: 16, fontWeight: "600" },
 
   saveButton: {

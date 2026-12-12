@@ -92,6 +92,9 @@ export default function AppLayout() {
         {/* Optional first entry (opened once after account creation) and the program finder. */}
         <Stack.Screen name="welcome" options={{ title: "Welcome" }} />
         <Stack.Screen name="program-finder" options={{ title: "Find a program" }} />
+        <Stack.Screen name="maintenance-body" options={{ title: "Maintenance calories" }} />
+        <Stack.Screen name="maintenance-activity" options={{ title: "Maintenance calories" }} />
+        <Stack.Screen name="maintenance-result" options={{ title: "Maintenance calories" }} />
         <Stack.Screen
           name="profile/edit"
           options={{ title: "Edit Profile", presentation: "modal" }}

@@ -4,9 +4,9 @@
  *
  * Three ways in and a visible skip; nothing is created or saved here. Program opens the
  * program finder. Log a workout and Skip return to the Workout tab as it normally opens
- * (no workout is started). Nutrition replaces this screen with the existing goals screen,
- * so its back arrow does not come back here. The Workout tab sits underneath (the stack's
- * anchor), so the back arrow and swipe also leave to it.
+ * (no workout is started). Nutrition opens the optional maintenance-calorie estimate (two
+ * skippable steps, nothing saved unless confirmed); back returns here. The Workout tab sits
+ * underneath (the stack's anchor), so the back arrow and swipe also leave to it.
  */
 
 import { Stack, useRouter } from "expo-router";
@@ -38,7 +38,7 @@ export default function WelcomeScreen() {
   const choices = [
     { key: "program", label: t("welcome.findProgram"), onPress: () => router.push("/program-finder") },
     { key: "workout", label: t("welcome.logWorkout"), onPress: toWorkout },
-    { key: "nutrition", label: t("welcome.nutrition"), onPress: () => router.replace("/profile/nutrition-goals") },
+    { key: "nutrition", label: t("welcome.nutrition"), onPress: () => router.push({ pathname: "/maintenance-body", params: { origin: "welcome" } }) },
   ];
 
   return (

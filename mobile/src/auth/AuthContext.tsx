@@ -23,6 +23,7 @@ import { programOffersStore } from "../coaching/programOffersSession";
 import { programPreparationStore } from "../coaching/programPreparationSession";
 import { receivedFeedbackStore } from "../coaching/receivedFeedbackSession";
 import { workoutFeedbackStore } from "../coaching/workoutFeedbackSession";
+import { maintenanceDraft } from "../nutrition/maintenance";
 import { dailyCheckinStore } from "../readiness/dailyCheckinSession";
 import { nativeProviders } from "../social/nativeProviders";
 import { onboardingStore } from "../social/providerSession";
@@ -69,6 +70,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       createSessionController({
         resetAccountState: () => {
           coachingStore.reset();
+          maintenanceDraft.reset();
           athleteExerciseHistoryStore.reset();
           workoutFeedbackStore.reset();
           receivedFeedbackStore.reset();

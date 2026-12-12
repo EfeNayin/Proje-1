@@ -319,3 +319,170 @@ class TestActivityAndGoalViaUsersMe:
             "/users/me", headers=auth_headers, json={"nutrition_goal": "shred"}
         )
         assert response.status_code == 422, response.text
+
+
+# ── Read-only maintenance preview ─────────────────────────────────────────
+
+_ADULT_MALE = {
+    "sex": "male",
+    "date_of_birth": "2004-01-15",  # 22 on the frozen date
+    "height_cm": 170,
+    "weight_kg": 77,
+    "daily_movement": "standing_walking",
+    "sessions_per_week": 3,
+    "session_minutes": 60,
+}
+
+
+async def _estimate(
+    client: AsyncClient, headers: dict[str, str], **overrides: object
+) -> dict[str, object]:
+    payload = {**_ADULT_MALE, **overrides}
+    with _frozen_today():
+        response = await client.post(
+            "/nutrition/maintenance-estimate", headers=headers, json=payload
+        )
+    assert response.status_code == 200, response.text
+    body: dict[str, object] = response.json()
+    return body
+
+
+class TestMaintenanceEstimate:
+    async def test_requires_authentication(self, client: AsyncClient) -> None:
+        response = await client.post("/nutrition/maintenance-estimate", json=_ADULT_MALE)
+        assert response.status_code == 401
+
+    async def test_matches_the_goal_calculation_for_the_same_inputs(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        """Resting 1727.5 x 1.55 (moderate) = 2678: the same figure the goal
+        generator starts from (its 'cut' reference above is 2678 - 500)."""
+        body = await _estimate(client, auth_headers)
+        assert body["status"] == "ok"
+        assert body["activity_level"] == "moderate"
+        assert body["suggested_activity_level"] == "moderate"
+        assert body["maintenance_kcal"] == 2678
+
+    async def test_needs_no_goal_and_changes_nothing_saved(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        manual = await client.patch(
+            "/nutrition/goals", headers=auth_headers, json={"calorie_goal": 2222}
+        )
+        assert manual.status_code == 200
+        before = (await client.get("/nutrition/goals", headers=auth_headers)).json()
+        profile_before = (await client.get("/users/me", headers=auth_headers)).json()
+
+        await _estimate(client, auth_headers)
+
+        assert (await client.get("/nutrition/goals", headers=auth_headers)).json() == before
+        assert (await client.get("/users/me", headers=auth_headers)).json() == profile_before
+        history = (await client.get("/body/measurements", headers=auth_headers)).json()
+        assert history["items"] == []
+
+    async def test_user_correction_wins_over_the_suggestion(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(client, auth_headers, activity_level="sedentary")
+        assert body["suggested_activity_level"] == "moderate"
+        assert body["activity_level"] == "sedentary"
+        assert body["maintenance_kcal"] == round(1727.5 * 1.2)
+
+    async def test_female_uses_the_female_equation(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(
+            client, auth_headers, sex="female", pregnant_or_breastfeeding=False
+        )
+        assert body["maintenance_kcal"] == round((1727.5 - 166) * 1.55)
+
+    async def test_missing_inputs_are_named_not_guessed(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(
+            client, auth_headers, sex=None, height_cm=None, daily_movement=None
+        )
+        assert body["status"] == "needs_input"
+        assert body["maintenance_kcal"] is None
+        assert body["missing"] == ["sex", "height", "activity"]
+
+    async def test_women_must_answer_the_eligibility_question(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(client, auth_headers, sex="female")
+        assert body["status"] == "needs_input"
+        assert body["missing"] == ["pregnant_or_breastfeeding"]
+
+    async def test_no_automatic_number_in_pregnancy_or_breastfeeding(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(
+            client, auth_headers, sex="female", pregnant_or_breastfeeding=True
+        )
+        assert body["status"] == "not_supported"
+        assert body["maintenance_kcal"] is None
+
+    async def test_adults_only(self, client: AsyncClient, auth_headers: dict[str, str]) -> None:
+        minor = await _estimate(client, auth_headers, date_of_birth="2012-06-01")
+        assert minor["status"] == "adult_only"
+        assert minor["maintenance_kcal"] is None
+        just_18 = await _estimate(client, auth_headers, date_of_birth="2008-06-01")
+        assert just_18["status"] == "ok"
+        by_age = await _estimate(client, auth_headers, date_of_birth=None, age_years=17)
+        assert by_age["status"] == "adult_only"
+
+    async def test_out_of_range_inputs_are_rejected(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        for bad in ({"height_cm": 20}, {"weight_kg": 5}, {"sessions_per_week": 40}):
+            response = await client.post(
+                "/nutrition/maintenance-estimate",
+                headers=auth_headers,
+                json={**_ADULT_MALE, **bad},
+            )
+            assert response.status_code == 422, bad
+
+    async def test_sessions_without_a_duration_ask_for_it(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(client, auth_headers, session_minutes=None)
+        assert body["status"] == "needs_input"
+        assert body["missing"] == ["activity"]
+
+
+class TestActivitySuggestion:
+    """The product heuristic: movement step + training step, each counted once."""
+
+    def test_ladder(self) -> None:
+        from app.domains.nutrition.service import suggest_activity_level as suggest
+
+        assert suggest("seated", 0, None) == "sedentary"
+        assert suggest("seated", 3, 45) == "light"  # 135 min/week
+        assert suggest("seated", 4, 60) == "moderate"  # 240
+        assert suggest("seated", 7, 60) == "active"  # 420
+        assert suggest("standing_walking", 0, None) == "light"
+        assert suggest("standing_walking", 3, 60) == "moderate"
+        assert suggest("mostly_active", 0, None) == "moderate"
+        assert suggest("physically_demanding", 0, None) == "active"
+
+    def test_is_capped_and_ignores_trivial_training(self) -> None:
+        from app.domains.nutrition.service import suggest_activity_level as suggest
+
+        assert suggest("physically_demanding", 7, 90) == "very_active"
+        assert suggest("mostly_active", 5, 90) == "very_active"
+        assert suggest("seated", 1, 30) == "sedentary"  # under an hour a week
+
+    def test_more_movement_or_training_never_lowers_the_category(self) -> None:
+        from app.domains.nutrition.service import suggest_activity_level as suggest
+
+        ladder = ["sedentary", "light", "moderate", "active", "very_active"]
+        moves = ["seated", "standing_walking", "mostly_active", "physically_demanding"]
+        for index, move in enumerate(moves[:-1]):
+            for sessions in range(0, 8):
+                low = suggest(move, sessions, 60)
+                high = suggest(moves[index + 1], sessions, 60)
+                assert low is not None and high is not None
+                assert ladder.index(high) >= ladder.index(low)
+        for move in moves:
+            rungs = [ladder.index(suggest(move, s, 60) or "") for s in range(0, 8)]
+            assert rungs == sorted(rungs)

@@ -16,8 +16,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import * as exampleApi from "../../src/api/examplePrograms";
 import type { ExampleLevel } from "../../src/api/examplePrograms";
+import { useAuth } from "../../src/auth/AuthContext";
 import { useI18n } from "../../src/i18n";
 import { light } from "../../src/lightTheme";
+import { maintenanceDraft } from "../../src/nutrition/maintenance";
 import { createExampleLibrary } from "../../src/programs/exampleLibrary";
 import { EXPERIENCES, MAX_DAYS, MIN_DAYS, recommendExample } from "../../src/programs/recommendation";
 import type { Experience } from "../../src/programs/recommendation";
@@ -34,7 +36,11 @@ export default function ProgramFinderScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { t, plural } = useI18n();
-  const [experience, setExperience] = useState<Experience | null>(null);
+  const { user } = useAuth();
+  // Experience given in the maintenance setup is offered here; days are always asked fresh.
+  const [experience, setExperience] = useState<Experience | null>(
+    () => maintenanceDraft.get(user?.id).experience,
+  );
   const [days, setDays] = useState<number | null>(null);
 
   const [library] = useState(() => createExampleLibrary({ listExamples: exampleApi.listExamplePrograms }));
