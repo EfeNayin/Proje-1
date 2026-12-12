@@ -122,27 +122,21 @@ function writeDeps({ failOn } = {}) {
     calls.push([name, plain(arg)]);
     if (failOn === name) throw new Error('boom');
   };
-  return { calls, deps: { updateMe: step('updateMe'), upsertMeasurement: step('weigh'), generateGoals: step('generate') } };
+  return { calls, deps: { updateMe: step('updateMe'), upsertMeasurement: step('weigh') } };
 }
 const WRITES = { userPatch: { height_cm: 171 }, weigh: { weight_kg: 77, body_fat_pct: null, notes: null } };
 
-test('an explicit goal choice saves the weigh-in, then profile with category and goal, then generates', async () => {
-  const w = writeDeps();
-  await m.commitGoalChoice(WRITES, { activity_level: 'moderate', nutrition_goal: 'cut' }, w.deps);
-  assert.deepEqual(w.calls, [
-    ['weigh', WRITES.weigh],
-    ['updateMe', { height_cm: 171, activity_level: 'moderate', nutrition_goal: 'cut' }],
-    ['generate', undefined],
-  ]);
-});
-
-test('a failed save stops before anything later and never reaches the goals', async () => {
-  for (const [failOn, after] of [['weigh', []], ['updateMe', ['weigh']]]) {
-    const w = writeDeps({ failOn });
-    await assert.rejects(m.commitGoalChoice(WRITES, { activity_level: 'light', nutrition_goal: 'bulk' }, w.deps), /boom/);
-    assert.deepEqual(w.calls.map((c) => c[0]).filter((n) => n !== failOn), after);
-    assert.equal(w.calls.some((c) => c[0] === 'generate'), false);
-  }
+test('the goal confirmation is one request built from the confirmed inputs, with no raw activity answers', () => {
+  const d = draftWith({ ...FULL, movement: 'seated', sessions: 3, minutes: 60, bodyFatText: '18,5', experience: 'advanced' });
+  assert.deepEqual(plain(m.buildApplyRequest(d, 'kg', { activity_level: 'moderate', nutrition_goal: 'cut' })), {
+    sex: 'male', date_of_birth: '2004-01-15', height_cm: 170, weight_kg: 77,
+    activity_level: 'moderate', nutrition_goal: 'cut', body_fat_pct: 18.5,
+  });
+  const woman = draftWith({ ...FULL, sex: 'female', pregnancy: 'no' });
+  assert.equal(plain(m.buildApplyRequest(woman, 'kg', { activity_level: 'light', nutrition_goal: 'maintain' })).pregnant_or_breastfeeding, false);
+  assert.equal(m.buildApplyRequest(draftWith({ ...FULL, sex: 'female' }), 'kg', { activity_level: 'light', nutrition_goal: 'maintain' }), null, 'no guessed eligibility answer');
+  assert.equal(m.buildApplyRequest(draftWith({ ...FULL, heightText: '' }), 'kg', { activity_level: 'light', nutrition_goal: 'maintain' }), null, 'no guessed input');
+  assert.equal(typeof m.commitGoalChoice, 'undefined', 'no client-side sequencing of goal writes remains');
 });
 
 test('saving details alone never touches goals, and an empty plan makes no request', async () => {
@@ -264,7 +258,7 @@ test('TR and EN both have every maintenance message', () => {
 
 // ── result screen ───────────────────────────────────────────────────────
 
-function resultWorld(estimate, { origin = 'welcome', targets = { calorie_goal: 2200 }, failWeigh = false } = {}) {
+function resultWorld(estimate, { origin = 'welcome', targets = { calorie_goal: 2200 }, failApply = false } = {}) {
   const hooks = h.createHooks();
   const nav = routerSpy();
   const calls = [];
@@ -287,12 +281,12 @@ function resultWorld(estimate, { origin = 'welcome', targets = { calorie_goal: 2
       '../../src/api/body': {
         fetchBodySummary: async () => ({ current_weight_kg: '80.0' }),
         listMeasurements: async () => ({ items: [] }),
-        upsertMeasurement: async (arg) => { calls.push(['weigh', plain(arg)]); if (failWeigh) throw new Error('offline'); return {}; },
+        upsertMeasurement: rec('weigh', {}),
       },
       '../../src/api/nutrition': {
         estimateMaintenance: rec('estimate', estimate),
         fetchNutritionGoals: async () => targets,
-        generateNutritionGoals: rec('generate', {}),
+        applyEstimateGoal: async (arg) => { calls.push(['apply', plain(arg)]); if (failApply) throw new Error('offline'); return {}; },
       },
       '../../src/auth/AuthContext': { useAuth: () => ({ user, refreshProfile: async () => { calls.push(['refresh']); } }) },
       '../../src/lightTheme': { light: {} },
@@ -319,31 +313,45 @@ test('result: shows the maintenance estimate with its label and next action, and
   assert.deepEqual(w.calls.map((c) => c[0]), ['estimate'], 'a preview only: no weigh-in, profile or goal write');
 });
 
-test('result: picking a goal changes nothing until the explicit confirmation, which then saves and generates', async () => {
+test('result: picking a goal changes nothing until the explicit confirmation, which is then ONE server mutation', async () => {
   const w = resultWorld(OK);
   await w.show();
   h.byLabel(w.render(), 'Cut').props.onPress();
   const tree = w.render();
   assert.ok(h.texts(tree).includes('Your saved calorie and macro targets will be replaced by the calculated ones.'));
-  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate']);
+  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate'], 'selecting alone writes nothing');
   h.byLabel(tree, 'Save details and set Cut targets').props.onPress();
   await h.settle();
-  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate', 'weigh', 'updateMe', 'generate', 'refresh']);
-  assert.deepEqual(w.calls[2][1], { gender: 'male', height_cm: 170, date_of_birth: '2004-01-15', activity_level: 'moderate', nutrition_goal: 'cut' });
+  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate', 'apply', 'refresh'], 'no separate weigh-in, profile or generate call');
+  assert.deepEqual(w.calls[1][1], {
+    sex: 'male', date_of_birth: '2004-01-15', height_cm: 170, weight_kg: 77, activity_level: 'moderate', nutrition_goal: 'cut',
+  });
   assert.equal(w.nav.calls.length, 1);
   assert.equal(w.nav.calls[0][1].pathname, '/profile/nutrition-goals');
 });
 
-test('result: a failed save leaves the profile and every saved target as they were, and says so', async () => {
-  const w = resultWorld(OK, { failWeigh: true });
+test('result: a failed apply has no implicit side effect, shows retry feedback, and a retry is again a single mutation', async () => {
+  const w = resultWorld(OK, { failApply: true });
   await w.show();
   h.byLabel(w.render(), 'Bulk').props.onPress();
   h.byLabel(w.render(), 'Save details and set Bulk targets').props.onPress();
   await h.settle();
-  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate', 'weigh'], 'no profile write, no goal generation');
+  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate', 'apply'], 'no weigh-in, profile write, generate or profile refresh');
   assert.deepEqual(w.nav.calls, []);
   assert.ok(h.texts(w.render()).includes('Could not save. Nothing further was changed. Try again.'));
   assert.ok(h.texts(w.render()).includes('2678 kcal/day'), 'the estimate stays on screen');
+  h.byLabel(w.render(), 'Save details and set Bulk targets').props.onPress();
+  await h.settle();
+  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate', 'apply', 'apply']);
+});
+
+test('result: saving details alone still goes through the separate explicit action and never changes goals', async () => {
+  const w = resultWorld(OK);
+  await w.show();
+  h.byLabel(w.render(), 'Save these details to my profile').props.onPress();
+  await h.settle();
+  assert.deepEqual(w.calls.map((c) => c[0]), ['estimate', 'weigh', 'updateMe', 'refresh']);
+  assert.equal(w.calls.some((c) => c[0] === 'apply'), false);
 });
 
 test('result: missing, under-age and pregnancy answers get a skip or manual path, never a number', async () => {
@@ -382,4 +390,113 @@ test('result: correcting the category and reopening against the latest weight re
   await h.settle();
   assert.equal(w.calls[2][1].weight_kg, 80);
   assert.deepEqual(w.calls.map((c) => c[0]), ['estimate', 'estimate', 'estimate'], 'still no writes');
+});
+
+// ── step 2: movement, current training, optional experience ────────────
+
+function activityWorld(origin, store = m.createMaintenanceDraftStore()) {
+  const hooks = h.createHooks();
+  const nav = routerSpy();
+  const screen = h.loadFile('app/(app)/maintenance-activity.tsx', {
+    globals: { React: { createElement: h.createElement } },
+    modules: {
+      'expo-router': { Stack: { Screen: 'StackScreen' }, useRouter: () => nav.router, useLocalSearchParams: () => ({ origin }) },
+      react: hooks.hooks,
+      'react-native': h.reactNative(),
+      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+      // No api module on purpose: this step can only touch the in-memory draft.
+      '../../src/auth/AuthContext': { useAuth: () => ({ user: { id: 'A' } }) },
+      '../../src/nutrition/MaintenanceParts': h.loadFile('src/nutrition/MaintenanceParts.tsx', {
+        globals: { React: { createElement: h.createElement } },
+        modules: { react: hooks.hooks, 'react-native': h.reactNative(), '../lightTheme': { light: {} } },
+      }),
+      '../../src/nutrition/maintenance': { ...m, maintenanceDraft: store },
+      '../../src/programs/recommendation': { EXPERIENCES: ['beginner', 'intermediate', 'advanced'] },
+    },
+  }).default;
+  const press = (label) => h.byLabel(world.render(), label).props.onPress();
+  const world = { nav, store, press, render: () => h.expand(hooks.render(screen)) };
+  return world;
+}
+const withOverride = (patch = {}) => {
+  const store = m.createMaintenanceDraftStore();
+  store.update('A', { movement: 'seated', sessions: 3, minutes: 60, activityOverride: 'active', ...patch });
+  return store;
+};
+
+test('step 2: changing movement, sessions or minutes drops a manual category correction', () => {
+  const answers = [['Some standing or walking', 'movement'], ['5', 'sessions'], ['90', 'minutes']];
+  for (const [label, field] of answers) {
+    const w = activityWorld('welcome', withOverride());
+    w.render();
+    w.press(label);
+    const draft = w.store.get('A');
+    assert.equal(draft.activityOverride, null, `${field} resets the override`);
+    assert.notEqual(draft[field], field === 'movement' ? 'seated' : null);
+  }
+});
+
+test('step 2: lifting experience keeps the correction, and tapping it again turns it off', () => {
+  const w = activityWorld('welcome', withOverride());
+  w.render();
+  w.press('Intermediate');
+  assert.equal(w.store.get('A').experience, 'intermediate');
+  assert.equal(w.store.get('A').activityOverride, 'active', 'experience never affects the estimate');
+  assert.equal(h.byLabel(w.render(), 'Intermediate').props.accessibilityState.checked, true);
+  w.press('Intermediate');
+  assert.equal(w.store.get('A').experience, null);
+  assert.equal(w.store.get('A').activityOverride, 'active');
+  assert.equal(h.byLabel(w.render(), 'Intermediate').props.accessibilityState.checked, false);
+});
+
+test('step 2: zero sessions clears the duration and hides its question', () => {
+  const w = activityWorld('welcome', withOverride());
+  let tree = w.render();
+  assert.ok(h.texts(tree).includes('Typical session length (minutes)'));
+  assert.equal(h.byLabel(tree, '60').props.accessibilityState.checked, true);
+  w.press('0');
+  tree = w.render();
+  const draft = w.store.get('A');
+  assert.equal(draft.sessions, 0);
+  assert.equal(draft.minutes, null);
+  assert.equal(draft.activityOverride, null);
+  assert.equal(h.texts(tree).includes('Typical session length (minutes)'), false);
+  assert.equal(h.byLabel(tree, '90'), undefined, 'no duration choices');
+  w.press('3');
+  assert.equal(w.store.get('A').minutes, null, 'the old duration does not come back');
+});
+
+test('step 2: Skip returns to where the flow opened, and neither Skip nor Continue saves anything', () => {
+  for (const [origin, href] of [['welcome', '/'], ['targets', '/profile/nutrition-goals']]) {
+    const w = activityWorld(origin, withOverride());
+    w.render();
+    const before = JSON.stringify(w.store.get('A'));
+    w.press('Skip for now');
+    assert.deepEqual(w.nav.calls, [['dismissTo', href]], origin);
+    assert.equal(JSON.stringify(w.store.get('A')), before, 'the draft is only in memory, not changed by leaving');
+  }
+});
+
+test('step 2: Continue opens the result and keeps the origin; the typed step 1 values survive', () => {
+  for (const origin of ['welcome', 'targets']) {
+    const store = withOverride();
+    store.update('A', { heightText: '181' });
+    const w = activityWorld(origin, store);
+    w.render();
+    w.press('Continue');
+    assert.deepEqual(w.nav.calls, [['push', { pathname: '/maintenance-result', params: { origin } }]]);
+    assert.equal(store.get('A').heightText, '181');
+  }
+});
+
+test('step 2: going back (the stack\'s own back) leaves the answers for when the person returns', () => {
+  const store = withOverride();
+  const first = activityWorld('welcome', store);
+  first.render();
+  first.press('Mostly active');
+  // The header back pops the screen without any handler of ours; reopening reads the draft again.
+  const again = activityWorld('welcome', store);
+  const tree = again.render();
+  assert.equal(h.byLabel(tree, 'Mostly active').props.accessibilityState.checked, true);
+  assert.deepEqual(first.nav.calls, []);
 });

@@ -20,12 +20,14 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ValidationAppError
 from app.domains.nutrition.schemas import (
     MaintenanceEstimateRead,
     MaintenanceEstimateRequest,
+    MaintenanceGoalApplyRequest,
     NutritionGoalsManualUpdate,
     NutritionGoalsRead,
 )
@@ -355,4 +357,93 @@ def estimate_maintenance(
             "suggested_activity_level": suggested,
             "activity_level": level,
         }
+    )
+
+
+async def apply_estimate_goal(
+    db: AsyncSession, user: User, payload: MaintenanceGoalApplyRequest
+) -> NutritionGoalsRead:
+    """The explicit confirmation of an estimate with a goal, as ONE transaction.
+
+    Order: eligibility -> trusted calculation (same _bmr/_calculate as the
+    generate endpoint) -> only then writes: profile fields, activity level,
+    goal, calories and macros, and the weigh-in. A single commit makes them
+    land together; any failure before or at the commit rolls the lot back, so
+    the previously stored goal, targets, profile and measurements stay as they
+    were. Nothing from the request is logged and eligibility is not stored."""
+    age = _age_years(payload.date_of_birth, _today_in(user.timezone))
+    if not _MIN_ADULT_AGE <= age <= _MAX_ESTIMATE_AGE:
+        raise ValidationAppError("Targets can only be calculated for adults")
+    if payload.pregnant_or_breastfeeding is True:
+        raise ValidationAppError("Targets cannot be calculated automatically for this answer")
+    if payload.sex == "female" and payload.pregnant_or_breastfeeding is None:
+        raise ValidationAppError("An eligibility answer is required")
+
+    calorie_goal, protein_goal_g, carb_goal_g, fat_goal_g = _calculate(
+        weight_kg=payload.weight_kg,
+        height_cm=payload.height_cm,
+        age=age,
+        gender=payload.sex,
+        activity_level=payload.activity_level,
+        goal=payload.nutrition_goal,
+    )
+
+    try:
+        if user.gender != payload.sex:
+            user.gender = payload.sex
+        if user.height_cm != payload.height_cm:
+            user.height_cm = payload.height_cm
+        if user.date_of_birth != payload.date_of_birth:
+            user.date_of_birth = payload.date_of_birth
+        user.activity_level = payload.activity_level
+        user.nutrition_goal = payload.nutrition_goal
+        user.calorie_goal = calorie_goal
+        user.protein_goal_g = protein_goal_g
+        user.carb_goal_g = carb_goal_g
+        user.fat_goal_g = fat_goal_g
+        await _record_weigh_in(db, user, payload.weight_kg, payload.body_fat_pct)
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise
+    await db.refresh(user)
+    return _to_read(user, missing=await _missing_fields(db, user))
+
+
+async def _record_weigh_in(
+    db: AsyncSession, user: User, weight_kg: Decimal, body_fat_pct: Decimal | None
+) -> None:
+    """Today's weigh-in without committing (the caller owns the transaction).
+    No second measurement for the same weight; a same-day entry keeps its own
+    body fat and notes unless a new body fat was given."""
+    today = _today_in(user.timezone)
+    latest = (
+        await db.execute(
+            select(BodyMeasurement)
+            .where(BodyMeasurement.user_id == user.id)
+            .order_by(BodyMeasurement.measured_on.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    same_day = latest is not None and latest.measured_on == today
+    if (
+        latest is not None
+        and abs(latest.weight_kg - weight_kg) < Decimal("0.05")
+        and (body_fat_pct is None or body_fat_pct == latest.body_fat_pct)
+    ):
+        return
+    kept_fat = latest.body_fat_pct if same_day and latest is not None else None
+    notes = latest.notes if same_day and latest is not None else None
+    values = {
+        "weight_kg": weight_kg,
+        "body_fat_pct": body_fat_pct if body_fat_pct is not None else kept_fat,
+        "notes": notes,
+    }
+    await db.execute(
+        pg_insert(BodyMeasurement)
+        .values(user_id=user.id, measured_on=today, **values)
+        .on_conflict_do_update(
+            index_elements=[BodyMeasurement.user_id, BodyMeasurement.measured_on],
+            set_=values,
+        )
     )

@@ -3,7 +3,7 @@
  *
  * The number comes from the server's stateless estimate; showing it saves nothing. Saving the
  * typed profile values and picking a cut/maintain/bulk goal are separate, explicit taps that go
- * through the existing profile and nutrition-goal endpoints. Incomplete, under-age or
+ * through the existing profile endpoints (details) and one atomic server confirmation (goal). Incomplete, under-age or
  * pregnancy/breastfeeding answers get a clear skip or manual path instead of a number.
  */
 
@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { updateMe } from "../../src/api/auth";
 import type { UserUpdateInput } from "../../src/api/auth";
 import { fetchBodySummary, listMeasurements, upsertMeasurement } from "../../src/api/body";
-import { estimateMaintenance, fetchNutritionGoals, generateNutritionGoals } from "../../src/api/nutrition";
+import { applyEstimateGoal, estimateMaintenance, fetchNutritionGoals } from "../../src/api/nutrition";
 import type { MaintenanceEstimate } from "../../src/api/nutrition";
 import { useAuth } from "../../src/auth/AuthContext";
 import { useI18n } from "../../src/i18n";
@@ -31,8 +31,8 @@ import {
 import {
   ACTIVITY_CATEGORIES,
   MISSING_MESSAGE_KEY,
+  buildApplyRequest,
   buildEstimateRequest,
-  commitGoalChoice,
   commitWrites,
   hasWrites,
   maintenanceDraft,
@@ -116,7 +116,6 @@ export default function MaintenanceResultScreen() {
   const deps = {
     updateMe: (changes: Record<string, unknown>) => updateMe(changes as UserUpdateInput),
     upsertMeasurement,
-    generateGoals: generateNutritionGoals,
   };
 
   const correctLevel = (level: (typeof ACTIVITY_CATEGORIES)[number]) => {
@@ -166,7 +165,16 @@ export default function MaintenanceResultScreen() {
     setBusy(true);
     setSaveError(false);
     try {
-      await commitGoalChoice(await buildPlan(), { activity_level: level, nutrition_goal: pendingGoal }, deps);
+      const request = buildApplyRequest(maintenanceDraft.get(profile.id), unit, {
+        activity_level: level,
+        nutrition_goal: pendingGoal,
+      });
+      if (request === null) {
+        setSaveError(true);
+        return;
+      }
+      // One server call: validated, recalculated and written atomically, or not at all.
+      await applyEstimateGoal(request);
       await refreshProfile();
       router.dismissTo({ pathname: "/profile/nutrition-goals", params: { refreshed: String(Date.now()) } });
     } catch {

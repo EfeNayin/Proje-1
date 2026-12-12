@@ -74,3 +74,23 @@ export function estimateMaintenance(
     body: request,
   });
 }
+
+export type ApplyEstimateRequest = {
+  sex: "male" | "female";
+  date_of_birth: string;
+  height_cm: number;
+  weight_kg: number;
+  pregnant_or_breastfeeding?: boolean;
+  activity_level: ActivityLevel;
+  nutrition_goal: "cut" | "maintain" | "bulk";
+  body_fat_pct?: number;
+};
+
+/** The explicit confirmation: the server validates, recalculates and saves profile, weigh-in,
+ * goal, activity level and every target in one transaction (all or nothing). */
+export function applyEstimateGoal(request: ApplyEstimateRequest): Promise<NutritionGoals> {
+  return apiRequest<NutritionGoals>("/nutrition/goals/apply-estimate", {
+    method: "POST",
+    body: request,
+  });
+}

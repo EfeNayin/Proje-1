@@ -11,6 +11,7 @@ from app.domains.nutrition import service
 from app.domains.nutrition.schemas import (
     MaintenanceEstimateRead,
     MaintenanceEstimateRequest,
+    MaintenanceGoalApplyRequest,
     NutritionGoalsManualUpdate,
     NutritionGoalsRead,
 )
@@ -60,3 +61,14 @@ async def maintenance_estimate(
     payload: MaintenanceEstimateRequest, current_user: CurrentUser
 ) -> MaintenanceEstimateRead:
     return service.estimate_maintenance(current_user, payload)
+
+
+@router.post(
+    "/goals/apply-estimate",
+    response_model=NutritionGoalsRead,
+    summary="Confirm an estimate with a goal; profile, weigh-in and targets in one transaction",
+)
+async def apply_estimate(
+    payload: MaintenanceGoalApplyRequest, current_user: CurrentUser, db: DbSession
+) -> NutritionGoalsRead:
+    return await service.apply_estimate_goal(db, current_user, payload)

@@ -333,7 +333,6 @@ export type WriteDeps = {
     body_fat_pct: number | null;
     notes: string | null;
   }) => Promise<unknown>;
-  generateGoals?: () => Promise<unknown>;
 };
 
 /** Save the confirmed values: weigh-in first, then the profile. Throws before touching goals. */
@@ -347,15 +346,48 @@ export async function commitWrites(
   if (Object.keys(changes).length > 0) await deps.updateMe(changes);
 }
 
+export type ApplyRequest = {
+  sex: Sex;
+  date_of_birth: string;
+  height_cm: number;
+  weight_kg: number;
+  pregnant_or_breastfeeding?: boolean;
+  activity_level: ActivityCategory;
+  nutrition_goal: GoalKind;
+  body_fat_pct?: number;
+};
+
 /**
- * The one explicit goal selection: save the confirmed values with the chosen category and goal
- * through the existing profile path, then calculate through the existing generate endpoint.
+ * The body of the single confirmation call (POST /nutrition/goals/apply-estimate): the
+ * confirmed inputs, the category the person saw and the goal they picked. The server validates,
+ * recalculates and writes profile, weigh-in, goal and targets in one transaction, so nothing
+ * is sequenced here and there is nothing to undo on failure. Null when an input is missing or
+ * invalid (the result screen only offers a goal once an estimate exists, so that is not
+ * expected). Raw activity answers are not sent: the category is enough.
  */
-export async function commitGoalChoice(
-  plan: WritePlan,
+export function buildApplyRequest(
+  draft: Draft,
+  unit: WeightUnit,
   choice: { activity_level: ActivityCategory; nutrition_goal: GoalKind },
-  deps: WriteDeps & { generateGoals: () => Promise<unknown> },
-): Promise<void> {
-  await commitWrites(plan, choice, deps);
-  await deps.generateGoals();
+): ApplyRequest | null {
+  const dob = parseDob(draft.day, draft.month, draft.year);
+  const height = parseHeightCm(draft.heightText);
+  const weight = parseWeightKg(draft.weightText, unit);
+  if (draft.sex === null || dob.kind !== "ok" || height.kind !== "ok" || weight.kind !== "ok") {
+    return null;
+  }
+  const request: ApplyRequest = {
+    sex: draft.sex,
+    date_of_birth: dob.value,
+    height_cm: height.value,
+    weight_kg: weight.value,
+    ...choice,
+  };
+  if (draft.sex === "female") {
+    if (draft.pregnancy === null) return null;
+    request.pregnant_or_breastfeeding = draft.pregnancy === "yes";
+  }
+  const bodyFat = parseBodyFat(draft.bodyFatText);
+  if (bodyFat.kind === "ok") request.body_fat_pct = bodyFat.value;
+  return request;
 }

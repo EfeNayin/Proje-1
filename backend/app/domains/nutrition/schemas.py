@@ -16,6 +16,7 @@ __all__ = [
     "ActivityLevel",
     "DailyMovement",
     "MaintenanceEstimateRead",
+    "MaintenanceGoalApplyRequest",
     "MaintenanceEstimateRequest",
     "NutritionGoalKind",
     "NutritionGoalsManualUpdate",
@@ -90,3 +91,23 @@ class MaintenanceEstimateRead(BaseModel):
     maintenance_kcal: int | None
     suggested_activity_level: ActivityLevel | None
     activity_level: ActivityLevel | None
+
+
+class MaintenanceGoalApplyRequest(BaseModel):
+    """The one explicit confirmation after the preview: the confirmed inputs
+    plus the chosen goal. The server re-validates and recalculates from these
+    (the client's number is never trusted) and writes everything in a single
+    transaction. Unlike the preview, nothing here may be missing: a confirm
+    with gaps is rejected with 422 before any write."""
+
+    sex: Literal["male", "female"]
+    date_of_birth: date
+    height_cm: Decimal = Field(ge=50, le=300, decimal_places=1)
+    weight_kg: Decimal = Field(ge=20, le=400, decimal_places=1)
+    pregnant_or_breastfeeding: bool | None = None
+    # The category the person saw (suggested or corrected); raw activity
+    # answers are not part of the confirmation and are never stored.
+    activity_level: ActivityLevel
+    nutrition_goal: NutritionGoalKind
+    # Optional known body fat for the weigh-in only; never used in the maths.
+    body_fat_pct: Decimal | None = Field(default=None, ge=1, le=70, decimal_places=1)
