@@ -41,3 +41,56 @@ export function updateNutritionGoals(
 ): Promise<NutritionGoals> {
   return apiRequest<NutritionGoals>("/nutrition/goals", { method: "PATCH", body: changes });
 }
+
+export type MaintenanceStatus = "ok" | "needs_input" | "adult_only" | "not_supported";
+
+/** Read-only preview: nothing is stored and no goal is required. */
+export type MaintenanceEstimate = {
+  status: MaintenanceStatus;
+  missing: string[];
+  maintenance_kcal: number | null;
+  suggested_activity_level: ActivityLevel | null;
+  activity_level: ActivityLevel | null;
+};
+
+export type MaintenanceEstimateRequest = Partial<{
+  sex: "male" | "female";
+  date_of_birth: string;
+  age_years: number;
+  height_cm: number;
+  weight_kg: number;
+  pregnant_or_breastfeeding: boolean;
+  daily_movement: "seated" | "standing_walking" | "mostly_active" | "physically_demanding";
+  sessions_per_week: number;
+  session_minutes: number;
+  activity_level: ActivityLevel;
+}>;
+
+export function estimateMaintenance(
+  request: MaintenanceEstimateRequest,
+): Promise<MaintenanceEstimate> {
+  return apiRequest<MaintenanceEstimate>("/nutrition/maintenance-estimate", {
+    method: "POST",
+    body: request,
+  });
+}
+
+export type ApplyEstimateRequest = {
+  sex: "male" | "female";
+  date_of_birth: string;
+  height_cm: number;
+  weight_kg: number;
+  pregnant_or_breastfeeding?: boolean;
+  activity_level: ActivityLevel;
+  nutrition_goal?: "cut" | "maintain" | "bulk";
+  body_fat_pct?: number;
+};
+
+/** The explicit confirmation: the server validates, recalculates and saves profile, weigh-in,
+ * goal, activity level and every target in one transaction (all or nothing). */
+export function applyEstimateGoal(request: ApplyEstimateRequest): Promise<NutritionGoals> {
+  return apiRequest<NutritionGoals>("/nutrition/goals/apply-estimate", {
+    method: "POST",
+    body: request,
+  });
+}

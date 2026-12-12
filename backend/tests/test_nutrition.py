@@ -14,7 +14,9 @@ from datetime import datetime
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+import pytest
 from httpx import AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # Registered users default to Europe/Istanbul (UTC+3); 10:00 UTC is safely
 # inside the same local calendar day with no midnight-boundary risk.
@@ -319,3 +321,413 @@ class TestActivityAndGoalViaUsersMe:
             "/users/me", headers=auth_headers, json={"nutrition_goal": "shred"}
         )
         assert response.status_code == 422, response.text
+
+
+# ── Read-only maintenance preview ─────────────────────────────────────────
+
+_ADULT_MALE = {
+    "sex": "male",
+    "date_of_birth": "2004-01-15",  # 22 on the frozen date
+    "height_cm": 170,
+    "weight_kg": 77,
+    "daily_movement": "standing_walking",
+    "sessions_per_week": 3,
+    "session_minutes": 60,
+}
+
+
+async def _estimate(
+    client: AsyncClient, headers: dict[str, str], **overrides: object
+) -> dict[str, object]:
+    payload = {**_ADULT_MALE, **overrides}
+    with _frozen_today():
+        response = await client.post(
+            "/nutrition/maintenance-estimate", headers=headers, json=payload
+        )
+    assert response.status_code == 200, response.text
+    body: dict[str, object] = response.json()
+    return body
+
+
+class TestMaintenanceEstimate:
+    async def test_requires_authentication(self, client: AsyncClient) -> None:
+        response = await client.post("/nutrition/maintenance-estimate", json=_ADULT_MALE)
+        assert response.status_code == 401
+
+    async def test_matches_the_goal_calculation_for_the_same_inputs(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        """Resting 1727.5 x 1.55 (moderate) = 2678: the same figure the goal
+        generator starts from (its 'cut' reference above is 2678 - 500)."""
+        body = await _estimate(client, auth_headers)
+        assert body["status"] == "ok"
+        assert body["activity_level"] == "moderate"
+        assert body["suggested_activity_level"] == "moderate"
+        assert body["maintenance_kcal"] == 2678
+
+    async def test_needs_no_goal_and_changes_nothing_saved(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        manual = await client.patch(
+            "/nutrition/goals", headers=auth_headers, json={"calorie_goal": 2222}
+        )
+        assert manual.status_code == 200
+        before = (await client.get("/nutrition/goals", headers=auth_headers)).json()
+        profile_before = (await client.get("/users/me", headers=auth_headers)).json()
+
+        await _estimate(client, auth_headers)
+
+        assert (await client.get("/nutrition/goals", headers=auth_headers)).json() == before
+        assert (await client.get("/users/me", headers=auth_headers)).json() == profile_before
+        history = (await client.get("/body/measurements", headers=auth_headers)).json()
+        assert history["items"] == []
+
+    async def test_user_correction_wins_over_the_suggestion(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(client, auth_headers, activity_level="sedentary")
+        assert body["suggested_activity_level"] == "moderate"
+        assert body["activity_level"] == "sedentary"
+        assert body["maintenance_kcal"] == round(1727.5 * 1.2)
+
+    async def test_female_uses_the_female_equation(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(
+            client, auth_headers, sex="female", pregnant_or_breastfeeding=False
+        )
+        assert body["maintenance_kcal"] == round((1727.5 - 166) * 1.55)
+
+    async def test_missing_inputs_are_named_not_guessed(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(
+            client, auth_headers, sex=None, height_cm=None, daily_movement=None
+        )
+        assert body["status"] == "needs_input"
+        assert body["maintenance_kcal"] is None
+        assert body["missing"] == ["sex", "height", "activity"]
+
+    async def test_women_must_answer_the_eligibility_question(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(client, auth_headers, sex="female")
+        assert body["status"] == "needs_input"
+        assert body["missing"] == ["pregnant_or_breastfeeding"]
+
+    async def test_no_automatic_number_in_pregnancy_or_breastfeeding(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(
+            client, auth_headers, sex="female", pregnant_or_breastfeeding=True
+        )
+        assert body["status"] == "not_supported"
+        assert body["maintenance_kcal"] is None
+
+    async def test_adults_only(self, client: AsyncClient, auth_headers: dict[str, str]) -> None:
+        minor = await _estimate(client, auth_headers, date_of_birth="2012-06-01")
+        assert minor["status"] == "adult_only"
+        assert minor["maintenance_kcal"] is None
+        just_18 = await _estimate(client, auth_headers, date_of_birth="2008-06-01")
+        assert just_18["status"] == "ok"
+        by_age = await _estimate(client, auth_headers, date_of_birth=None, age_years=17)
+        assert by_age["status"] == "adult_only"
+
+    async def test_out_of_range_inputs_are_rejected(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        for bad in ({"height_cm": 20}, {"weight_kg": 5}, {"sessions_per_week": 40}):
+            response = await client.post(
+                "/nutrition/maintenance-estimate",
+                headers=auth_headers,
+                json={**_ADULT_MALE, **bad},
+            )
+            assert response.status_code == 422, bad
+
+    async def test_sessions_without_a_duration_ask_for_it(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        body = await _estimate(client, auth_headers, session_minutes=None)
+        assert body["status"] == "needs_input"
+        assert body["missing"] == ["activity"]
+
+
+class TestActivitySuggestion:
+    """The product heuristic: movement step + training step, each counted once."""
+
+    def test_ladder(self) -> None:
+        from app.domains.nutrition.service import suggest_activity_level as suggest
+
+        assert suggest("seated", 0, None) == "sedentary"
+        assert suggest("seated", 3, 45) == "light"  # 135 min/week
+        assert suggest("seated", 4, 60) == "moderate"  # 240
+        assert suggest("seated", 7, 60) == "active"  # 420
+        assert suggest("standing_walking", 0, None) == "light"
+        assert suggest("standing_walking", 3, 60) == "moderate"
+        assert suggest("mostly_active", 0, None) == "moderate"
+        assert suggest("physically_demanding", 0, None) == "active"
+
+    def test_is_capped_and_ignores_trivial_training(self) -> None:
+        from app.domains.nutrition.service import suggest_activity_level as suggest
+
+        assert suggest("physically_demanding", 7, 90) == "very_active"
+        assert suggest("mostly_active", 5, 90) == "very_active"
+        assert suggest("seated", 1, 30) == "sedentary"  # under an hour a week
+
+    def test_more_movement_or_training_never_lowers_the_category(self) -> None:
+        from app.domains.nutrition.service import suggest_activity_level as suggest
+
+        ladder = ["sedentary", "light", "moderate", "active", "very_active"]
+        moves = ["seated", "standing_walking", "mostly_active", "physically_demanding"]
+        for index, move in enumerate(moves[:-1]):
+            for sessions in range(0, 8):
+                low = suggest(move, sessions, 60)
+                high = suggest(moves[index + 1], sessions, 60)
+                assert low is not None and high is not None
+                assert ladder.index(high) >= ladder.index(low)
+        for move in moves:
+            rungs = [ladder.index(suggest(move, s, 60) or "") for s in range(0, 8)]
+            assert rungs == sorted(rungs)
+
+
+# ── Confirming an estimate with a goal: one atomic operation ──────────────
+
+_APPLY = {
+    "sex": "female",
+    "date_of_birth": "2000-01-01",  # 26 on the frozen date
+    "height_cm": 165,
+    "weight_kg": 60,
+    "pregnant_or_breastfeeding": False,
+    "activity_level": "light",
+    "nutrition_goal": "cut",
+}
+
+
+async def _existing_state(
+    client: AsyncClient, headers: dict[str, str]
+) -> dict[str, object]:
+    """Everything the confirmation may write, as currently persisted."""
+    goals = (await client.get("/nutrition/goals", headers=headers)).json()
+    me = (await client.get("/users/me", headers=headers)).json()
+    history = (await client.get("/body/measurements", headers=headers)).json()
+    return {
+        "goals": {k: v for k, v in goals.items() if k != "missing_for_calculation"},
+        "profile": {k: me[k] for k in ("gender", "height_cm", "date_of_birth")},
+        "weigh_ins": history["items"],
+    }
+
+
+async def _seed_existing(client: AsyncClient, headers: dict[str, str]) -> dict[str, object]:
+    await _complete_profile(
+        client,
+        headers,
+        weight_kg=90,
+        height_cm=185,
+        date_of_birth="1985-03-10",
+        gender="male",
+        activity_level="active",
+        nutrition_goal="bulk",
+    )
+    manual = await client.patch(
+        "/nutrition/goals",
+        headers=headers,
+        json={
+            "calorie_goal": 3333,
+            "protein_goal_g": 150,
+            "carb_goal_g": 400,
+            "fat_goal_g": 100,
+        },
+    )
+    assert manual.status_code == 200, manual.text
+    return await _existing_state(client, headers)
+
+
+async def _apply(
+    client: AsyncClient, headers: dict[str, str], **overrides: object
+) -> object:
+    with _frozen_today():
+        return await client.post(
+            "/nutrition/goals/apply-estimate", headers=headers, json={**_APPLY, **overrides}
+        )
+
+
+class TestApplyEstimateGoal:
+    async def test_success_updates_the_whole_set(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        before = await _seed_existing(client, auth_headers)
+        response = await _apply(client, auth_headers, body_fat_pct=22)
+        assert response.status_code == 200, response.text  # type: ignore[attr-defined]
+        body = response.json()  # type: ignore[attr-defined]
+        assert body["nutrition_goal"] == "cut"
+        assert body["activity_level"] == "light"
+        # 26y female: (600 + 1031.25 - 130 - 161) * 1.375 - 500, rounded.
+        assert body["calorie_goal"] == 1343
+        assert body["protein_goal_g"] == 120
+        assert body["fat_goal_g"] == 37
+        assert body["carb_goal_g"] == 132
+        after = await _existing_state(client, auth_headers)
+        assert after["profile"] == {
+            "gender": "female",
+            "height_cm": "165.0",
+            "date_of_birth": "2000-01-01",
+        }
+        assert len(after["weigh_ins"]) == len(before["weigh_ins"]) + 1  # type: ignore[arg-type]
+        newest = next(m for m in after["weigh_ins"] if m["measured_on"] == "2026-06-01")  # type: ignore[attr-defined]
+        assert newest["weight_kg"] == "60.0"
+        assert newest["body_fat_pct"] == "22.0"
+
+    async def test_same_weight_adds_no_second_measurement(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        before = await _seed_existing(client, auth_headers)
+        response = await _apply(client, auth_headers, weight_kg=90)
+        assert response.status_code == 200, response.text  # type: ignore[attr-defined]
+        after = await _existing_state(client, auth_headers)
+        assert after["weigh_ins"] == before["weigh_ins"]
+
+    async def test_validation_failures_change_nothing(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        before = await _seed_existing(client, auth_headers)
+        bad_inputs: list[dict[str, object]] = [
+            {"date_of_birth": "2012-06-01"},  # not an adult
+            {"date_of_birth": "2999-01-01"},
+            {"pregnant_or_breastfeeding": True},
+            {"pregnant_or_breastfeeding": None},  # female, no answer
+            {"height_cm": 20},
+            {"weight_kg": 5},
+            {"body_fat_pct": 90},
+            {"nutrition_goal": "extreme"},
+            {"activity_level": "couch"},
+            {"sex": None},
+        ]
+        for bad in bad_inputs:
+            response = await _apply(client, auth_headers, **bad)
+            assert response.status_code == 422, bad  # type: ignore[attr-defined]
+            assert await _existing_state(client, auth_headers) == before, bad
+
+    async def test_commit_failure_rolls_everything_back(
+        self,
+        client: AsyncClient,
+        auth_headers: dict[str, str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        before = await _seed_existing(client, auth_headers)
+
+        async def _boom(self: AsyncSession) -> None:
+            raise RuntimeError("commit failed")
+
+        monkeypatch.setattr(AsyncSession, "commit", _boom)
+        with pytest.raises(RuntimeError):
+            await _apply(client, auth_headers)
+        monkeypatch.undo()
+        assert await _existing_state(client, auth_headers) == before
+
+    async def test_failure_after_the_profile_writes_rolls_back_too(
+        self,
+        client: AsyncClient,
+        auth_headers: dict[str, str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        before = await _seed_existing(client, auth_headers)
+
+        async def _boom(*args: object, **kwargs: object) -> None:
+            raise RuntimeError("weigh-in failed")
+
+        monkeypatch.setattr("app.domains.nutrition.service._record_weigh_in", _boom)
+        with pytest.raises(RuntimeError):
+            await _apply(client, auth_headers)
+        monkeypatch.undo()
+        assert await _existing_state(client, auth_headers) == before
+
+    async def test_without_a_goal_saves_the_profile_and_leaves_every_target_alone(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        before = await _seed_existing(client, auth_headers)
+        response = await _apply(client, auth_headers, nutrition_goal=None, body_fat_pct=22)
+        assert response.status_code == 200, response.text  # type: ignore[attr-defined]
+        after = await _existing_state(client, auth_headers)
+        goals_before = before["goals"]
+        goals_after = after["goals"]
+        # The confirmed activity category is saved; goal and all four targets are not touched.
+        assert goals_after["activity_level"] == "light"  # type: ignore[index]
+        untouched = (
+            "nutrition_goal",
+            "calorie_goal",
+            "protein_goal_g",
+            "carb_goal_g",
+            "fat_goal_g",
+        )
+        for key in untouched:
+            assert goals_after[key] == goals_before[key], key  # type: ignore[index]
+        assert after["profile"] == {
+            "gender": "female",
+            "height_cm": "165.0",
+            "date_of_birth": "2000-01-01",
+        }
+        assert len(after["weigh_ins"]) == len(before["weigh_ins"]) + 1  # type: ignore[arg-type]
+
+    async def test_without_a_goal_a_new_account_gets_no_invented_goal(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        response = await _apply(client, auth_headers, nutrition_goal=None)
+        assert response.status_code == 200, response.text  # type: ignore[attr-defined]
+        body = response.json()  # type: ignore[attr-defined]
+        assert body["activity_level"] == "light"
+        assert body["nutrition_goal"] is None
+        assert body["calorie_goal"] is None
+        assert body["protein_goal_g"] is None
+
+    async def test_without_a_goal_validation_and_commit_failures_change_nothing(
+        self,
+        client: AsyncClient,
+        auth_headers: dict[str, str],
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        before = await _seed_existing(client, auth_headers)
+        for bad in (
+            {"date_of_birth": "2012-06-01"},
+            {"pregnant_or_breastfeeding": True},
+            {"pregnant_or_breastfeeding": None},
+            {"weight_kg": 5},
+            {"sex": None},
+        ):
+            response = await _apply(client, auth_headers, nutrition_goal=None, **bad)
+            assert response.status_code == 422, bad  # type: ignore[attr-defined]
+            assert await _existing_state(client, auth_headers) == before, bad
+
+        async def _boom(*args: object, **kwargs: object) -> None:
+            raise RuntimeError("weigh-in failed")
+
+        monkeypatch.setattr("app.domains.nutrition.service._record_weigh_in", _boom)
+        with pytest.raises(RuntimeError):
+            await _apply(client, auth_headers, nutrition_goal=None)
+        monkeypatch.undo()
+        assert await _existing_state(client, auth_headers) == before
+
+    async def test_requires_authentication_and_leaves_other_accounts_alone(
+        self,
+        client: AsyncClient,
+        auth_headers: dict[str, str],
+        other_auth_headers: dict[str, str],
+    ) -> None:
+        anonymous = await client.post("/nutrition/goals/apply-estimate", json=_APPLY)
+        assert anonymous.status_code == 401
+        other_before = await _existing_state(client, other_auth_headers)
+        await _seed_existing(client, auth_headers)
+        response = await _apply(client, auth_headers)
+        assert response.status_code == 200  # type: ignore[attr-defined]
+        assert await _existing_state(client, other_auth_headers) == other_before
+
+    async def test_legacy_endpoints_still_work(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        await _seed_existing(client, auth_headers)
+        with _frozen_today():
+            generated = await client.post("/nutrition/goals/generate", headers=auth_headers)
+        assert generated.status_code == 200, generated.text
+        patched = await client.patch(
+            "/nutrition/goals", headers=auth_headers, json={"calorie_goal": 2500}
+        )
+        assert patched.json()["calorie_goal"] == 2500

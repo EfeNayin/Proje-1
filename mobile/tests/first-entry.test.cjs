@@ -1,5 +1,5 @@
-// The optional first entry: who is sent to the welcome step (only an account the sign-in just
-// created, once), what the welcome and program-finder screens do, and the recommendation rule.
+// The optional first entry: who is sent straight to the maintenance setup (only an account the
+// sign-in just created, once), what the program-finder screen does, and the recommendation rule.
 // The auth side runs the real session controller, API client, token storage and onboarding
 // code from source (support/session-world.cjs); the screens run in the screen harness.
 const assert = require('node:assert/strict');
@@ -14,7 +14,7 @@ const OFFER = {
   email_is_usable: true, is_private_email: false, first_name: 'Efe', suggested_username: 'efe',
 };
 
-// ── who gets the welcome ────────────────────────────────────────────────
+// ── who gets the setup ────────────────────────────────────────────────
 
 function authApp() {
   const world = createWorld();
@@ -47,8 +47,9 @@ function authApp() {
 }
 
 /** What the auth redirect would do for the account now shown. */
+const SETUP = { pathname: '/maintenance-body', params: { origin: 'setup' } };
 function redirectFor(t) {
-  return t.signal.isPendingFor(t.lastUser()) ? '/welcome' : '/';
+  return t.signal.isPendingFor(t.lastUser()) ? SETUP : '/';
 }
 
 test('an existing account signing in with a password goes to the standard home', async () => {
@@ -58,12 +59,12 @@ test('an existing account signing in with a password goes to the standard home',
   assert.equal(redirectFor(t), '/');
 });
 
-test('email sign-up opens the welcome once, for that account only', async () => {
+test('email sign-up opens the setup once, for that account only', async () => {
   const t = authApp();
   await t.controller.signUp({ email: 'a@example.com', password: 'right', username: 'aaa' });
-  assert.equal(redirectFor(t), '/welcome');
+  assert.deepEqual(plain(redirectFor(t)), SETUP);
   assert.equal(t.signal.isPendingFor('B'), false, 'never pending for another account');
-  assert.equal(t.signal.take('A'), true, 'the welcome consumes it');
+  assert.equal(t.signal.take('A'), true, 'the setup screen consumes it');
   assert.equal(redirectFor(t), '/', 'a second redirect goes home');
   assert.equal(t.signal.take('A'), false);
 });
@@ -75,12 +76,12 @@ test('a refused sign-up marks nobody', async () => {
   assert.equal(t.signal.isPendingFor('A'), false);
 });
 
-test('Google/Apple account creation opens the welcome; linking an existing account does not', async () => {
+test('Google/Apple account creation opens the setup; linking an existing account does not', async () => {
   const created = authApp();
   created.onboardingStore.begin(OFFER);
   created.net.override((e) => e.path === '/auth/social/complete', () => reply(201, { user: { id: 'N', email: 'new@gmail.com' }, tokens: created.server.seed('A') }));
   assert.deepEqual(plain(await created.onboarding.create({ username: 'efe', firstName: '', email: '' })), { kind: 'success' });
-  assert.equal(redirectFor(created), '/welcome');
+  assert.deepEqual(plain(redirectFor(created)), SETUP);
 
   const linked = authApp();
   linked.onboardingStore.begin(OFFER);
@@ -134,14 +135,14 @@ test('a sign-up answer that arrives after another account signed in marks nobody
   assert.equal(redirectFor(t), '/');
 });
 
-test('a forced expiry clears a pending welcome', async () => {
+test('a forced expiry clears a pending setup', async () => {
   const t = authApp();
   await t.controller.signUp({ email: 'a@example.com', password: 'right', username: 'aaa' });
   t.controller.sessionExpired();
   assert.equal(t.signal.isPendingFor('A'), false);
 });
 
-test('the auth layout redirects a pending new account to /welcome, everyone else to /', () => {
+test('the auth layout sends a pending new account straight to the maintenance setup, everyone else to /', () => {
   const signal = h.loadFile('src/auth/newAccountSignal.ts').createNewAccountSignal();
   let auth = { status: 'signedIn', user: { id: 'A' } };
   const layout = h.loadFile('app/(auth)/_layout.tsx', {
@@ -155,14 +156,14 @@ test('the auth layout redirects a pending new account to /welcome, everyone else
   }).default;
   assert.equal(layout().props.href, '/');
   signal.set('A');
-  assert.equal(layout().props.href, '/welcome');
+  assert.deepEqual(plain(layout().props.href), SETUP);
   auth = { status: 'signedIn', user: { id: 'B' } };
   assert.equal(layout().props.href, '/', 'pending for A never sends B');
   auth = { status: 'signedOut', user: null };
   assert.equal(layout().type, 'Stack');
 });
 
-// ── the welcome step ────────────────────────────────────────────────────
+// ── the program finder's router spy ────────────────────────────────────
 
 function routerSpy() {
   const calls = [];
@@ -176,49 +177,6 @@ function routerSpy() {
     },
   };
 }
-
-function welcomeWorld() {
-  const hooks = h.createHooks();
-  const nav = routerSpy();
-  const signal = h.loadFile('src/auth/newAccountSignal.ts').createNewAccountSignal();
-  signal.set('A');
-  const screen = h.loadFile('app/(app)/welcome.tsx', {
-    globals: { React: { createElement: h.createElement } },
-    modules: {
-      'expo-router': { Stack: { Screen: 'StackScreen' }, useRouter: () => nav.router },
-      react: hooks.hooks,
-      'react-native': h.reactNative(),
-      'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
-      '../../src/auth/AuthContext': { useAuth: () => ({ user: { id: 'A' } }) },
-      '../../src/auth/newAccountSignal': { newAccountSignal: signal },
-      '../../src/lightTheme': { light: {} },
-    },
-  }).default;
-  return { nav, signal, render: () => hooks.render(screen) };
-}
-
-test('the welcome offers Program, Workout and Nutrition and a visible skip, and is consumed as it opens', () => {
-  const w = welcomeWorld();
-  const tree = w.render();
-  assert.equal(w.signal.isPendingFor('A'), false, 'reopening never replays it');
-  const labels = h.nodes(tree).filter((n) => n.type === 'Pressable').map((n) => n.props.accessibilityLabel);
-  assert.deepEqual(labels, ['Find a program', 'Log a workout', 'Set nutrition goals', 'Skip for now']);
-  assert.ok(h.texts(tree).includes('Where do you want to start?'));
-});
-
-test('each welcome choice routes to an existing screen and creates nothing', () => {
-  const cases = [
-    ['Find a program', ['push', '/program-finder']],
-    ['Log a workout', ['dismissTo', '/']],
-    ['Set nutrition goals', ['replace', '/profile/nutrition-goals']],
-    ['Skip for now', ['dismissTo', '/']],
-  ];
-  for (const [label, expected] of cases) {
-    const w = welcomeWorld();
-    h.byLabel(w.render(), label).props.onPress();
-    assert.deepEqual(w.nav.calls, [expected], label);
-  }
-});
 
 // ── the program finder ──────────────────────────────────────────────────
 
@@ -246,6 +204,8 @@ function finderWorld({ fail = false } = {}) {
         copyExampleProgram: async () => { spies.copy++; return {}; },
       },
       '../../src/lightTheme': { light: {} },
+      '../../src/auth/AuthContext': { useAuth: () => ({ user: { id: 'A' } }) },
+      '../../src/nutrition/maintenance': { maintenanceDraft: { get: () => ({ experience: null }) } },
       '../../src/programs/exampleLibrary': h.loadFile('src/programs/exampleLibrary.ts'),
       '../../src/programs/recommendation': h.loadFile('src/programs/recommendation.ts'),
     },
