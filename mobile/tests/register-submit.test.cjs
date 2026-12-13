@@ -22,6 +22,7 @@ const compile = (file, require_) => {
 const phoneNumber = compile('src/account/phoneNumber.ts');
 const module_ = {
   exports: compile('src/auth/registerSubmit.ts', (specifier) => {
+    if (specifier === '../account/username') return compile('src/account/username.ts');
     if (specifier === '../account/phoneNumber') return phoneNumber;
     throw new Error(`unexpected import ${specifier}`);
   }),
@@ -53,10 +54,19 @@ test('invalid fields are rejected in order without a request or loading state', 
   assert.equal(await message({ username: 'ab' }), 'Username must be at least 3 characters.');
   assert.equal(await message({ username: ' ab ' }), 'Username must be at least 3 characters.');
   assert.equal(await message({ username: 'bad name' }), 'Username can only contain letters, numbers and underscores.');
-  assert.equal(await message({ username: 'çağlar' }), 'Username can only contain letters, numbers and underscores.');
+  assert.equal(await message({ username: 'çağlar!' }), 'Username can only contain letters, numbers and underscores.');
   assert.equal(await message({ password: '1234567' }), 'Password must be at least 8 characters.');
   assert.equal(calls.length, 0);
   assert.equal(starts, 0);
+});
+
+test('Turkish names survive signup and decomposed letters normalize before validation', () => {
+  for (const username of ['çağlar', 'Işık', 'İpek', 'çÇğĞıİöÖşŞüÜ_123', 'C\u0327ag\u0306rı']) {
+    const fields = { ...valid, username };
+    assert.equal(module_.exports.validateRegister(fields), null);
+    assert.equal(module_.exports.buildRegisterInput(fields).username, username.normalize('NFC'));
+  }
+  for (const username of ['a'.repeat(51), 'ad soyad', 'efe🤸', 'a-b', 'ğö']) assert.ok(module_.exports.validateRegister({ ...valid, username }));
 });
 
 test('payload is trimmed, username lower-cased, password untouched, optional name omitted', async () => {

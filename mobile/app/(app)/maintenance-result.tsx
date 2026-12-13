@@ -177,6 +177,7 @@ export default function MaintenanceResultScreen() {
         ...(goal !== null ? { nutrition_goal: goal } : {}),
       });
       if (request === null) {
+        setBusy(false);
         setSaveError(true);
         return;
       }
@@ -244,7 +245,7 @@ export default function MaintenanceResultScreen() {
             {t("maintenance.kcalPerDay", { kcal: estimate.maintenance_kcal })}
           </Text>
           <Text style={parts.note}>{t("maintenance.startingEstimate")}</Text>
-          <Text style={parts.info}>{t("maintenance.nextAction")}</Text>
+          {!isSetup && <Text style={parts.info}>{t("maintenance.nextAction")}</Text>}
         </View>
 
         <Heading>{t("maintenance.activityUsed")}</Heading>
@@ -258,10 +259,14 @@ export default function MaintenanceResultScreen() {
             />
           ))}
         </View>
-        <Text style={parts.note}>{t("maintenance.activitySuggested")}</Text>
+        {!isSetup && (
+          <>
+            <Text style={parts.note}>{t("maintenance.activitySuggested")}</Text>
 
-        <TextButton label={t("maintenance.recalculate")} onPress={() => void recalculate()} />
-        <TextButton label={t("maintenance.saveInfo")} onPress={() => void saveInfo()} />
+            <TextButton label={t("maintenance.recalculate")} onPress={() => void recalculate()} />
+            <TextButton label={t("maintenance.saveInfo")} onPress={() => void saveInfo()} />
+          </>
+        )}
 
         <Heading>{t("maintenance.goalTitle")}</Heading>
         <View accessibilityRole="radiogroup" style={parts.row}>

@@ -22,14 +22,15 @@ Apple Health (Görev 011), otomatik kilo-trend ayarı, yemek kaydı, şema/migra
 - Doğum yaşı yalnız doğum tarihiyle girilir (API `age_years` de kabul eder, arayüzde yok).
 - Sahibin "referans seviyeleri" repoda bulunamadı; mevcut Başlangıç/Orta/İleri kullanıldı.
 - Expo v57 belgesinde (router `dismissTo`) yalnız kullanılan kalıp doğrulandı; yeni native/route kalıbı eklenmedi.
-- Adım 2'de ekranın kendi Geri düğmesi yok; geri yığının başlık geri düğmesidir (harness yalnız taslağın korunduğunu doğrular, yığın davranışını değil).
+- Her sayfada tek soru, ilerleme çubuğu ve geri düğmesi var. Boy ve tarih kaydırılarak, kilo cetvelle veya yazarak seçilir. Yağ oranı kartları isteğe bağlı kısayollardır.
 - iPhone'da denenmedi.
 
 ## iPhone kontrol listesi (bekliyor)
 
-1. Yeni hesap (e-posta/Google/Apple) → doğrudan iki adım + sonuç, sonra "Kaydet ve uygulamayı aç" → ana ekran; mevcut hesapla giriş ve uygulamayı yeniden açma bunu göstermez; her adımda geri ve "Şimdilik geç".
+1. Yeni hesap (e-posta/Google/Apple) → doğrudan tek soruluk ekranlar + sonuç, sonra "Kaydet ve uygulamayı aç" → ana ekran; mevcut hesapla giriş ve uygulamayı yeniden açma bunu göstermez; her adımda geri ve "Şimdilik geç".
 2. Diet > Hedefler > "Koruma kalorisini tahmin et"; atla → Hedefler'e döner.
 3. Kadın + hamile/emziriyor "Evet" → sayı yok, elle yol. 17 yaş → yetişkin mesajı.
-4. Sonuç kcal/gün + "başlangıç tahmini"; hiçbir şey kaydedilmemiş. Aktivite düzelt, güncel kiloyla yeniden hesapla.
+4. Sonuç kcal/gün + "başlangıç tahmini"; hiçbir şey kaydedilmemiş. Aktivite düzelt. Hedefler üzerinden açıldığında güncel kiloyla yeniden hesapla.
 5. Hedef seç → onay → Hedefler ekranı yeni sayıları gösterir; lb hesabında kilo doğru. Uçak modunda onay → hata mesajı, hiçbir değer değişmemiş.
 6. Deneyim seç → Program bul'da ön seçili.
+7. E-posta ve sosyal kayıtta, profil düzenlerken Türkçe kullanıcı adını dene. Örnek olarak Çağrı_İzmir kullanılabilir.

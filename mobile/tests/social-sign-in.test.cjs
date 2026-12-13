@@ -355,6 +355,13 @@ test('creating the account sends the offer token, the lower-cased username and t
   assert.equal(t.onboardingStore.getSnapshot().offer, null); // the token is forgotten
 });
 
+test('social signup keeps Turkish spelling', async () => {
+  const t = app();
+  begin(t);
+  await t.onboarding.create({ username: ' İpek_Çağrı ', firstName: '', email: '' });
+  assert.equal(t.callsTo('/auth/social/complete')[0].body.username, 'İpek_Çağrı');
+});
+
 test('the username rules are the registration rules, checked before any request', async () => {
   const t = app();
   begin(t);
@@ -632,4 +639,3 @@ test('the delete-account screen asks an account without a password to sign in wi
   assert.match(source, /fetchSignInMethods/);
   assert.match(source, /obtainCredential\(provider, offered, providerDeps\)/);
 });
-
