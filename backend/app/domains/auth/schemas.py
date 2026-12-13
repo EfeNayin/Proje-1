@@ -3,10 +3,19 @@
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
+from unicodedata import normalize
 from uuid import UUID
 from zoneinfo import available_timezones
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+)
 
 # bcrypt hashes at most 72 BYTES and silently ignores the rest. Two passwords
 # sharing their first 72 bytes would therefore be interchangeable, so we
@@ -37,14 +46,22 @@ NutritionGoalKind = Literal["cut", "maintain", "bulk"]
 # `tzdata` package as a guaranteed fallback.
 _VALID_TIMEZONES = available_timezones()
 
+USERNAME_CHARS = "a-zA-Z0-9_çÇğĞıİöÖşŞüÜ"
+
+
+def normalize_username(value: object) -> object:
+    return normalize("NFC", value) if isinstance(value, str) else value
+
+
 Username = Annotated[
     str,
     Field(
         min_length=3,
         max_length=50,
-        pattern=r"^[a-zA-Z0-9_]+$",
-        examples=["efenayin"],
+        pattern=rf"^[{USERNAME_CHARS}]+$",
+        examples=["efenayin", "çağlar"],
     ),
+    BeforeValidator(normalize_username),
 ]
 
 Password = Annotated[str, Field(min_length=8, max_length=72, examples=["s3cret-passphrase"])]

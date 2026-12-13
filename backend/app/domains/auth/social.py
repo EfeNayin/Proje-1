@@ -30,6 +30,7 @@ rolls back and is told to sign in again.
 import logging
 import re
 import secrets
+import unicodedata
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -51,7 +52,7 @@ from app.core.exceptions import (
 from app.core.passwordwork import PasswordWorkBusyError, offload
 from app.core.secretbox import SecretBox
 from app.core.security import dummy_password_hash, hash_token
-from app.domains.auth.schemas import AuthResponse, UserProfile
+from app.domains.auth.schemas import USERNAME_CHARS, AuthResponse, UserProfile
 from app.domains.auth.service import _issue_token_pair, lock_family, password_matches
 from app.domains.auth.social_providers import (
     CredentialRejected,
@@ -321,7 +322,7 @@ def suggest_username(
 ) -> str | None:
     """A starting point for the username field; availability is NOT checked (it can change)."""
     base = first_name or ("" if private_email or not email else email.split("@")[0])
-    cleaned = re.sub(r"[^a-zA-Z0-9_]", "", base)[:30]
+    cleaned = re.sub(rf"[^{USERNAME_CHARS}]", "", unicodedata.normalize("NFC", base))[:30]
     return cleaned if len(cleaned) >= 3 else None
 
 

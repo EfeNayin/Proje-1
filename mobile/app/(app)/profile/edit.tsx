@@ -20,6 +20,7 @@ import {
   View,
 } from "react-native";
 
+import { cleanUsername, usernameError } from "../../../src/account/username";
 import { initials, updateMe } from "../../../src/api/auth";
 import { ApiError } from "../../../src/api/client";
 import { useAuth } from "../../../src/auth/AuthContext";
@@ -37,17 +38,8 @@ export default function EditProfileScreen() {
 
   if (!user) return null;
 
-  const findProblem = (): string | null => {
-    const trimmed = username.trim();
-    if (trimmed.length < 3) return "Username must be at least 3 characters.";
-    if (!/^[a-zA-Z0-9_]+$/.test(trimmed)) {
-      return "Username can only contain letters, numbers and underscores.";
-    }
-    return null;
-  };
-
   const handleSave = async () => {
-    const problem = findProblem();
+    const problem = usernameError(username);
     if (problem) {
       setError(problem);
       return;
@@ -59,7 +51,7 @@ export default function EditProfileScreen() {
       await updateMe({
         first_name: firstName.trim() || null,
         last_name: lastName.trim() || null,
-        username: username.trim(),
+        username: cleanUsername(username),
       });
       // Syncs AuthContext.user so the identity row reflects the change the
       // moment we go back, rather than showing stale data until the next
