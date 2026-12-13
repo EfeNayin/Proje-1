@@ -162,6 +162,35 @@ const routerSpy = () => {
   };
 };
 
+function questionModules(hooks) {
+  const globals = { React: { createElement: h.createElement } };
+  const modules = {
+    // The harness expands child components outside React. A wheel owns its own scroll ref.
+    react: { ...hooks.hooks, useRef: initial => ({ current: initial }) },
+    'expo-router': { Stack: { Screen: 'StackScreen' }, useFocusEffect: hooks.hooks.useFocusEffect },
+    'react-native': h.reactNative(),
+    'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+    '@expo/vector-icons': { Ionicons: 'Icon' },
+    '../lightTheme': { light: {} },
+    '../units/weight': loadTs('src/units/weight.ts'),
+  };
+  for (let i = 0; i < 9; i++) modules['../../assets/composition/torso-' + i + '.png'] = i;
+  const load = name => h.loadFile('src/nutrition/' + name + '.tsx', { globals, modules });
+  modules['./MaintenanceParts'] = load('MaintenanceParts');
+  return {
+    '../../src/nutrition/QuestionFrame': load('QuestionFrame'),
+    '../../src/nutrition/MeasurementInputs': load('MeasurementInputs'),
+    '../../src/nutrition/BodyFatInput': load('BodyFatInput'),
+  };
+}
+
+function tap(world, label) {
+  const node = h.byLabel(world.render(), label);
+  assert.ok(node, label);
+  assert.ok(!node.props.disabled, label + ' disabled');
+  node.props.onPress();
+}
+
 function bodyWorld(origin, store = m.createMaintenanceDraftStore(), user = { id: 'A', weight_unit: 'kg', gender: 'male', date_of_birth: '1990-02-03', height_cm: '180.0' }) {
   const hooks = h.createHooks();
   const nav = routerSpy();
@@ -170,6 +199,7 @@ function bodyWorld(origin, store = m.createMaintenanceDraftStore(), user = { id:
   const screen = h.loadFile('app/(app)/maintenance-body.tsx', {
     globals: { React: { createElement: h.createElement } },
     modules: {
+      ...questionModules(hooks),
       'expo-router': { Stack: { Screen: 'StackScreen' }, useRouter: () => nav.router, useLocalSearchParams: () => ({ origin }) },
       react: hooks.hooks,
       'react-native': h.reactNative(),
@@ -191,46 +221,88 @@ function bodyWorld(origin, store = m.createMaintenanceDraftStore(), user = { id:
   return { nav, store, signal, render: () => h.expand(hooks.render(screen)) };
 }
 
-test('step 1: Skip leaves to where the flow opened and saves nothing; Continue goes to step 2', async () => {
-  const setup = bodyWorld('setup');
-  h.byLabel(setup.render(), 'Skip for now').props.onPress();
-  const targets = bodyWorld('targets');
-  h.byLabel(targets.render(), 'Skip for now').props.onPress();
-  assert.deepEqual(setup.nav.calls, [['dismissTo', '/']]);
-  assert.deepEqual(targets.nav.calls, [['dismissTo', '/profile/nutrition-goals']]);
-  const next = bodyWorld('setup');
-  h.byLabel(next.render(), 'Continue').props.onPress();
-  assert.deepEqual(next.nav.calls, [['push', { pathname: '/maintenance-activity', params: { origin: 'setup' } }]]);
+test('Skip returns to the origin. New accounts see only sex, with no preselected answer', () => {
+  for (const [origin, href] of [['setup', '/'], ['targets', '/profile/nutrition-goals']]) {
+    const w = bodyWorld(origin);
+    const tree = w.render();
+    assert.ok(h.texts(tree).includes('What is your sex?'));
+    assert.ok(!h.texts(tree).some(x => /equation|born|height|weight/i.test(x)));
+    assert.ok(h.byLabel(tree, 'Continue').props.disabled);
+    assert.ok(!h.byLabel(tree, 'Male').props.accessibilityState.checked);
+    tap(w, 'Skip for now');
+    assert.deepEqual(w.nav.calls, [['dismissTo', href]]);
+  }
 });
 
-test('step 1: asks for pregnancy only for women, explains the sex input, offers "I don\'t know" for body fat', async () => {
+test('pregnancy is a separate step, going back preserves the choice and changing sex clears the answer', () => {
   const w = bodyWorld('setup');
-  w.render();
-  await h.settle();
-  let tree = w.render();
-  assert.equal(h.byLabel(tree, 'Male').props.accessibilityState.checked, true, 'prefilled from the profile');
-  assert.equal(h.texts(tree).includes('Are you pregnant or breastfeeding?'), false);
-  assert.ok(h.texts(tree).some((t) => t.startsWith('The equation has one version for each.')));
-  assert.ok(h.byLabel(tree, "I don't know"));
-  h.byLabel(tree, 'Female').props.onPress();
-  tree = w.render();
-  assert.ok(h.texts(tree).includes('Are you pregnant or breastfeeding?'));
+  tap(w, 'Female');
+  assert.ok(!h.texts(w.render()).includes('Are you pregnant or breastfeeding?'));
+  tap(w, 'Continue');
+  assert.ok(h.texts(w.render()).includes('Are you pregnant or breastfeeding?'));
+  assert.equal(h.byLabel(w.render(), 'Female'), undefined);
+  tap(w, 'No');
+  tap(w, 'Back');
+  assert.equal(h.byLabel(w.render(), 'Female').props.accessibilityState.checked, true);
+  tap(w, 'Male');
+  assert.equal(w.store.get('A').pregnancy, null);
+  tap(w, 'Continue');
+  assert.ok(h.texts(w.render()).includes('When were you born?'));
 });
 
-test('step 1: a typed-but-invalid value blocks Continue and shows why; typed values survive going back', async () => {
+test('a new account chooses date, height, weight and optional fat on separate pages', () => {
   const w = bodyWorld('setup');
-  w.render();
-  await h.settle();
-  h.byLabel(w.render(), 'Height (cm)').props.onChangeText('10');
-  h.byLabel(w.render(), 'Continue').props.onPress();
+  tap(w, 'Male');
+  tap(w, 'Continue');
+  const adjust = (label, actionName) => h.byLabel(w.render(), label).props.onAccessibilityAction({ nativeEvent: { actionName } });
+  adjust('MM', 'increment');
+  assert.equal(w.store.get('A').year, '', 'changing the month never invents a birth year');
+  assert.ok(h.byLabel(w.render(), 'Continue').props.disabled);
+  adjust('Year', 'decrement');
+  assert.equal(w.store.get('A').year, '1999');
+  tap(w, 'Continue');
+  adjust('How tall are you?', 'increment');
+  assert.equal(w.store.get('A').heightText, '171');
+  tap(w, 'Continue');
+  const type = text => h.byLabel(w.render(), 'How much do you weigh?').props.onChangeText(text);
+  const ruler = h.nodes(w.render()).find(node => node.props.onResponderGrant);
+  ruler.props.onResponderGrant({ nativeEvent: { pageX: 200 } });
+  ruler.props.onResponderMove({ nativeEvent: { pageX: 120 } });
+  assert.equal(w.store.get('A').weightText, '71');
+  type('10');
+  assert.ok(h.byLabel(w.render(), 'Continue').props.disabled);
+  assert.ok(h.texts(w.render()).some(t => t.includes('20–400 kg')));
+  type('81,5');
+  tap(w, 'lb');
+  assert.equal(w.store.get('A').weightText, '81.5');
+  tap(w, 'Continue');
+  tap(w, '16%');
+  assert.equal(w.store.get('A').bodyFatText, '16');
+  tap(w, "I don't know");
+  assert.equal(w.store.get('A').bodyFatText, '');
+  tap(w, 'Back');
+  assert.equal(w.store.get('A').weightText, '81.5');
+  tap(w, 'Continue');
   assert.deepEqual(w.nav.calls, []);
-  assert.ok(h.texts(w.render()).includes('Height must be 50 to 300 cm.'));
-  h.byLabel(w.render(), 'Height (cm)').props.onChangeText('181');
-  const again = w.render();
-  assert.equal(w.store.get('A').heightText, '181', 'kept for the next visit');
-  assert.ok(again);
-  const other = bodyWorld('setup', w.store, { id: 'B', weight_unit: 'kg', gender: null, date_of_birth: null, height_cm: null });
-  assert.equal(h.byLabel(other.render(), 'Height (cm)').props.value, '', 'another account starts empty');
+  tap(w, 'Continue');
+  assert.deepEqual(w.nav.calls, [['push', { pathname: '/maintenance-activity', params: { origin: 'setup' } }]]);
+  const other = bodyWorld('setup', w.store, { id: 'B', weight_unit: 'kg', ...PROFILE });
+  assert.ok(h.byLabel(other.render(), 'Continue').props.disabled);
+  assert.equal(other.store.get('B').heightText, '');
+});
+
+test('targets prefills saved measurements and switching February to a non-leap year clamps day', async () => {
+  const w = bodyWorld('targets');
+  w.render();
+  await h.settle();
+  assert.equal(h.byLabel(w.render(), 'Male').props.accessibilityState.checked, true);
+  assert.equal(w.store.get('A').weightText, '82.5');
+  const store = m.createMaintenanceDraftStore();
+  store.update('A', { ...FULL, year: '2000', month: '2', day: '29' });
+  const leap = bodyWorld('setup', store);
+  tap(leap, 'Continue');
+  h.byLabel(leap.render(), 'Year').props.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } });
+  assert.equal(store.get('A').day, '28');
 });
 
 test('the program finder offers the experience given here but never the days', () => {
@@ -311,7 +383,8 @@ test('result: shows the maintenance estimate with its label and next action, and
   assert.ok(texts.includes('Estimated maintenance calories'));
   assert.ok(texts.includes('2678 kcal/day'));
   assert.ok(texts.some((t) => t.startsWith('A starting estimate')));
-  assert.ok(texts.some((t) => t.startsWith('Optionally pick a goal')));
+  assert.ok(texts.includes('Set a goal (optional)'));
+  assert.equal(h.byLabel(tree, 'Save these details to my profile'), undefined);
   assert.equal(h.byLabel(tree, 'Moderate').props.accessibilityState.checked, true);
   assert.deepEqual(w.calls.map((c) => c[0]), ['estimate'], 'a preview only: no weigh-in, profile or goal write');
 });
@@ -349,7 +422,7 @@ test('result: a failed apply has no implicit side effect, shows retry feedback, 
 });
 
 test('result: saving details alone still goes through the separate explicit action and never changes goals', async () => {
-  const w = resultWorld(OK);
+  const w = resultWorld(OK, { origin: 'targets' });
   await w.show();
   h.byLabel(w.render(), 'Save these details to my profile').props.onPress();
   await h.settle();
@@ -441,7 +514,7 @@ test('setup: the first screen consumes the new-account signal once; Diet Targets
 test('result: missing, under-age and pregnancy answers get a skip or manual path, never a number', async () => {
   const needs = resultWorld({ status: 'needs_input', missing: ['sex', 'weight'], maintenance_kcal: null, suggested_activity_level: null, activity_level: null });
   let tree = await needs.show();
-  assert.ok(h.texts(tree).includes('• Sex used by the equation'));
+  assert.ok(h.texts(tree).includes('• Sex'));
   assert.ok(h.texts(tree).includes('• Current weight'));
   assert.equal(h.texts(tree).some((t) => /kcal/.test(t)), false);
   h.byLabel(tree, 'Go back and fill in').props.onPress();
@@ -460,7 +533,7 @@ test('result: missing, under-age and pregnancy answers get a skip or manual path
 });
 
 test('result: correcting the category and reopening against the latest weight rerun the same estimate', async () => {
-  const w = resultWorld(OK);
+  const w = resultWorld(OK, { origin: 'targets' });
   await w.show();
   h.byLabel(w.render(), 'Light').props.onPress();
   w.render();
@@ -484,6 +557,7 @@ function activityWorld(origin, store = m.createMaintenanceDraftStore()) {
   const screen = h.loadFile('app/(app)/maintenance-activity.tsx', {
     globals: { React: { createElement: h.createElement } },
     modules: {
+      ...questionModules(hooks),
       'expo-router': { Stack: { Screen: 'StackScreen' }, useRouter: () => nav.router, useLocalSearchParams: () => ({ origin }) },
       react: hooks.hooks,
       'react-native': h.reactNative(),
@@ -509,10 +583,12 @@ const withOverride = (patch = {}) => {
 };
 
 test('step 2: changing movement, sessions or minutes drops a manual category correction', () => {
-  const answers = [['Some standing or walking', 'movement'], ['5', 'sessions'], ['90', 'minutes']];
+  const answers = [['Some standing or walking', 'movement'], ['5', 'sessions'], ['90 min', 'minutes']];
   for (const [label, field] of answers) {
     const w = activityWorld('setup', withOverride());
     w.render();
+    if (field !== 'movement') tap(w, 'Continue');
+    if (field === 'minutes') tap(w, 'Continue');
     w.press(label);
     const draft = w.store.get('A');
     assert.equal(draft.activityOverride, null, `${field} resets the override`);
@@ -522,7 +598,7 @@ test('step 2: changing movement, sessions or minutes drops a manual category cor
 
 test('step 2: lifting experience keeps the correction, and tapping it again turns it off', () => {
   const w = activityWorld('setup', withOverride());
-  w.render();
+  for (let i = 0; i < 3; i++) tap(w, 'Continue');
   w.press('Intermediate');
   assert.equal(w.store.get('A').experience, 'intermediate');
   assert.equal(w.store.get('A').activityOverride, 'active', 'experience never affects the estimate');
@@ -535,17 +611,23 @@ test('step 2: lifting experience keeps the correction, and tapping it again turn
 
 test('step 2: zero sessions clears the duration and hides its question', () => {
   const w = activityWorld('setup', withOverride());
+  tap(w, 'Continue');
+  tap(w, 'Continue');
   let tree = w.render();
-  assert.ok(h.texts(tree).includes('Typical session length (minutes)'));
-  assert.equal(h.byLabel(tree, '60').props.accessibilityState.checked, true);
+  assert.ok(h.texts(tree).includes('How long is a typical workout?'));
+  assert.equal(h.byLabel(tree, '60 min').props.accessibilityState.checked, true);
+  tap(w, 'Back');
   w.press('0');
+  tap(w, 'Continue');
   tree = w.render();
   const draft = w.store.get('A');
   assert.equal(draft.sessions, 0);
   assert.equal(draft.minutes, null);
   assert.equal(draft.activityOverride, null);
-  assert.equal(h.texts(tree).includes('Typical session length (minutes)'), false);
-  assert.equal(h.byLabel(tree, '90'), undefined, 'no duration choices');
+  assert.equal(h.texts(tree).includes('How long is a typical workout?'), false);
+  assert.equal(h.byLabel(tree, '90 min'), undefined, 'no duration choices');
+  assert.ok(h.byLabel(tree, 'Intermediate'));
+  tap(w, 'Back');
   w.press('3');
   assert.equal(w.store.get('A').minutes, null, 'the old duration does not come back');
 });
@@ -567,7 +649,7 @@ test('step 2: Continue opens the result and keeps the origin; the typed step 1 v
     store.update('A', { heightText: '181' });
     const w = activityWorld(origin, store);
     w.render();
-    w.press('Continue');
+    for (let i = 0; i < 4; i++) tap(w, 'Continue');
     assert.deepEqual(w.nav.calls, [['push', { pathname: '/maintenance-result', params: { origin } }]]);
     assert.equal(store.get('A').heightText, '181');
   }
