@@ -60,10 +60,10 @@ export function fetchSignInMethods(): Promise<SignInMethods> {
 /** Provider calls happen on the server, so allow longer than a plain request. */
 const SOCIAL_TIMEOUT_MS = 30_000;
 
-export function fetchProviders(): Promise<ProviderAvailability> {
+export function fetchProviders(timeoutMs = 10_000): Promise<ProviderAvailability> {
   return apiRequest<ProviderAvailability>("/auth/social/providers", {
     anonymous: true,
-    timeoutMs: 10_000,
+    timeoutMs,
   });
 }
 

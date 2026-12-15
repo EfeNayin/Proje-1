@@ -13,6 +13,8 @@ export const en = {
   "tabs.a11y": "{title}, tab, {index} of {count}",
 
   "common.tryAgain": "Try again",
+  "login.loadingOptions": "Checking sign-in options…",
+  "login.optionsUnavailable": "Couldn’t load other sign-in options.",
   "common.close": "Close",
   "common.cancel": "Cancel",
   "common.today": "Today",
@@ -336,6 +338,8 @@ export const tr: Messages = {
   "tabs.a11y": "{title}, sekme, {index}/{count}",
 
   "common.tryAgain": "Tekrar dene",
+  "login.loadingOptions": "Giriş seçenekleri yükleniyor…",
+  "login.optionsUnavailable": "Diğer giriş seçenekleri yüklenemedi.",
   "common.close": "Kapat",
   "common.cancel": "İptal",
   "common.today": "Bugün",

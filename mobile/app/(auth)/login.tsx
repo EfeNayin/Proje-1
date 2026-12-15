@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Link, useRouter } from "expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  AppState,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -20,6 +21,7 @@ import { authStyles as styles } from "../../src/auth/authStyles";
 import { createLoginSubmitter } from "../../src/auth/loginSubmit";
 import { clearPasswordChangedNotice, usePasswordChangedNotice } from "../../src/auth/passwordChangedNotice";
 import { recoveryStore } from "../../src/auth/recoverySession";
+import { useI18n } from "../../src/i18n";
 import { light } from "../../src/lightTheme";
 import { socialLogin } from "../../src/api/social";
 import type { SocialProvider } from "../../src/api/social";
@@ -28,7 +30,7 @@ import { onboardingStore, providerDeps, signInGate } from "../../src/social/prov
 import {
   createProviderSubmitter,
   NO_PROVIDERS,
-  resolveOfferedProviders,
+  discoverLoginProviders,
 } from "../../src/social/providerSignIn";
 import type { OfferedProviders } from "../../src/social/providerSignIn";
 
@@ -37,6 +39,7 @@ const noticeText = [styles.errorText, { color: light.text }];
 
 const localStyles = StyleSheet.create({
   divider: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 20 },
+  status: { flex: 1, color: light.textSecondary, fontSize: 14 },
   rule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: light.separator },
   dividerText: { color: light.textSecondary, fontSize: 14 },
 });
@@ -55,18 +58,37 @@ export default function LoginScreen() {
   const [busy, setBusy] = useState(false);
   const passwordRef = useRef<TextInput>(null);
 
-  // Google/Apple buttons exist only once the server has said what works and this build
-  // can do it; until then (and when the server is unreachable) the screen is email-only.
+  const { t } = useI18n();
   const [offered, setOffered] = useState<OfferedProviders>(NO_PROVIDERS);
-  useEffect(() => {
-    let cancelled = false;
-    void resolveOfferedProviders(providerDeps).then((result) => {
-      if (!cancelled) setOffered(result);
+  const [discovery, setDiscovery] = useState<"loading" | "ready" | "failed">("ready");
+  const retry = useRef<(() => void) | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (Platform.OS !== "ios") return;
+    let active = true;
+    let failed = false;
+    const load = async () => {
+      failed = false;
+      setDiscovery("loading");
+      const result = await discoverLoginProviders(providerDeps, () => active).catch(() => null);
+      if (!active) return;
+      failed = result === null;
+      setOffered(result ?? NO_PROVIDERS);
+      setDiscovery(failed ? "failed" : "ready");
+    };
+    retry.current = () => {
+      if (active && failed) void load();
+    };
+    void load();
+    // Don't restart discovery when the native sign-in sheet closes successfully.
+    const listener = AppState.addEventListener("change", state => {
+      if (state === "active") retry.current?.();
     });
     return () => {
-      cancelled = true;
+      active = false;
+      retry.current = null;
+      listener.remove();
     };
-  }, []);
+  }, []));
 
   // One attempt at a time, whichever button started it (see auth/attemptGate.ts).
   const submit = useMemo(
@@ -270,7 +292,22 @@ export default function LoginScreen() {
             )}
           </Pressable>
 
-          {offered.apple || offered.google ? (
+          {discovery === "loading" ? (
+            <View style={localStyles.divider}>
+              <ActivityIndicator color={light.textSecondary} />
+              <Text style={localStyles.status} accessibilityLiveRegion="polite">{t("login.loadingOptions")}</Text>
+            </View>
+          ) : discovery === "failed" ? (
+            <View style={localStyles.divider}>
+              <Text style={localStyles.status} accessibilityLiveRegion="polite">{t("login.optionsUnavailable")}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={t("common.tryAgain")}
+                style={styles.linkButton} disabled={busy} onPress={() => retry.current?.()}>
+                <Text style={styles.link}>{t("common.tryAgain")}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {discovery === "ready" && (offered.apple || offered.google) ? (
             <>
               <View style={localStyles.divider} accessibilityElementsHidden importantForAccessibility="no">
                 <View style={localStyles.rule} />
