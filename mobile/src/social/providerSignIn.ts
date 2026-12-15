@@ -33,7 +33,7 @@ export const NO_PROVIDERS: OfferedProviders = { google: null, apple: false };
 
 export type ProviderDeps = {
   native: NativeProviders;
-  fetchProviders: () => Promise<ProviderAvailability>;
+  fetchProviders: (timeoutMs?: number) => Promise<ProviderAvailability>;
   requestNonce: () => Promise<{ nonce: string }>;
 };
 
@@ -46,6 +46,36 @@ export async function resolveOfferedProviders(deps: ProviderDeps): Promise<Offer
     // Server unreachable or an older server without the endpoint: email sign-in only.
     return NO_PROVIDERS;
   }
+  return availableOnDevice(deps, server);
+}
+
+/** Only the public availability GET is retried. Never replay credentials or a sign-in. */
+export async function discoverLoginProviders(
+  deps: ProviderDeps,
+  isCurrent: () => boolean,
+): Promise<OfferedProviders | null> {
+  // A sleeping service can take longer to wake than the first, short deadline.
+  for (const timeout of [10_000, 65_000]) {
+    if (!isCurrent()) return null;
+    let server: ProviderAvailability;
+    try {
+      server = await deps.fetchProviders(timeout);
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status === 404) return NO_PROVIDERS;
+      if (status === 0 || status === 408 || (status !== undefined && status >= 500)) continue;
+      return null;
+    }
+    if (!isCurrent()) return null;
+    return availableOnDevice(deps, server);
+  }
+  return null;
+}
+
+async function availableOnDevice(
+  deps: ProviderDeps,
+  server: ProviderAvailability,
+): Promise<OfferedProviders> {
   const google =
     server.google.enabled &&
     server.google.web_client_id &&
