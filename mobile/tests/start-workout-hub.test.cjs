@@ -180,7 +180,18 @@ test('only the newest refresh may apply; leaving the screen drops an answer stil
 
 // ------------------------------------------------------------ the real hub screen
 
+test('completed setup can open the finder from Workout without copying anything', async () => {
+  const w = hubWorld({ invite: true });
+  const header = w.list(await w.show()).props.ListHeaderComponent;
+  const link = h.nodes(header).find(n => n.type === 'Pressable' && h.texts(n).some(s => s.includes('Find a program for your level')));
+  link.props.onPress();
+  assert.deepEqual(w.pushes, ['/program-finder']);
+  assert.equal(w.spies.exampleCopy, 0);
+  assert.equal(h.texts(w.list(w.render()).props.ListHeaderComponent).some(s => s.includes('Find a program for your level')), false);
+});
+
 function hubWorld({
+  invite = false,
   programs = [], details = {}, activeId = null, checkinEnabled = false, today = { id: 1 },
   listFails = false, startEmpty = async () => ({ id: 'empty-1' }),
   examples = [], examplesFail = false,
@@ -192,6 +203,7 @@ function hubWorld({
   const screen = h.loadFile('app/(app)/(tabs)/index.tsx', {
     globals: { React: { createElement: h.createElement } },
     modules: {
+      '../../../src/nutrition/maintenance': { maintenanceDraft: { takeProgramInvite: () => invite } },
       '@expo/vector-icons': { Ionicons: 'Ionicons' },
       'expo-router': { useFocusEffect: hooks.hooks.useFocusEffect, useRouter: () => router },
       react: hooks.hooks,

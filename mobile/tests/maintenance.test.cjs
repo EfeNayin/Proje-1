@@ -333,7 +333,7 @@ test('TR and EN both have every maintenance message', () => {
 
 // ── result screen ───────────────────────────────────────────────────────
 
-function resultWorld(estimate, { origin = 'setup', targets = { calorie_goal: 2200 }, failApply = false, failRefresh = false } = {}) {
+function resultWorld(estimate, { language = 'en', origin = 'setup', targets = { calorie_goal: 2200 }, failApply = false, failRefresh = false } = {}) {
   const hooks = h.createHooks();
   const nav = routerSpy();
   const calls = [];
@@ -366,6 +366,14 @@ function resultWorld(estimate, { origin = 'setup', targets = { calorie_goal: 220
       '../../src/auth/AuthContext': { useAuth: () => ({ user, refreshProfile: async () => { calls.push(['refresh']); if (failRefresh) throw new Error('offline'); } }) },
       '../../src/lightTheme': { light: {} },
       '../../src/nutrition/MaintenanceParts': parts,
+      '../../src/nutrition/TargetPreviewCard': h.loadFile('src/nutrition/TargetPreviewCard.tsx', {
+        globals: { React: { createElement: h.createElement } },
+        modules: {
+          'react-native': h.reactNative(), '../lightTheme': { light: {}, lightMacro: {} },
+          './maintenance': m, './MaintenanceParts': parts,
+          '../i18n': { useI18n: () => h.englishI18n().core.translatorFor(language) },
+        },
+      }),
       '../../src/nutrition/maintenance': { ...m, maintenanceDraft: store },
       '../../src/units/weight': loadTs('src/units/weight.ts'),
     },
@@ -375,6 +383,104 @@ function resultWorld(estimate, { origin = 'setup', targets = { calorie_goal: 220
   return world;
 }
 const OK = { status: 'ok', missing: [], maintenance_kcal: 2678, suggested_activity_level: 'moderate', activity_level: 'moderate' };
+
+const withTargets = { ...OK, goal_previews: {
+  cut: { calorie_goal: 2178, protein_goal_g: 154, carb_goal_g: 256, fat_goal_g: 60 },
+  maintain: { calorie_goal: 2678, protein_goal_g: 154, carb_goal_g: 349, fat_goal_g: 74 },
+  bulk: { calorie_goal: 3028, protein_goal_g: 154, carb_goal_g: 414, fat_goal_g: 84 },
+} };
+
+test('live target cards round calories, switch server macros and save only once', async () => {
+  const w = resultWorld(withTargets, { targets: {} });
+  const first = await w.show();
+  assert.ok(h.texts(first).includes('2,700'));
+  assert.equal(h.byLabel(first, 'Light'), undefined);
+  assert.ok(h.byLabel(first, 'Continue with maintenance calories'));
+  for (const [label, kcal, carbs, fat] of [
+    ['Cut', '2,200', 256, 60], ['Maintain', '2,700', 349, 74], ['Bulk', '3,050', 414, 84],
+  ]) {
+    h.byLabel(w.render(), label).props.onPress();
+    const tree = w.render();
+    const shown = h.texts(tree);
+    for (const expected of [kcal, '154 g', carbs+' g', fat+' g']) assert.ok(shown.includes(expected), expected);
+    assert.doesNotMatch(shown.join(' '), /≈|→|500 kcal|will be saved|will be replaced/);
+    assert.ok(h.byLabel(tree, 'Start with my goal'));
+  }
+  h.byLabel(w.render(), 'Calculation details').props.onPress();
+  assert.ok(h.texts(w.render()).some(s => s.includes('3,028')));
+  assert.deepEqual(w.calls.map(c => c[0]), ['estimate']);
+  const button = h.byLabel(w.render(), 'Start with my goal');
+  button.props.onPress();
+  button.props.onPress();
+  await h.settle();
+  assert.deepEqual(w.calls.map(c => c[0]), ['estimate', 'apply', 'refresh']);
+  assert.equal(w.calls[1][1].nutrition_goal, 'bulk');
+  assert.equal('calorie_goal' in w.calls[1][1], false);
+  assert.equal(w.store.get('A').weightText, '');
+  assert.equal(w.store.takeProgramInvite(), true);
+  assert.equal(w.store.takeProgramInvite(), false);
+});
+
+test('Turkish setup keeps the calorie card free of comparisons and save copy', async () => {
+  const w = resultWorld(withTargets, { language: 'tr', targets: {} });
+  await w.show();
+  tap(w, 'Kilo vermek');
+  const texts = h.texts(w.render());
+  assert.ok(texts.includes('Kilo vermek · Tahmini hedef'));
+  assert.ok(texts.includes('2.200'));
+  assert.ok(texts.includes('kcal / gün'));
+  assert.ok(texts.includes('Hedefimle başla'));
+  assert.doesNotMatch(texts.join(' '), /≈|→|500 kcal|kaydedilecek|2\.700/);
+  tap(w, 'Kilo vermek');
+  assert.ok(h.texts(w.render()).includes('Koruma kalorisiyle devam et'));
+});
+
+test('clearing a selection saves only inputs, keeps experience and protects existing targets', async () => {
+  const w = resultWorld(withTargets, { targets: { protein_goal_g: 100 } });
+  w.store.update('A', { experience: 'advanced' });
+  await w.show();
+  h.byLabel(w.render(), 'Cut').props.onPress();
+  assert.ok(h.texts(w.render()).some(s => s.includes('will be replaced')));
+  h.byLabel(w.render(), 'Cut').props.onPress();
+  h.byLabel(w.render(), 'Continue with maintenance calories').props.onPress();
+  await h.settle();
+  assert.equal('nutrition_goal' in w.calls[1][1], false);
+  assert.equal(w.store.get('A').experience, 'advanced');
+  assert.equal(w.store.get('B').experience, null);
+  assert.equal(w.store.takeProgramInvite(), false);
+});
+
+test('editing activity reloads only the estimate and keeps the goal selected', async () => {
+  const w = resultWorld(withTargets);
+  await w.show();
+  h.byLabel(w.render(), 'Cut').props.onPress();
+  h.byLabel(w.render(), 'Edit').props.onPress();
+  h.byLabel(w.render(), 'Light').props.onPress();
+  assert.equal(h.byLabel(w.render(), 'Start with my goal'), undefined);
+  await h.settle();
+  assert.equal(w.calls[1][1].activity_level, 'light');
+  assert.equal(h.byLabel(w.render(), 'Cut').props.accessibilityState.checked, true);
+  assert.equal(h.byLabel(w.render(), 'Light'), undefined);
+  h.byLabel(w.render(), 'Edit').props.onPress();
+  h.byLabel(w.render(), 'Use suggested level').props.onPress();
+  w.render();
+  await h.settle();
+  assert.equal('activity_level' in w.calls[2][1], false);
+  assert.deepEqual(w.calls.map(c => c[0]), ['estimate', 'estimate', 'estimate']);
+});
+
+test('malformed previews cannot be confirmed and failed saves do not offer a program', async () => {
+  const bad = resultWorld({ ...OK, goal_previews: {} });
+  assert.ok(h.byLabel(await bad.show(), 'Try again'));
+  const w = resultWorld(withTargets, { failApply: true });
+  await w.show();
+  h.byLabel(w.render(), 'Maintain').props.onPress();
+  h.byLabel(w.render(), 'Start with my goal').props.onPress();
+  await h.settle();
+  assert.equal(w.store.takeProgramInvite(), false);
+  assert.ok(w.store.get('A').weightText);
+  assert.equal(h.byLabel(w.render(), 'Start with my goal').props.disabled, false);
+});
 
 test('result: shows the maintenance estimate with its label and next action, and saves nothing', async () => {
   const w = resultWorld(OK);

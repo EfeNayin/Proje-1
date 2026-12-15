@@ -45,7 +45,15 @@ export function updateNutritionGoals(
 export type MaintenanceStatus = "ok" | "needs_input" | "adult_only" | "not_supported";
 
 /** Read-only preview: nothing is stored and no goal is required. */
+export type TargetPreview = {
+  calorie_goal: number;
+  protein_goal_g: number;
+  carb_goal_g: number;
+  fat_goal_g: number;
+};
+
 export type MaintenanceEstimate = {
+  goal_previews?: Record<NutritionGoalKind, TargetPreview>;
   status: MaintenanceStatus;
   missing: string[];
   maintenance_kcal: number | null;
@@ -68,8 +76,10 @@ export type MaintenanceEstimateRequest = Partial<{
 
 export function estimateMaintenance(
   request: MaintenanceEstimateRequest,
+  includePreviews = false,
 ): Promise<MaintenanceEstimate> {
-  return apiRequest<MaintenanceEstimate>("/nutrition/maintenance-estimate", {
+  const query = includePreviews ? "?include_goal_previews=true" : "";
+  return apiRequest<MaintenanceEstimate>("/nutrition/maintenance-estimate" + query, {
     method: "POST",
     body: request,
   });

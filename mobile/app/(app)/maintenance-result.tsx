@@ -11,7 +11,7 @@
  */
 
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -42,6 +42,7 @@ import {
   planProfileWrites,
   todayIn,
 } from "../../src/nutrition/maintenance";
+import { TargetPreviewCard, hasPreviews } from "../../src/nutrition/TargetPreviewCard";
 import type { GoalKind, WritePlan } from "../../src/nutrition/maintenance";
 import { formatWeightValue } from "../../src/units/weight";
 import type { WeightUnit } from "../../src/units/weight";
@@ -56,11 +57,19 @@ export default function MaintenanceResultScreen() {
   const { t } = useI18n();
   const { user, refreshProfile } = useAuth();
   const { origin } = useLocalSearchParams<{ origin?: string }>();
+  const isSetup = origin === "setup";
+  const saving = useRef(false);
+  const [panel, setPanel] = useState<"details" | "activity" | null>(null);
   const userId = user?.id;
   const unit: WeightUnit = user?.weight_unit === "lb" ? "lb" : "kg";
 
   const [phase, setPhase] = useState<Phase>("loading");
-  const [estimate, setEstimate] = useState<MaintenanceEstimate | null>(null);
+  const [response, setResponse] = useState<{
+    owner: string;
+    unit: WeightUnit;
+    estimate: MaintenanceEstimate;
+  } | null>(null);
+  const estimate = response && response.owner === userId && response.unit === unit ? response.estimate : null;
   const [reloadKey, setReloadKey] = useState(0);
   const [hasTargets, setHasTargets] = useState<boolean | null>(null);
   const [pendingGoal, setPendingGoal] = useState<GoalKind | null>(null);
@@ -74,11 +83,17 @@ export default function MaintenanceResultScreen() {
 
   useEffect(() => {
     let cancelled = false;
+    if (!userId) return;
     const request = buildEstimateRequest(maintenanceDraft.get(userId), unit);
-    estimateMaintenance(request)
+    estimateMaintenance(request, isSetup)
       .then((next) => {
         if (cancelled) return;
-        setEstimate(next);
+        if (next.status === "ok" && next.goal_previews !== undefined &&
+            (!hasPreviews(next.goal_previews) || !next.activity_level)) {
+          setPhase("failed");
+          return;
+        }
+        setResponse({ owner: userId, unit, estimate: next });
         setPhase("done");
       })
       .catch(() => {
@@ -87,14 +102,18 @@ export default function MaintenanceResultScreen() {
     return () => {
       cancelled = true;
     };
-  }, [userId, unit, reloadKey]);
+  }, [userId, unit, reloadKey, isSetup]);
 
   // Whether a goal pick would replace saved targets (unknown counts as yes).
   useEffect(() => {
     let cancelled = false;
     fetchNutritionGoals()
-      .then((goals) => !cancelled && setHasTargets(goals.calorie_goal !== null))
-      .catch(() => !cancelled && setHasTargets(true));
+      .then((goals) => {
+        if (!cancelled) setHasTargets([
+          goals.nutrition_goal, goals.calorie_goal, goals.protein_goal_g, goals.carb_goal_g, goals.fat_goal_g,
+        ].some(value => value != null));
+      })
+      .catch(() => !cancelled && setHasTargets(null));
     return () => {
       cancelled = true;
     };
@@ -121,7 +140,9 @@ export default function MaintenanceResultScreen() {
     upsertMeasurement,
   };
 
-  const correctLevel = (level: (typeof ACTIVITY_CATEGORIES)[number]) => {
+  const correctLevel = (level: (typeof ACTIVITY_CATEGORIES)[number] | null) => {
+    setPanel(null);
+    setSaveError(false);
     maintenanceDraft.update(profile.id, { activityOverride: level });
     setNotice(null);
     reload();
@@ -162,13 +183,12 @@ export default function MaintenanceResultScreen() {
     }
   };
 
-  const isSetup = origin === "setup";
-
   // The one explicit confirmation. With a goal (from either origin) goal and targets are set;
   // without one (first entry only) the targets are left as they were.
   const confirm = async (goal: GoalKind | null) => {
     const level = estimate?.activity_level;
-    if (!level || busy) return;
+    if (!level || busy || saving.current || phase !== "done" || estimate?.status !== "ok") return;
+    saving.current = true;
     setBusy(true);
     setSaveError(false);
     try {
@@ -177,6 +197,7 @@ export default function MaintenanceResultScreen() {
         ...(goal !== null ? { nutrition_goal: goal } : {}),
       });
       if (request === null) {
+        saving.current = false;
         setBusy(false);
         setSaveError(true);
         return;
@@ -184,6 +205,7 @@ export default function MaintenanceResultScreen() {
       // One server call: validated, recalculated and written atomically, or not at all.
       await applyEstimateGoal(request);
     } catch {
+      saving.current = false;
       setSaveError(true);
       setBusy(false);
       return;
@@ -194,9 +216,10 @@ export default function MaintenanceResultScreen() {
     } catch {
       // The next profile load picks the saved values up.
     }
-    setBusy(false);
-    if (isSetup) router.dismissTo("/");
-    else router.dismissTo({ pathname: "/profile/nutrition-goals", params: { refreshed: String(Date.now()) } });
+    if (isSetup) {
+      if (!maintenanceDraft.finishSetup(profile.id)) return;
+      router.dismissTo("/");
+    } else router.dismissTo({ pathname: "/profile/nutrition-goals", params: { refreshed: String(Date.now()) } });
   };
 
   let body;
@@ -235,6 +258,24 @@ export default function MaintenanceResultScreen() {
         <PrimaryButton label={t("maintenance.manual")} onPress={manual} />
         <TextButton muted label={t("maintenance.skip")} onPress={leave} />
       </View>
+    );
+  } else if (isSetup && estimate.activity_level && hasPreviews(estimate.goal_previews)) {
+    body = (
+      <TargetPreviewCard
+        maintenance={estimate.maintenance_kcal}
+        previews={estimate.goal_previews}
+        level={estimate.activity_level}
+        goal={pendingGoal}
+        hasTargets={hasTargets}
+        panel={panel}
+        setPanel={setPanel}
+        selectLevel={correctLevel}
+        selectGoal={goal => { setSaveError(false); setPendingGoal(goal); }}
+        confirm={() => void confirm(pendingGoal)}
+        busy={busy}
+        error={saveError}
+        leave={leave}
+      />
     );
   } else {
     body = (
@@ -303,7 +344,7 @@ export default function MaintenanceResultScreen() {
 
         {isSetup && pendingGoal === null ? (
           <View>
-            <Text style={parts.note}>{t("maintenance.setupFinishNote")}</Text>
+            <Text style={parts.note}>{t(hasTargets ? "maintenance.setupFinishNote" : "maintenance.noGoal")}</Text>
             <PrimaryButton disabled={busy} label={t("maintenance.setupFinish")} onPress={() => void confirm(null)} />
             <TextButton muted label={t("maintenance.skip")} onPress={leave} />
           </View>
@@ -323,7 +364,7 @@ export default function MaintenanceResultScreen() {
     >
       <Stack.Screen options={{ title: t("maintenance.screenTitle") }} />
       <Text accessibilityRole="header" style={parts.title}>
-        {t("maintenance.resultTitle")}
+        {t(isSetup && phase === "done" && estimate?.goal_previews ? "maintenance.dailyTitle" : "maintenance.resultTitle")}
       </Text>
       {body}
     </ScrollView>

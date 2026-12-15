@@ -25,11 +25,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ValidationAppError
 from app.domains.nutrition.schemas import (
+    GoalPreviews,
     MaintenanceEstimateRead,
     MaintenanceEstimateRequest,
     MaintenanceGoalApplyRequest,
     NutritionGoalsManualUpdate,
     NutritionGoalsRead,
+    TargetPreview,
 )
 from app.models import BodyMeasurement, User
 
@@ -304,7 +306,7 @@ def _no_estimate(status: str) -> MaintenanceEstimateRead:
 
 
 def estimate_maintenance(
-    user: User, payload: MaintenanceEstimateRequest
+    user: User, payload: MaintenanceEstimateRequest, *, include_goal_previews: bool = False
 ) -> MaintenanceEstimateRead:
     """Resting estimate x activity factor from the given inputs only. Reads and
     writes nothing; the user's saved profile/goals are never consulted, so
@@ -349,7 +351,7 @@ def estimate_maintenance(
     bmr = _bmr(
         weight_kg=payload.weight_kg, height_cm=payload.height_cm, age=age, gender=payload.sex
     )
-    return MaintenanceEstimateRead.model_validate(
+    result = MaintenanceEstimateRead.model_validate(
         {
             "status": "ok",
             "missing": [],
@@ -358,6 +360,26 @@ def estimate_maintenance(
             "activity_level": level,
         }
     )
+    if include_goal_previews:
+        weight, height, sex = payload.weight_kg, payload.height_cm, payload.sex
+        # Use exactly the same inputs and floors as apply_estimate_goal, without any writes.
+        def preview(goal: str) -> TargetPreview:
+            kcal, protein, carbs, fat = _calculate(
+                weight_kg=weight,
+                height_cm=height,
+                age=age,
+                gender=sex,
+                activity_level=level,
+                goal=goal,
+            )
+            return TargetPreview(
+                calorie_goal=kcal, protein_goal_g=protein, carb_goal_g=carbs, fat_goal_g=fat
+            )
+
+        result.goal_previews = GoalPreviews(
+            cut=preview("cut"), maintain=preview("maintain"), bulk=preview("bulk")
+        )
+    return result
 
 
 async def apply_estimate_goal(

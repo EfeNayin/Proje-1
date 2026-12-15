@@ -1,10 +1,10 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { useAuth } from "../../src/auth/AuthContext";
 import { useI18n } from "../../src/i18n";
-import { Choice, leaveHref } from "../../src/nutrition/MaintenanceParts";
+import { Choice, leaveHref, parts } from "../../src/nutrition/MaintenanceParts";
 import { Answer, QuestionFrame } from "../../src/nutrition/QuestionFrame";
 import {
   MAX_SESSIONS_PER_WEEK,
@@ -35,7 +35,6 @@ export default function MaintenanceActivityScreen() {
     setDraft((current) => ({ ...current, ...withReset }));
   };
 
-  const [noLifting, setNoLifting] = useState(false);
   const [index, setIndex] = useState(0);
   const questions = [
     "movementQuestion", "sessionsQuestion",
@@ -58,6 +57,9 @@ export default function MaintenanceActivityScreen() {
       progress={(bodyCount + index + 1) / (bodyCount + questions.length)}
       back={() => index === 0 ? router.back() : setIndex(index - 1)}
       skip={() => router.dismissTo(leaveHref(origin))} next={next} disabled={disabled}>
+      {question === "experienceQuestion" && (
+        <Text style={parts.info}>{t("maintenance.experienceWhy")}</Text>
+      )}
       <View accessibilityRole="radiogroup">
         {question === "movementQuestion" && MOVEMENTS.map((value, i) => (
           <Answer key={value} icon={movementIcons[i]} label={t(`maintenance.movement.${value}`)}
@@ -80,11 +82,11 @@ export default function MaintenanceActivityScreen() {
         {question === "experienceQuestion" && (
           <>
             <Answer icon="ellipse-outline" label={t("maintenance.noLifting")}
-              selected={noLifting} onPress={() => { setNoLifting(!noLifting); change({ experience: null }); }} />
+              selected={!!draft.noLifting} onPress={() => change({ noLifting: !draft.noLifting, experience: null })} />
             {EXPERIENCES.map((value, i) => (
               <Answer key={value} label={t(LEVEL_KEY[value])} hint={t(`maintenance.${value}Hint`)}
                 icon={experienceIcons[i]} selected={draft.experience === value}
-                onPress={() => { setNoLifting(false); change({ experience: draft.experience === value ? null : value }); }} />
+                onPress={() => change({ noLifting: false, experience: draft.experience === value ? null : value })} />
             ))}
           </>
         )}

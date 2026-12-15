@@ -15,6 +15,8 @@ from app.domains.auth.schemas import ActivityLevel, NutritionGoalKind
 __all__ = [
     "ActivityLevel",
     "DailyMovement",
+    "GoalPreviews",
+    "TargetPreview",
     "MaintenanceEstimateRead",
     "MaintenanceGoalApplyRequest",
     "MaintenanceEstimateRequest",
@@ -81,6 +83,19 @@ class MaintenanceEstimateRequest(BaseModel):
 MaintenanceStatus = Literal["ok", "needs_input", "adult_only", "not_supported"]
 
 
+class TargetPreview(BaseModel):
+    calorie_goal: int
+    protein_goal_g: int
+    carb_goal_g: int
+    fat_goal_g: int
+
+
+class GoalPreviews(BaseModel):
+    cut: TargetPreview
+    maintain: TargetPreview
+    bulk: TargetPreview
+
+
 class MaintenanceEstimateRead(BaseModel):
     """status=ok carries maintenance_kcal. Anything else carries no number and
     the client offers skip / manual goals instead; missing lists the inputs
@@ -91,6 +106,7 @@ class MaintenanceEstimateRead(BaseModel):
     maintenance_kcal: int | None
     suggested_activity_level: ActivityLevel | None
     activity_level: ActivityLevel | None
+    goal_previews: GoalPreviews | None = None
 
 
 class MaintenanceGoalApplyRequest(BaseModel):

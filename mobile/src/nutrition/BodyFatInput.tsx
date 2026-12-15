@@ -21,6 +21,9 @@ export function BodyFatInput({ value, onChange }: { value: string; onChange: (te
   const { t } = useI18n();
   return (
     <View>
+      <Text style={{ color: light.textSecondary, fontSize: 15, marginBottom: 14 }}>
+        {t("maintenance.fatHint")}
+      </Text>
       <View style={s.grid} accessibilityRole="radiogroup">
         {options.map(({ percent, image }) => {
           const selected = percent === value;

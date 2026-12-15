@@ -58,6 +58,7 @@ export type Draft = {
   minutes: number | null;
   /** Only informs the program finder; never part of the estimate. */
   experience: Experience | null;
+  noLifting?: boolean;
   /** The person's correction of the suggested category. */
   activityOverride: ActivityCategory | null;
   prefilled: boolean;
@@ -86,9 +87,11 @@ export function emptyDraft(): Draft {
 export function createMaintenanceDraftStore() {
   let owner: string | null = null;
   let draft = emptyDraft();
+  let invite = false;
   const own = (userId: string) => {
     if (owner !== userId) {
       owner = userId;
+      invite = false;
       draft = emptyDraft();
     }
   };
@@ -103,7 +106,19 @@ export function createMaintenanceDraftStore() {
       own(userId);
       draft = { ...draft, ...patch };
     },
+    finishSetup(userId: string): boolean {
+      if (owner !== userId) return false;
+      draft = { ...emptyDraft(), experience: draft.experience };
+      invite = true;
+      return true;
+    },
+    takeProgramInvite(): boolean {
+      const pending = invite;
+      invite = false;
+      return pending;
+    },
     reset(): void {
+      invite = false;
       owner = null;
       draft = emptyDraft();
     },

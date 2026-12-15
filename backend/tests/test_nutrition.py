@@ -551,6 +551,62 @@ async def _apply(
         )
 
 
+class TestGoalPreviews:
+    async def test_opt_in_read_only_and_matches_apply(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        before = await _seed_existing(client, auth_headers)
+        legacy = await _estimate(client, auth_headers)
+        assert "goal_previews" not in legacy
+        route = "/nutrition/maintenance-estimate?include_goal_previews=true"
+        with _frozen_today():
+            for person in (_ADULT_MALE, {k: v for k, v in _APPLY.items() if k != "nutrition_goal"}):
+                for level in ("sedentary", "light", "moderate", "active", "very_active"):
+                    inputs = {**person, "activity_level": level}
+                    response = await client.post(route, headers=auth_headers, json=inputs)
+                    assert response.status_code == 200
+                    choices = response.json()["goal_previews"]
+                    assert set(choices) == {"cut", "maintain", "bulk"}
+                    assert await _existing_state(client, auth_headers) == before
+                    if person is _ADULT_MALE and level == "sedentary":
+                        assert choices["cut"]["calorie_goal"] == 1728
+                    for goal, preview in choices.items():
+                        apply = await client.post(
+                            "/nutrition/goals/apply-estimate",
+                            headers=auth_headers,
+                            json={
+                                **{k: v for k, v in inputs.items() if k in _APPLY},
+                                "nutrition_goal": goal,
+                            },
+                        )
+                        assert apply.status_code == 200
+                        assert len(preview) == 4
+                        assert preview == {k: apply.json()[k] for k in preview}
+                    before = await _existing_state(client, auth_headers)
+
+    async def test_no_previews_for_incomplete_or_ineligible_input(
+        self, client: AsyncClient, auth_headers: dict[str, str]
+    ) -> None:
+        route = "/nutrition/maintenance-estimate?include_goal_previews=true"
+        assert (await client.post(route, json={})).status_code == 401
+        before = await _existing_state(client, auth_headers)
+        for patch_input, status in (
+            ({"height_cm": None}, "needs_input"),
+            ({"sex": "female"}, "needs_input"),
+            ({"date_of_birth": "2015-01-01"}, "adult_only"),
+            ({"sex": "female", "pregnant_or_breastfeeding": True}, "not_supported"),
+        ):
+            with _frozen_today():
+                response = await client.post(
+                    route, headers=auth_headers, json={**_ADULT_MALE, **patch_input}
+                )
+            body = response.json()
+            assert body["status"] == status
+            assert body["maintenance_kcal"] is None
+            assert "goal_previews" not in body
+        assert await _existing_state(client, auth_headers) == before
+
+
 class TestApplyEstimateGoal:
     async def test_success_updates_the_whole_set(
         self, client: AsyncClient, auth_headers: dict[str, str]

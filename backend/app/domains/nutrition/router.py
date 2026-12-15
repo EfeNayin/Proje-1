@@ -55,12 +55,17 @@ async def update_goals(
 @router.post(
     "/maintenance-estimate",
     response_model=MaintenanceEstimateRead,
+    response_model_exclude_unset=True,
     summary="Read-only maintenance calories estimate; stores nothing, needs no goal",
 )
 async def maintenance_estimate(
-    payload: MaintenanceEstimateRequest, current_user: CurrentUser
+    payload: MaintenanceEstimateRequest,
+    current_user: CurrentUser,
+    include_goal_previews: bool = False,
 ) -> MaintenanceEstimateRead:
-    return service.estimate_maintenance(current_user, payload)
+    return service.estimate_maintenance(
+        current_user, payload, include_goal_previews=include_goal_previews
+    )
 
 
 @router.post(
