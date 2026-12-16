@@ -223,7 +223,7 @@ function binding({ device = 'tr-TR', initial = {} } = {}) {
   return { hooks, secure, i18n };
 }
 
-test('Profile offers just two inline language choices and persists an explicit choice', async () => {
+test('the Profile language picker: row, options, selection, cancel, and switching the visible language', async () => {
   const { hooks, secure, i18n } = binding({ device: 'tr-TR' });
   await i18n.languageStore.hydrate();
   const { LanguageSetting } = h.loadFile('src/profile/LanguagePicker.tsx', {
@@ -237,22 +237,61 @@ test('Profile offers just two inline language choices and persists an explicit c
       '../lightTheme': { light: {} },
     },
   });
-  const render = () => h.expand(hooks.render(LanguageSetting, {}));
-  const option = (tree, id) => h.nodes(tree).find(node => node.props?.testID === 'language-option-' + id);
-  const tree = render();
-  assert.equal(h.nodes(tree).filter(n => n.props?.accessibilityRole === 'radio').length, 2);
+  const rows = [];
+  const render = () => h.expand(hooks.render(LanguageSetting, {
+    renderRow: (row) => { rows.push(row); return { type: 'Row', props: { ...row, children: [] } }; },
+  }));
+  const modal = (tree) => h.nodes(tree).find((node) => node.type === 'Modal');
+  const option = (tree, id) => h.nodes(tree).find((node) => node.props?.testID === `language-option-${id}`);
+
+  let tree = render();
+  assert.equal(rows.at(-1).label, 'Dil', 'device tr-TR opens in Turkish');
+  assert.equal(rows.at(-1).hint, 'Türkçe');
+  assert.equal(modal(tree).props.visible, false);
+
+  rows.at(-1).onPress();
+  tree = render();
+  assert.equal(modal(tree).props.visible, true);
+  assert.equal(h.nodes(tree).filter(node => node.props?.accessibilityRole === 'radio').length, 2);
   assert.equal(option(tree, 'device'), undefined);
   assert.equal(option(tree, 'tr').props.accessibilityState.checked, true);
   assert.equal(option(tree, 'en').props.accessibilityState.checked, false);
-  assert.ok(h.texts(tree).includes('Dil'));
+  assert.equal(h.byLabel(tree, 'İptal').props.accessibilityRole, 'button');
+
+  // Cancel closes without changing anything.
+  h.byLabel(tree, 'İptal').props.onPress();
+  tree = render();
+  assert.equal(modal(tree).props.visible, false);
   assert.equal(secure.data.has(KEY), false);
-  for (const lang of ['tr', 'en', 'tr']) {
-    option(render(), lang).props.onPress();
-    await h.settle();
-    assert.equal(option(render(), lang).props.accessibilityState.checked, true);
-    assert.equal(secure.data.get(KEY), lang);
-    assert.ok(h.texts(render()).includes(lang === 'tr' ? 'Dil' : 'Language'));
-  }
+
+  // Choosing English switches the row (and everything else) at once and closes once saved.
+  rows.at(-1).onPress();
+  tree = render();
+  option(tree, 'en').props.onPress();
+  tree = render();
+  assert.equal(rows.at(-1).label, 'Language');
+  assert.equal(option(tree, 'en').props.accessibilityState.checked, true);
+  await h.settle();
+  tree = render();
+  assert.equal(modal(tree).props.visible, false);
+  assert.equal(secure.data.get(KEY), 'en');
+  assert.equal(rows.at(-1).hint, 'English');
+
+  rows.at(-1).onPress();
+  option(render(), 'tr').props.onPress();
+  await h.settle();
+  tree = render();
+  assert.equal(modal(tree).props.visible, false);
+  assert.equal(secure.data.get(KEY), 'tr');
+  assert.equal(rows.at(-1).hint, 'Türkçe');
+  assert.equal(option(tree, 'tr').props.accessibilityState.checked, true);
+
+  // Android back closes the sheet without changing the selection.
+  rows.at(-1).onPress();
+  tree = render();
+  modal(tree).props.onRequestClose();
+  tree = render();
+  assert.equal(modal(tree).props.visible, false);
 });
 
 test('a tab title switches in place: the saved Turkish choice beats the device, then English applies', async () => {

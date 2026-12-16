@@ -306,7 +306,11 @@ export default function ProfileScreen() {
             hint={ui("Weight unit, rest timer, time zone")}
             onPress={() => router.push("/profile/preferences")}
           />
-          <LanguageSetting />
+          <LanguageSetting
+            renderRow={({ label, hint, onPress }) => (
+              <MenuRow icon="language-outline" label={label} hint={hint} onPress={onPress} />
+            )}
+          />
           <MenuRow
             icon="trash-outline"
             label={ui("Delete account")}
