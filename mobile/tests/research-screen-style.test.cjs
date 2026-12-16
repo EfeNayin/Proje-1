@@ -46,7 +46,7 @@ test('research: no abstract, collapsed abstract and a failed request stay distin
 test('research: a failed refresh is never shown as an empty result', () => {
   const source = screen();
   // The empty message is suppressed while an error is held ...
-  assert.match(source, /error \? null : \(\s*<Text style=\{styles\.centeredText\}>PubMed returned no matching publications\./);
+  assert.match(source, /error \? null : \(\s*<Text style=\{styles\.centeredText\}>\{ui\("PubMed returned no matching publications\."\)\}/);
   // ... and the refresh banner no longer depends on already having items.
   assert.match(source, /error\?\.kind === "refresh" \? \(/);
   assert.doesNotMatch(source, /error\?\.kind === "refresh" && items\.length > 0/);

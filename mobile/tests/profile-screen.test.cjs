@@ -29,6 +29,7 @@ const weight = load('src/units/weight.ts');
 const { createBodySummaryLoader, initialBodySummaryState } = load('src/profile/bodySummaryLoader.ts');
 const { describeLatestWeight, formatMeasuredOn } = load('src/profile/profilePresentation.ts', {
   '../units/weight': weight,
+  '../i18n/core': require('./support/screen-harness.cjs').englishI18n().core,
 });
 const { createSignOutAction } = load('src/profile/signOutAction.ts');
 
@@ -59,7 +60,7 @@ test('the measurement and its date are described together', () => {
   assert.equal(latest.kind, 'recorded');
   assert.equal(latest.value, '82.4 kg');
   assert.ok(latest.date.includes('2026'), latest.date);
-  assert.equal(latest.date, formatMeasuredOn('2026-10-21'));
+  assert.equal(latest.date, formatMeasuredOn('2026-10-21', 'en-US'));
   assert.ok(latest.accessibilityLabel.includes(latest.value) && latest.accessibilityLabel.includes(latest.date));
   // Worded as the last recording, never as today's weight.
   assert.ok(!/today|current/i.test(latest.accessibilityLabel));

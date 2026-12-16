@@ -6,6 +6,7 @@
  * to the Personal Details / Preferences sections from a later task.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import {
@@ -27,6 +28,7 @@ import { useAuth } from "../../../src/auth/AuthContext";
 import { light } from "../../../src/lightTheme";
 
 export default function EditProfileScreen() {
+  const { ui } = useI18n();
   const { user, refreshProfile } = useAuth();
   const router = useRouter();
 
@@ -62,7 +64,7 @@ export default function EditProfileScreen() {
       if (err instanceof ApiError && err.status === 409) {
         setError("Bu kullanıcı adı alınmış");
       } else {
-        setError(err instanceof Error ? err.message : "Could not save changes");
+        setError(err instanceof Error ? err.message : ui("Could not save changes"));
       }
     } finally {
       setBusy(false);
@@ -81,48 +83,48 @@ export default function EditProfileScreen() {
           </Text>
         </View>
 
-        <Text style={styles.label}>First name (optional)</Text>
+        <Text style={styles.label}>{ui("First name (optional)")}</Text>
         <TextInput
           style={styles.input}
-          placeholder="First name"
+          placeholder={ui("First name")}
           placeholderTextColor={light.textSecondary}
-          accessibilityLabel="First name, optional"
+          accessibilityLabel={ui("First name, optional")}
           value={firstName}
           onChangeText={setFirstName}
         />
 
-        <Text style={styles.label}>Last name (optional)</Text>
+        <Text style={styles.label}>{ui("Last name (optional)")}</Text>
         <TextInput
           style={styles.input}
-          placeholder="Last name"
+          placeholder={ui("Last name")}
           placeholderTextColor={light.textSecondary}
-          accessibilityLabel="Last name, optional"
+          accessibilityLabel={ui("Last name, optional")}
           value={lastName}
           onChangeText={setLastName}
         />
 
-        <Text style={styles.label}>Username</Text>
+        <Text style={styles.label}>{ui("Username")}</Text>
         <TextInput
           style={styles.input}
-          placeholder="Username"
+          placeholder={ui("Username")}
           placeholderTextColor={light.textSecondary}
-          accessibilityLabel="Username"
+          accessibilityLabel={ui("Username")}
           value={username}
           onChangeText={setUsername}
           autoCapitalize="none"
           autoCorrect={false}
         />
-        <Text style={styles.hint}>At least 3 characters: letters, numbers and underscores.</Text>
+        <Text style={styles.hint}>{ui("At least 3 characters: letters, numbers and underscores.")}</Text>
 
         {error ? (
           <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
-            {error}
+            {ui(error)}
           </Text>
         ) : null}
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Save profile"
+          accessibilityLabel={ui("Save profile")}
           accessibilityState={{ busy, disabled: busy }}
           style={({ pressed }) => [
             styles.button,
@@ -135,7 +137,7 @@ export default function EditProfileScreen() {
           {busy ? (
             <ActivityIndicator color={light.onPrimary} />
           ) : (
-            <Text style={styles.buttonText}>Save</Text>
+            <Text style={styles.buttonText}>{ui("Save")}</Text>
           )}
         </Pressable>
       </ScrollView>

@@ -319,6 +319,6 @@ test('the check-in screen follows the accessibility and layout conventions', () 
   assert.match(source, /key=\{user\?\.id/);
   assert.match(source, /KeyboardAvoidingView/);
   assert.match(source, /keyboardShouldPersistTaps="handled"/);
-  assert.match(source, /accessibilityLabel="Save check-in"/);
+  assert.match(source, /accessibilityLabel=\{ui\("Save check-in"\)\}/);
   assert.match(source, /minHeight: 5[0-9]|minHeight: 44/);
 });

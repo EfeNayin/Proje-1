@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -32,29 +33,29 @@ import { RestCountdownChip } from "./RestTimerPill";
 import { restTimerStore } from "./restTimerStore";
 
 /** What the result area says, and whether it is a problem (alert) or just information. */
-function resultMessage(result: PlateResult, unit: WeightUnit): { text: string; alert: boolean } | null {
+function resultMessage(result: PlateResult, unit: WeightUnit, ui: ReturnType<typeof useI18n>["ui"]): { text: string; alert: boolean } | null {
   switch (result.status) {
     case "invalid":
       if (result.field === "total") {
-        if (result.reason === "blank") return { text: "Enter the total weight to load, bar included.", alert: false };
-        if (result.reason === "too-large") return { text: `The total can be at most ${MAX_TOTAL} ${unit}.`, alert: true };
-        return { text: "Enter the total as a number, like 87.5.", alert: true };
+        if (result.reason === "blank") return { text: ui("Enter the total weight to load, bar included."), alert: false };
+        if (result.reason === "too-large") return { text: ui("The total can be at most {0} {1}.", MAX_TOTAL, unit), alert: true };
+        return { text: ui("Enter the total as a number, like 87.5."), alert: true };
       }
-      if (result.reason === "blank") return { text: "Enter the bar weight (0 if there is no bar).", alert: true };
-      if (result.reason === "too-large") return { text: `The bar can be at most ${MAX_BAR} ${unit}.`, alert: true };
-      return { text: "Enter the bar weight as a number, like 20.", alert: true };
+      if (result.reason === "blank") return { text: ui("Enter the bar weight (0 if there is no bar)."), alert: true };
+      if (result.reason === "too-large") return { text: ui("The bar can be at most {0} {1}.", MAX_BAR, unit), alert: true };
+      return { text: ui("Enter the bar weight as a number, like 20."), alert: true };
     case "below-bar":
       return {
-        text: `${formatPlateNumber(result.total)} ${unit} is lighter than the ${formatPlateNumber(result.bar)} ${unit} bar. Enter ${formatPlateNumber(result.bar)} ${unit} or more.`,
+        text: ui("{0} {1} is lighter than the {2} {3} bar. Enter {4} {5} or more.", formatPlateNumber(result.total), unit, formatPlateNumber(result.bar), unit, formatPlateNumber(result.bar), unit),
         alert: true,
       };
     case "bar-only":
-      return { text: `Just the ${formatPlateNumber(result.bar)} ${unit} bar. No plates.`, alert: false };
+      return { text: ui("Just the {0} {1} bar. No plates.", formatPlateNumber(result.bar), unit), alert: false };
     case "no-plates":
-      return { text: "Select at least one plate size.", alert: true };
+      return { text: ui("Select at least one plate size."), alert: true };
     case "closest":
       return {
-        text: `${formatPlateNumber(result.requested)} ${unit} can't be made with these plates. The closest at or below it is ${formatPlateNumber(result.total)} ${unit}, ${formatPlateNumber(result.shortfall)} ${unit} short.`,
+        text: ui("{0} {1} can't be made with these plates. The closest at or below it is {2} {3}, {4} {5} short.", formatPlateNumber(result.requested), unit, formatPlateNumber(result.total), unit, formatPlateNumber(result.shortfall), unit),
         alert: true,
       };
     case "exact":
@@ -63,14 +64,15 @@ function resultMessage(result: PlateResult, unit: WeightUnit): { text: string; a
 }
 
 function PerSide({ perSide, unit }: { perSide: PlateCount[]; unit: WeightUnit }) {
+  const { ui } = useI18n();
   if (perSide.length === 0) return null;
   return (
     <View
       accessible
-      accessibilityLabel={`Per side: ${describePerSide(perSide, unit)}`}
+      accessibilityLabel={ui("Per side: {0}", describePerSide(perSide, unit))}
       style={styles.perSide}
     >
-      <Text style={styles.perSideTitle}>Per side</Text>
+      <Text style={styles.perSideTitle}>{ui("Per side")}</Text>
       {perSide.map(({ size, count }) => (
         <View key={size} style={styles.plateRow}>
           <Text style={styles.plateCount}>{count} ×</Text>
@@ -103,6 +105,7 @@ export function PlateCalculator({ unit, initialTotal, onClose }: {
   initialTotal: string;
   onClose: () => void;
 }) {
+  const { ui } = useI18n();
   const defaults = DEFAULT_PLATE_PREFERENCE[unit];
   const [total, setTotal] = useState(initialTotal);
   const [bar, setBar] = useState(formatPlateNumber(defaults.bar));
@@ -147,7 +150,7 @@ export function PlateCalculator({ unit, initialTotal, onClose }: {
   };
 
   const result = calculatePlates(total, bar, plates);
-  const message = resultMessage(result, unit);
+  const message = resultMessage(result, unit, ui);
   const perSide = result.status === "exact" || result.status === "closest" ? result.perSide : [];
 
   return (
@@ -166,13 +169,13 @@ export function PlateCalculator({ unit, initialTotal, onClose }: {
             <SafeAreaView edges={["bottom", "left", "right"]} style={styles.panel}>
               <View style={styles.header}>
                 <View style={styles.headerText}>
-                  <Text accessibilityRole="header" style={styles.headerTitle}>Barbell plate calculator</Text>
-                  <Text style={styles.headerSubtitle}>Plates per side, bar included in the total</Text>
+                  <Text accessibilityRole="header" style={styles.headerTitle}>{ui("Barbell plate calculator")}</Text>
+                  <Text style={styles.headerSubtitle}>{ui("Plates per side, bar included in the total")}</Text>
                 </View>
                 <RestCountdownChip />
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Close plate calculator"
+                  accessibilityLabel={ui("Close plate calculator")}
                   hitSlop={8}
                   style={styles.closeButton}
                   onPress={onClose}
@@ -188,9 +191,9 @@ export function PlateCalculator({ unit, initialTotal, onClose }: {
               >
                 <View style={styles.fields}>
                   <View style={styles.field}>
-                    <Text style={styles.fieldLabel}>Total ({unit})</Text>
+                    <Text style={styles.fieldLabel}>{ui("Total (")}{unit})</Text>
                     <TextInput
-                      accessibilityLabel={`Total weight in ${unit}, bar included`}
+                      accessibilityLabel={ui("Total weight in {0}, bar included", unit)}
                       testID="plate-total-input"
                       style={styles.fieldInput}
                       value={total}
@@ -205,9 +208,9 @@ export function PlateCalculator({ unit, initialTotal, onClose }: {
                     />
                   </View>
                   <View style={styles.field}>
-                    <Text style={styles.fieldLabel}>Bar ({unit})</Text>
+                    <Text style={styles.fieldLabel}>{ui("Bar (")}{unit})</Text>
                     <TextInput
-                      accessibilityLabel={`Bar weight in ${unit}`}
+                      accessibilityLabel={ui("Bar weight in {0}", unit)}
                       testID="plate-bar-input"
                       style={styles.fieldInput}
                       value={bar}
@@ -221,7 +224,7 @@ export function PlateCalculator({ unit, initialTotal, onClose }: {
                   </View>
                 </View>
 
-                <Text style={styles.sectionLabel}>Plates you have</Text>
+                <Text style={styles.sectionLabel}>{ui("Plates you have")}</Text>
                 <View style={styles.chips}>
                   {PLATE_OPTIONS[unit].map((size) => {
                     const selected = plates.includes(size);
@@ -229,7 +232,7 @@ export function PlateCalculator({ unit, initialTotal, onClose }: {
                       <Pressable
                         key={size}
                         accessibilityRole="checkbox"
-                        accessibilityLabel={`${formatPlateNumber(size)} ${unit} plate`}
+                        accessibilityLabel={ui("{0} {1} plate", formatPlateNumber(size), unit)}
                         accessibilityState={{ checked: selected }}
                         style={[styles.chip, selected && styles.chipSelected]}
                         onPress={() => togglePlate(size)}
@@ -243,7 +246,7 @@ export function PlateCalculator({ unit, initialTotal, onClose }: {
                     );
                   })}
                 </View>
-                <Text style={styles.assumption}>Assumes you have enough pairs of each size selected.</Text>
+                <Text style={styles.assumption}>{ui("Assumes you have enough pairs of each size selected.")}</Text>
 
                 {message ? (
                   <Text
@@ -258,7 +261,7 @@ export function PlateCalculator({ unit, initialTotal, onClose }: {
 
                 {perSide.length > 0 && (result.status === "exact" || result.status === "closest") ? (
                   <Text style={styles.summary}>
-                    {formatPlateNumber(result.total)} {unit} = {formatPlateNumber(result.bar)} {unit} bar + 2 ×{" "}
+                    {formatPlateNumber(result.total)} {unit} = {formatPlateNumber(result.bar)} {unit} {ui("bar + 2 ×")}{" "}
                     {formatPlateNumber((result.total - result.bar) / 2)} {unit}
                   </Text>
                 ) : null}

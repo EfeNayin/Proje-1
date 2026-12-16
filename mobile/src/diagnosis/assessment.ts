@@ -13,6 +13,7 @@
  * The server sends codes and numbers, never text (see messages.ts).
  */
 
+import { EN, type Translator } from "../i18n/core";
 import type {
   DiagnosisResponse,
   DomainCoverage,
@@ -91,21 +92,23 @@ export const VOLUME_REFERENCE_NOTE =
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "2026-09-04" → "Sep 4, 2026", without a Date (no timezone can shift the day). */
-export function formatDay(iso: string | null): string {
+export function formatDay(iso: string | null, i18n: Translator = EN): string {
   const match = iso ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
   if (!match) return "";
+  if (i18n.language === "tr") return [Number(match[3]), i18n.month(Number(match[2]) - 1, "short"), match[1]].join(" ");
   const month = MONTHS[Number(match[2]) - 1];
   return month ? `${month} ${Number(match[3])}, ${match[1]}` : "";
 }
 
-function range(start: string | null, end: string | null): string {
-  const from = formatDay(start);
-  const to = formatDay(end);
-  if (from && to) return from === to ? from : `${from} to ${to}`;
+function range(start: string | null, end: string | null, i18n: Translator): string {
+  const from = formatDay(start, i18n);
+  const to = formatDay(end, i18n);
+  if (from && to) return from === to ? from : i18n.language === "tr" ? from + " – " + to : `${from} to ${to}`;
   return from || to;
 }
 
-function plural(count: number, one: string, many = `${one}s`): string {
+function plural(count: number, one: string, i18n: Translator, many = `${one}s`): string {
+  if (i18n.language === "tr") return count + " " + i18n.ui(one);
   return `${count} ${count === 1 ? one : many}`;
 }
 
@@ -176,93 +179,96 @@ const research = (id: string, label: string): AssessmentAction => ({
 
 // ── Domains ─────────────────────────────────────────────────────────────
 
-function trainingView(result: DiagnosisResponse, domain: DomainCoverage): DomainView {
+function trainingView(result: DiagnosisResponse, domain: DomainCoverage, i18n: Translator): DomainView {
+  const { ui } = i18n;
   const coverage = result.training_coverage;
   const windowText = domain.period_start
-    ? `Completed weeks ${range(domain.period_start, domain.period_end)}`
-    : "No completed training week to evaluate yet";
-  const base = { key: "training" as const, title: "Training", state: domain.state,
-    stateLabel: STATE_LABEL[domain.state], windowText };
+    ? ui("Completed weeks {0}", range(domain.period_start, domain.period_end, i18n))
+    : ui("No completed training week to evaluate yet");
+  const base = { key: "training" as const, title: ui("Training"), state: domain.state,
+    stateLabel: ui(STATE_LABEL[domain.state]), windowText };
 
   switch (domain.reason) {
     case null:
       return { ...base,
-        recordsText: coverage ? describeTrainingCoverage(coverage)
-          : `${plural(domain.record_count, "session")} with recorded working sets.`,
-        note: "Working sets only: warm-ups and sets without reps do not count. A week without records stays in the average and may only mean the session was not logged.",
-        actions: [openVolume, research("weekly-volume", "Read: weekly sets")] };
+        recordsText: coverage ? describeTrainingCoverage(coverage, i18n)
+          : ui("{0} with recorded working sets.", plural(domain.record_count, "session", i18n)),
+        note: ui("Working sets only: warm-ups and sets without reps do not count. A week without records stays in the average and may only mean the session was not logged."),
+        actions: [openVolume, research("weekly-volume", ui("Read: weekly sets"))] };
     case "no_completed_week":
       return { ...base,
-        recordsText: "Sessions exist, but only in the first recorded week or the week in progress.",
-        note: "Whole weeks are compared, and the first recorded week and the current week are left out. Keep logging and this fills in.",
+        recordsText: ui("Sessions exist, but only in the first recorded week or the week in progress."),
+        note: ui("Whole weeks are compared, and the first recorded week and the current week are left out. Keep logging and this fills in."),
         actions: [reviewTraining] };
     case "too_few_weeks_with_work":
       return { ...base,
-        recordsText: `${plural(domain.record_count, "session")} with working sets, in ${coverage ? plural(coverage.weeks_with_work, "week") : "too few weeks"} of the ${coverage?.completed_weeks ?? "completed"} evaluated.`,
-        note: `Working sets are needed in at least ${coverage?.required_weeks_with_work ?? 2} completed weeks. Choose a wider period if you have older records.`,
+        recordsText: ui("{0} with working sets, in {1} of the {2} evaluated.", plural(domain.record_count, "session", i18n), coverage ? plural(coverage.weeks_with_work, "week", i18n) : ui("too few weeks"), coverage?.completed_weeks ?? "completed"),
+        note: ui("Working sets are needed in at least {0} completed weeks. Choose a wider period if you have older records.", coverage?.required_weeks_with_work ?? 2),
         actions: [reviewTraining] };
     default:
       return { ...base,
-        recordsText: "No working sets were recorded in this period.",
-        note: "That describes what was recorded, not what you did: sessions that were never logged cannot be counted.",
+        recordsText: ui("No working sets were recorded in this period."),
+        note: ui("That describes what was recorded, not what you did: sessions that were never logged cannot be counted."),
         actions: [reviewTraining] };
   }
 }
 
-function sleepView(domain: DomainCoverage): DomainView {
-  const base = { key: "sleep" as const, title: "Sleep", state: domain.state,
-    stateLabel: STATE_LABEL[domain.state],
-    windowText: `Window ${range(domain.period_start, domain.period_end)} (through today)` };
+function sleepView(domain: DomainCoverage, i18n: Translator): DomainView {
+  const { ui } = i18n;
+  const base = { key: "sleep" as const, title: ui("Sleep"), state: domain.state,
+    stateLabel: ui(STATE_LABEL[domain.state]),
+    windowText: ui("Window {0} (through today)", range(domain.period_start, domain.period_end, i18n)) };
   const found = domain.record_count > 0
-    ? `${plural(domain.record_count, "night")} recorded, ${range(domain.first_recorded_on, domain.last_recorded_on)}; the latest is ${plural(domain.latest_age_days ?? 0, "day")} old.`
-    : "No sleep recorded in this window.";
-  const unknown = "A night without a record is unknown, not counted as zero hours.";
+    ? ui("{0} recorded, {1}; the latest is {2} old.", plural(domain.record_count, "night", i18n), range(domain.first_recorded_on, domain.last_recorded_on, i18n), plural(domain.latest_age_days ?? 0, "day", i18n))
+    : ui("No sleep recorded in this window.");
+  const unknown = ui("A night without a record is unknown, not counted as zero hours.");
   switch (domain.reason) {
     case null:
       return { ...base, recordsText: found, note: unknown,
-        actions: [checkin, research("sleep-and-recovery", "Read: sleep and recovery")] };
+        actions: [checkin, research("sleep-and-recovery", ui("Read: sleep and recovery"))] };
     case "stale_records":
       return { ...base, recordsText: found,
-        note: "The newest record is more than 7 days old, so it cannot describe your current sleep.",
+        note: ui("The newest record is more than 7 days old, so it cannot describe your current sleep."),
         actions: [checkin] };
     case "too_few_nights":
       return { ...base, recordsText: found,
-        note: `At least 3 recorded nights are needed. ${unknown}`, actions: [checkin] };
+        note: ui("At least 3 recorded nights are needed. {0}", unknown), actions: [checkin] };
     default:
       return { ...base, recordsText: found, note: unknown, actions: [checkin] };
   }
 }
 
-function weightView(domain: DomainCoverage): DomainView {
-  const base = { key: "weight" as const, title: "Body weight", state: domain.state,
-    stateLabel: STATE_LABEL[domain.state],
-    windowText: `Window ${range(domain.period_start, domain.period_end)} (through today)` };
+function weightView(domain: DomainCoverage, i18n: Translator): DomainView {
+  const { ui } = i18n;
+  const base = { key: "weight" as const, title: ui("Body weight"), state: domain.state,
+    stateLabel: ui(STATE_LABEL[domain.state]),
+    windowText: ui("Window {0} (through today)", range(domain.period_start, domain.period_end, i18n)) };
   const found = domain.record_count > 0
-    ? `${plural(domain.record_count, "weigh-in")}, ${range(domain.first_recorded_on, domain.last_recorded_on)}; the latest is ${plural(domain.latest_age_days ?? 0, "day")} old.`
-    : "No weigh-ins in this window.";
-  const meaning = "This is total body weight: it does not separate muscle from fat or water.";
+    ? ui("{0}, {1}; the latest is {2} old.", plural(domain.record_count, "weigh-in", i18n), range(domain.first_recorded_on, domain.last_recorded_on, i18n), plural(domain.latest_age_days ?? 0, "day", i18n))
+    : ui("No weigh-ins in this window.");
+  const meaning = ui("This is total body weight: it does not separate muscle from fat or water.");
   switch (domain.reason) {
     case null:
       return { ...base, recordsText: found, note: meaning,
-        actions: [weightHistory, research("body-weight-changes", "Read: body weight changes")] };
+        actions: [weightHistory, research("body-weight-changes", ui("Read: body weight changes"))] };
     case "no_goal":
       return { ...base, recordsText: found,
-        note: "Weight direction is only compared against a bulk or cut goal, and none is set.",
+        note: ui("Weight direction is only compared against a bulk or cut goal, and none is set."),
         actions: [setGoal, weightHistory] };
     case "goal_maintain":
       return { ...base, recordsText: found,
-        note: "Your goal is to maintain, so no direction is compared.", actions: [weightHistory] };
+        note: ui("Your goal is to maintain, so no direction is compared."), actions: [weightHistory] };
     case "stale_measurements":
       return { ...base, recordsText: found,
-        note: "The newest weigh-in is more than 7 days old, so it cannot describe your current trend.",
+        note: ui("The newest weigh-in is more than 7 days old, so it cannot describe your current trend."),
         actions: [weighIn] };
     case "short_span":
       return { ...base, recordsText: found,
-        note: "Weigh-ins need to span at least 14 days to compare. Continue logging, or choose a wider period.",
+        note: ui("Weigh-ins need to span at least 14 days to compare. Continue logging, or choose a wider period."),
         actions: [weighIn] };
     default:
       return { ...base, recordsText: found,
-        note: "At least two weigh-ins spanning 14 days, one within the last 7 days, are needed.",
+        note: ui("At least two weigh-ins spanning 14 days, one within the last 7 days, are needed."),
         actions: [weighIn] };
   }
 }
@@ -280,21 +286,22 @@ function domainOf(code: Finding["code"]): DomainKey {
   return "training";
 }
 
-function actionsFor(code: Finding["code"]): AssessmentAction[] {
+function actionsFor(code: Finding["code"], i18n: Translator): AssessmentAction[] {
+  const { ui } = i18n;
   switch (code) {
     case "volume_below_mev":
     case "volume_above_mrv":
     case "muscles_untrained":
-      return [openVolume, research("weekly-volume", "Read: weekly sets")];
+      return [openVolume, research("weekly-volume", ui("Read: weekly sets"))];
     case "sleep_low":
     case "sleep_very_low":
-      return [checkin, research("sleep-and-recovery", "Read: sleep and recovery")];
+      return [checkin, research("sleep-and-recovery", ui("Read: sleep and recovery"))];
     case "weight_stalled_bulk":
     case "weight_stalled_cut":
     case "weight_on_track":
-      return [weightHistory, research("body-weight-changes", "Read: body weight changes")];
+      return [weightHistory, research("body-weight-changes", ui("Read: body weight changes"))];
     case "training_infrequent":
-      return [reviewTraining, research("training-frequency", "Read: training frequency")];
+      return [reviewTraining, research("training-frequency", ui("Read: training frequency"))];
     case "training_consistent":
       return [reviewTraining];
     default:
@@ -313,10 +320,10 @@ function findingKey(finding: Finding): string {
  * gaps first, then sleep, then weight, then frequency); readings that match expectations
  * follow. Observations are suggestions to look at records, never a stated cause.
  */
-export function buildObservations(findings: Finding[]): ObservationView[] {
+export function buildObservations(findings: Finding[], i18n: Translator = EN): ObservationView[] {
   const shown = findings.filter((finding) => !COVERAGE_CODES.includes(finding.code));
   const views = shown.map((finding): ObservationView => {
-    const copy = describeFinding(finding);
+    const copy = describeFinding(finding, i18n);
     return {
       key: findingKey(finding),
       domain: domainOf(finding.code),
@@ -324,7 +331,7 @@ export function buildObservations(findings: Finding[]): ObservationView[] {
       title: copy.title,
       description: copy.description,
       suggestion: copy.action,
-      actions: actionsFor(finding.code),
+      actions: actionsFor(finding.code, i18n),
     };
   });
   return [...views.filter((v) => v.kind === "check"), ...views.filter((v) => v.kind === "consistent")];
@@ -338,30 +345,31 @@ const VOLUME_CODES: readonly Finding["code"][] = [
 
 // ── The whole assessment ────────────────────────────────────────────────
 
-export function buildAssessment(result: DiagnosisResponse): AssessmentView {
+export function buildAssessment(result: DiagnosisResponse, i18n: Translator = EN): AssessmentView {
+  const { ui } = i18n;
   const domains = result.domains;
   const views: DomainView[] = domains
-    ? [trainingView(result, domains.training), sleepView(domains.sleep), weightView(domains.weight)]
+    ? [trainingView(result, domains.training, i18n), sleepView(domains.sleep, i18n), weightView(domains.weight, i18n)]
     : [];
-  const observations = buildObservations(result.findings);
+  const observations = buildObservations(result.findings, i18n);
   const sufficientCount = views.filter((view) => view.state === "sufficient").length;
 
   let empty: AssessmentView["empty"] = null;
   if (observations.length === 0) {
     empty = sufficientCount === 0
-      ? { kind: "insufficient", title: "Not enough records to say anything yet",
-          text: "None of the three areas has enough records for this period. Add records where suggested above; nothing here is a finding about your training." }
-      : { kind: "nothing-found", title: "No observations from the records that are sufficient",
-          text: "That does not mean your training or recovery is adequate: areas without enough records were not assessed, and this reading only covers what these rules look at." };
+      ? { kind: "insufficient", title: ui("Not enough records to say anything yet"),
+          text: ui("None of the three areas has enough records for this period. Add records where suggested above; nothing here is a finding about your training.") }
+      : { kind: "nothing-found", title: ui("No observations from the records that are sufficient"),
+          text: ui("That does not mean your training or recovery is adequate: areas without enough records were not assessed, and this reading only covers what these rules look at.") };
   }
 
   return {
     domains: views,
     observations,
     empty,
-    limitations: [...LIMITATIONS],
+    limitations: LIMITATIONS.map(line => ui(line)),
     referenceNote: result.findings.some((f) => VOLUME_CODES.includes(f.code))
-      ? VOLUME_REFERENCE_NOTE : null,
+      ? ui(VOLUME_REFERENCE_NOTE) : null,
     sufficientCount,
   };
 }

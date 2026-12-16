@@ -86,10 +86,10 @@ function toNumber(text: string): number | null {
 
 /** "" means "leave blank" (null). Anything else must parse, or the field is
  * rejected before a network call is made. */
-function parseGoalField(text: string, label: string): number | null {
+function parseGoalField(text: string, label: string, ui: ReturnType<typeof useI18n>["ui"]): number | null {
   if (text.trim() === "") return null;
   const parsed = Number(text.replace(",", "."));
-  if (!Number.isFinite(parsed)) throw new Error(`Enter a valid ${label}.`);
+  if (!Number.isFinite(parsed)) throw new Error(ui("Enter a valid {0}.", label));
   return Math.round(parsed);
 }
 
@@ -104,6 +104,7 @@ function GoalInput({
   value: string;
   onChangeText: (text: string) => void;
 }) {
+  const { ui } = useI18n();
   return (
     <View style={styles.goalField}>
       <Text style={styles.goalLabel}>{label}</Text>
@@ -112,7 +113,7 @@ function GoalInput({
           style={styles.goalInput}
           value={value}
           onChangeText={onChangeText}
-          accessibilityLabel={`${label} goal, ${unit}`}
+          accessibilityLabel={ui("{0} goal, {1}", label, unit)}
           keyboardType="number-pad"
           placeholder="—"
           placeholderTextColor={light.textSecondary}
@@ -163,9 +164,9 @@ function OptionRow({
 }
 
 export default function NutritionGoalsScreen() {
+  const { ui, t } = useI18n();
   const { user, refreshProfile } = useAuth();
   const router = useRouter();
-  const { t } = useI18n();
   // Set by the maintenance estimate after it changed the saved goals, so this screen reloads them.
   const { refreshed } = useLocalSearchParams<{ refreshed?: string }>();
 
@@ -200,7 +201,7 @@ export default function NutritionGoalsScreen() {
         if (!cancelled) applyGoals(next);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load goals");
+        if (!cancelled) setError(err instanceof Error ? err.message : ui("Could not load goals"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -211,7 +212,7 @@ export default function NutritionGoalsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [reloadKey, refreshed]);
+  }, [ui, reloadKey, refreshed]);
 
   if (!user || loading) {
     return (
@@ -227,11 +228,11 @@ export default function NutritionGoalsScreen() {
     return (
       <View style={styles.loading}>
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.loadError}>
-          {`Could not load your nutrition goals. ${error ?? ""}`.trim()}
+          {ui("Could not load your nutrition goals. {0}", error ?? "").trim()}
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Try loading your nutrition goals again"
+          accessibilityLabel={ui("Try loading your nutrition goals again")}
           style={({ pressed }) => [styles.saveButton, styles.retryButton, pressed && styles.saveButtonPressed]}
           onPress={() => {
             setError(null);
@@ -239,7 +240,7 @@ export default function NutritionGoalsScreen() {
             setReloadKey((key) => key + 1);
           }}
         >
-          <Text style={styles.saveButtonText}>Try again</Text>
+          <Text style={styles.saveButtonText}>{ui("Try again")}</Text>
         </Pressable>
       </View>
     );
@@ -319,7 +320,7 @@ export default function NutritionGoalsScreen() {
       await syncActivityAndGoalIfChanged();
       applyGoals(await generateNutritionGoals());
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Could not calculate goals. Try again.");
+      setError(err instanceof ApiError ? err.message : ui("Could not calculate goals. Try again."));
     } finally {
       setGenerating(false);
     }
@@ -330,13 +331,13 @@ export default function NutritionGoalsScreen() {
     let changes: Partial<Record<GoalField, number | null>>;
     try {
       changes = {
-        calorie_goal: parseGoalField(calorieText, "calorie goal"),
-        protein_goal_g: parseGoalField(proteinText, "protein goal"),
-        carb_goal_g: parseGoalField(carbText, "carb goal"),
-        fat_goal_g: parseGoalField(fatText, "fat goal"),
+        calorie_goal: parseGoalField(calorieText, ui("calorie goal"), ui),
+        protein_goal_g: parseGoalField(proteinText, ui("protein goal"), ui),
+        carb_goal_g: parseGoalField(carbText, ui("carb goal"), ui),
+        fat_goal_g: parseGoalField(fatText, ui("fat goal"), ui),
       };
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Enter valid numbers.");
+      setError(err instanceof Error ? err.message : ui("Enter valid numbers."));
       return;
     }
 
@@ -345,7 +346,7 @@ export default function NutritionGoalsScreen() {
       await syncActivityAndGoalIfChanged();
       applyGoals(await updateNutritionGoals(changes));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save goals");
+      setError(err instanceof Error ? err.message : ui("Could not save goals"));
     } finally {
       setSaving(false);
     }
@@ -369,13 +370,11 @@ export default function NutritionGoalsScreen() {
 
       <View style={styles.autoAdjustRow}>
         <View style={styles.autoAdjustText}>
-          <Text style={styles.rowLabel}>Auto-adjust macros</Text>
-          <Text style={styles.rowHint}>
-            Editing one field updates the others to keep the math consistent
-          </Text>
+          <Text style={styles.rowLabel}>{ui("Auto-adjust macros")}</Text>
+          <Text style={styles.rowHint}>{ui("Editing one field updates the others to keep the math consistent")}</Text>
         </View>
         <Switch
-          accessibilityLabel="Auto-adjust macros"
+          accessibilityLabel={ui("Auto-adjust macros")}
           value={autoAdjust}
           onValueChange={handleToggleAutoAdjust}
           trackColor={{ false: light.separator, true: light.primary }}
@@ -383,21 +382,19 @@ export default function NutritionGoalsScreen() {
       </View>
 
       <View style={styles.grid}>
-        <GoalInput label="Calories" unit="kcal" value={calorieText} onChangeText={handleCalorieChange} />
-        <GoalInput label="Protein" unit="g" value={proteinText} onChangeText={handleProteinChange} />
-        <GoalInput label="Carbs" unit="g" value={carbText} onChangeText={handleCarbChange} />
-        <GoalInput label="Fat" unit="g" value={fatText} onChangeText={handleFatChange} />
+        <GoalInput label={ui("Calories")} unit="kcal" value={calorieText} onChangeText={handleCalorieChange} />
+        <GoalInput label={ui("Protein")} unit="g" value={proteinText} onChangeText={handleProteinChange} />
+        <GoalInput label={ui("Carbs")} unit="g" value={carbText} onChangeText={handleCarbChange} />
+        <GoalInput label={ui("Fat")} unit="g" value={fatText} onChangeText={handleFatChange} />
       </View>
 
-      <Text accessibilityRole="header" style={styles.sectionLabel}>
-        Activity level
-      </Text>
+      <Text accessibilityRole="header" style={styles.sectionLabel}>{ui("Activity level")}</Text>
       <View style={styles.optionsCard}>
         {ACTIVITY_LEVELS.map((option, index) => (
           <OptionRow
             key={option.value}
-            label={option.label}
-            description={option.description}
+            label={ui(option.label)}
+            description={ui(option.description)}
             selected={activityLevel === option.value}
             onPress={() => setActivityLevel(option.value)}
             last={index === ACTIVITY_LEVELS.length - 1}
@@ -405,15 +402,13 @@ export default function NutritionGoalsScreen() {
         ))}
       </View>
 
-      <Text accessibilityRole="header" style={styles.sectionLabel}>
-        Goal
-      </Text>
+      <Text accessibilityRole="header" style={styles.sectionLabel}>{ui("Goal")}</Text>
       <View style={styles.optionsCard}>
         {GOALS.map((option, index) => (
           <OptionRow
             key={option.value}
-            label={option.label}
-            description={option.description}
+            label={ui(option.label)}
+            description={ui(option.description)}
             selected={nutritionGoal === option.value}
             onPress={() => setNutritionGoal(option.value)}
             last={index === GOALS.length - 1}
@@ -424,22 +419,20 @@ export default function NutritionGoalsScreen() {
       {physicalDataMissing ? (
         <View style={styles.warning}>
           <Ionicons name="alert-circle-outline" size={18} color={light.textSecondary} />
-          <Text style={styles.warningText}>
-            Auto-calculation needs your height, weight and date of birth on file.
-          </Text>
+          <Text style={styles.warningText}>{ui("Auto-calculation needs your height, weight and date of birth on file.")}</Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Go to Personal Details"
+            accessibilityLabel={ui("Go to Personal Details")}
             style={styles.warningLinkButton}
             onPress={() => router.push("/profile/personal-details")}
           >
-            <Text style={styles.warningLink}>Go to Personal Details</Text>
+            <Text style={styles.warningLink}>{ui("Go to Personal Details")}</Text>
           </Pressable>
         </View>
       ) : (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Auto-Calculate"
+          accessibilityLabel={ui("Auto-Calculate")}
           accessibilityState={{ busy: generating, disabled: !canGenerate || generating }}
           style={({ pressed }) => [
             styles.generateButton,
@@ -452,7 +445,7 @@ export default function NutritionGoalsScreen() {
           {generating ? (
             <ActivityIndicator color={light.text} />
           ) : (
-            <Text style={styles.generateButtonText}>Auto-Calculate</Text>
+            <Text style={styles.generateButtonText}>{ui("Auto-Calculate")}</Text>
           )}
         </Pressable>
       )}
@@ -460,13 +453,13 @@ export default function NutritionGoalsScreen() {
       {/* Next to the buttons that can fail, not at the top where it may be scrolled out of view. */}
       {error ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
-          {error}
+          {ui(error)}
         </Text>
       ) : null}
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Save nutrition goals"
+        accessibilityLabel={ui("Save nutrition goals")}
         accessibilityState={{ busy: saving, disabled: saving }}
         style={({ pressed }) => [
           styles.saveButton,
@@ -479,7 +472,7 @@ export default function NutritionGoalsScreen() {
         {saving ? (
           <ActivityIndicator color={light.onPrimary} />
         ) : (
-          <Text style={styles.saveButtonText}>Save</Text>
+          <Text style={styles.saveButtonText}>{ui("Save")}</Text>
         )}
       </Pressable>
     </ScrollView>

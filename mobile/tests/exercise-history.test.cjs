@@ -14,7 +14,7 @@ function load(source, globals = {}, modules = {}) {
     module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React,
   } }).outputText;
   vm.runInNewContext(code, { module: loaded, exports: loaded.exports, ...globals,
-    require: name => { if (!(name in modules)) throw new Error(name); return modules[name]; },
+    require: name => { if (name === '../i18n') return require('./support/screen-harness.cjs').englishI18n(); if (!(name in modules)) throw new Error(name); return modules[name]; },
   });
   return loaded.exports;
 }

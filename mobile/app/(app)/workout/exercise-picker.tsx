@@ -21,6 +21,7 @@
  * and the list position are untouched when the details are closed.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { Stack, useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { Keyboard, Pressable, StyleSheet, Text, View } from "react-native";
@@ -34,6 +35,7 @@ import { depositPickedExercise } from "../../../src/workout/usePickedExercise";
 const MIN_TOUCH = 44;
 
 export default function ExercisePicker() {
+  const { ui } = useI18n();
   const router = useRouter();
   const [infoId, setInfoId] = useState<string | null>(null);
   const chosen = useRef(false);
@@ -78,11 +80,11 @@ export default function ExercisePicker() {
         <View style={styles.fill}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Back to exercises"
+            accessibilityLabel={ui("Back to exercises")}
             style={styles.back}
             onPress={() => setInfoId(null)}
           >
-            <Text style={styles.backText}>‹ Exercises</Text>
+            <Text style={styles.backText}>{ui("‹ Exercises")}</Text>
           </Pressable>
           <ExerciseDetailBody id={infoId} selecting />
         </View>

@@ -57,7 +57,7 @@ const EXAMPLE_GRID_GAP = 12;
 const EXAMPLE_CARD_PADDING = 14;
 
 export default function StartWorkoutScreen() {
-  const { t } = useI18n();
+  const { t, ui } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [hub] = useState(() =>
@@ -218,7 +218,7 @@ export default function StartWorkoutScreen() {
 
       {startError ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>
-          {startError}
+          {ui(startError)}
         </Text>
       ) : null}
 

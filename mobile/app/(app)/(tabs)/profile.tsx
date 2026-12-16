@@ -81,7 +81,8 @@ function MenuRow({
 }
 
 export default function ProfileScreen() {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { ui, t } = i18n;
   const { user, signOut, refreshProfile } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -121,7 +122,7 @@ export default function ProfileScreen() {
       } catch (err) {
         // The last known profile stays on screen; the client already signs the
         // user out if the session is genuinely gone.
-        setRefreshError(err instanceof Error && err.message ? err.message : "Could not refresh");
+        setRefreshError(err instanceof Error && err.message ? err.message : ui("Could not refresh"));
       }
       await reload;
     } finally {
@@ -164,7 +165,7 @@ export default function ProfileScreen() {
   const summary = own ? bodyState.summary : null;
   const bodyLoading = !own || bodyState.loading;
   const bodyError = own ? bodyState.error : null;
-  const latest = summary ? describeLatestWeight(summary, user.weight_unit) : null;
+  const latest = summary ? describeLatestWeight(summary, user.weight_unit, i18n) : null;
   const retryBody = () => void bodyLoader.load(user.id);
 
   return (
@@ -189,13 +190,13 @@ export default function ProfileScreen() {
             accessibilityLiveRegion="polite"
             style={[styles.errorText, styles.refreshError]}
           >
-            {`Could not refresh your profile: ${refreshError}`}
+            {ui("Could not refresh your profile: {0}", refreshError)}
           </Text>
         ) : null}
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Edit profile. ${name ?? user.username}, username ${user.username}`}
+          accessibilityLabel={ui("Edit profile. {0}, username {1}", name ?? user.username, user.username)}
           style={({ pressed }) => [styles.group, styles.identity, pressed && styles.pressed]}
           onPress={() => router.push("/profile/edit")}
         >
@@ -213,45 +214,43 @@ export default function ProfileScreen() {
               </Text>
             ) : null}
           </View>
-          <Text style={styles.editText}>Edit</Text>
+          <Text style={styles.editText}>{ui("Edit")}</Text>
           <Ionicons name="chevron-forward" size={18} color={light.textSecondary} />
         </Pressable>
 
-        <Text accessibilityRole="header" style={styles.sectionLabel}>
-          Body
-        </Text>
+        <Text accessibilityRole="header" style={styles.sectionLabel}>{ui("Body")}</Text>
         <View style={styles.group}>
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={
               latest?.kind === "recorded"
-                ? `Weight history. ${latest.accessibilityLabel}`
+                ? ui("Weight history. {0}", latest.accessibilityLabel)
                 : latest?.kind === "none"
-                  ? "Weight history. No weight recorded yet"
-                  : "Weight history"
+                  ? ui("Weight history. No weight recorded yet")
+                  : ui("Weight history")
             }
-            accessibilityHint="Opens weight history"
+            accessibilityHint={ui("Opens weight history")}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
             onPress={() => router.push("/profile/weight-history")}
           >
             <Ionicons name="trending-up" size={22} color={light.textSecondary} />
             <View style={[styles.rowBody, bodyError ? styles.rowDivider : null]}>
               <View style={styles.rowText}>
-                <Text style={styles.rowTitle}>Weight history</Text>
+                <Text style={styles.rowTitle}>{ui("Weight history")}</Text>
                 {latest?.kind === "recorded" ? (
                   <>
                     <Text style={styles.weightValue}>{latest.value}</Text>
                     {/* "Last recorded", with its date: the newest entry, not necessarily today's weight. */}
                     <Text style={styles.rowHint}>
-                      {latest.date ? `Last recorded ${latest.date}` : "Last recorded"}
+                      {latest.date ? ui("Last recorded {0}", latest.date) : ui("Last recorded")}
                     </Text>
                   </>
                 ) : latest?.kind === "none" ? (
-                  <Text style={styles.rowHint}>No weight recorded yet</Text>
+                  <Text style={styles.rowHint}>{ui("No weight recorded yet")}</Text>
                 ) : bodyLoading && !bodyError ? (
-                  <Text style={styles.rowHint}>Loading latest weigh-in…</Text>
+                  <Text style={styles.rowHint}>{ui("Loading latest weigh-in…")}</Text>
                 ) : (
-                  <Text style={styles.rowHint}>View your weigh-ins</Text>
+                  <Text style={styles.rowHint}>{ui("View your weigh-ins")}</Text>
                 )}
               </View>
               {bodyLoading && !bodyError && latest === null ? (
@@ -271,12 +270,12 @@ export default function ProfileScreen() {
                 style={styles.errorText}
               >
                 {latest
-                  ? `Could not refresh. Showing the last loaded weight. ${bodyError}`
-                  : `Could not load your latest weight. ${bodyError}`}
+                  ? ui("Could not refresh. Showing the last loaded weight. {0}", bodyError)
+                  : ui("Could not load your latest weight. {0}", bodyError)}
               </Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Try loading your weight again"
+                accessibilityLabel={ui("Try loading your weight again")}
                 disabled={bodyState.refreshing || bodyState.loading}
                 style={styles.retryButton}
                 onPress={retryBody}
@@ -284,7 +283,7 @@ export default function ProfileScreen() {
                 {bodyState.refreshing || bodyState.loading ? (
                   <ActivityIndicator color={light.text} size="small" />
                 ) : (
-                  <Text style={styles.retryText}>Try again</Text>
+                  <Text style={styles.retryText}>{ui("Try again")}</Text>
                 )}
               </Pressable>
             </View>
@@ -297,45 +296,39 @@ export default function ProfileScreen() {
         <View style={styles.group}>
           <MenuRow
             icon="id-card-outline"
-            label="Personal Details"
-            hint="Manage your profile details"
+            label={ui("Personal Details")}
+            hint={ui("Manage your profile details")}
             onPress={() => router.push("/profile/personal-details")}
           />
           <MenuRow
             icon="options-outline"
-            label="Preferences"
-            hint="Weight unit, rest timer, time zone"
+            label={ui("Preferences")}
+            hint={ui("Weight unit, rest timer, time zone")}
             onPress={() => router.push("/profile/preferences")}
           />
-          <LanguageSetting
-            renderRow={({ label, hint, onPress }) => (
-              <MenuRow icon="language-outline" label={label} hint={hint} onPress={onPress} />
-            )}
-          />
+          <LanguageSetting />
           <MenuRow
             icon="trash-outline"
-            label="Delete account"
-            hint="Permanently delete your account and data"
+            label={ui("Delete account")}
+            hint={ui("Permanently delete your account and data")}
             onPress={() => router.push("/profile/delete-account")}
             last
             destructive
           />
         </View>
 
-        <Text accessibilityRole="header" style={styles.sectionLabel}>
-          Goals & Tracking
-        </Text>
+        <Text accessibilityRole="header" style={styles.sectionLabel}>{ui("Goals & Tracking")}</Text>
         <View style={styles.group}>
           <MenuRow
             icon="nutrition-outline"
-            label="Nutrition Goals"
-            hint="View and update your targets"
+            label={ui("Nutrition Goals")}
+            hint={ui("View and update your targets")}
             onPress={() => router.push("/profile/nutrition-goals")}
           />
           <MenuRow
             icon="moon-outline"
-            label="Daily check-in"
-            hint="Record today's sleep and energy"
+            label={ui("Daily check-in")}
+            hint={ui("Record today's sleep and energy")}
             onPress={() => router.push("/daily-checkin")}
             last
           />
@@ -343,23 +336,21 @@ export default function ProfileScreen() {
 
         {COACHING_ENABLED ? (
           <>
-            <Text accessibilityRole="header" style={styles.sectionLabel}>
-              Coaching
-            </Text>
+            <Text accessibilityRole="header" style={styles.sectionLabel}>{ui("Coaching")}</Text>
             <View style={styles.group}>
               <MenuRow
                 icon="people-outline"
-                label="My Coaches"
-                hint="Connect with a coach using an invite code"
+                label={ui("My Coaches")}
+                hint={ui("Connect with a coach using an invite code")}
                 onPress={() => router.push("/coaching/coaches")}
               />
               <MenuRow
                 icon="clipboard-outline"
-                label={user.coach_enabled ? "My Athletes" : "Coach Tools"}
+                label={user.coach_enabled ? ui("My Athletes") : ui("Coach Tools")}
                 hint={
                   user.coach_enabled
-                    ? "Invite athletes and see who is connected"
-                    : "Turn on to invite athletes"
+                    ? ui("Invite athletes and see who is connected")
+                    : ui("Turn on to invite athletes")
                 }
                 onPress={() => router.push("/coaching/athletes")}
                 last
@@ -374,12 +365,12 @@ export default function ProfileScreen() {
             accessibilityLiveRegion="polite"
             style={[styles.errorText, styles.signOutError]}
           >
-            {signOutError}
+            {ui(signOutError)}
           </Text>
         ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Sign out"
+          accessibilityLabel={ui("Sign out")}
           accessibilityState={{ busy: signingOut, disabled: signingOut }}
           disabled={signingOut}
           style={({ pressed }) => [
@@ -395,7 +386,7 @@ export default function ProfileScreen() {
           ) : (
             <>
               <Ionicons name="log-out-outline" size={20} color={light.danger} />
-              <Text style={styles.signOutText}>Sign out</Text>
+              <Text style={styles.signOutText}>{ui("Sign out")}</Text>
             </>
           )}
         </Pressable>

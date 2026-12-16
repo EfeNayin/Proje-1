@@ -21,6 +21,7 @@
  * it configured and enabled), see providerSignIn.resolveOfferedProviders.
  */
 
+import { useI18n } from "../i18n";
 import { useFonts } from "expo-font";
 import { Image, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 
@@ -64,13 +65,14 @@ function google(): GoogleModule | null {
 }
 
 export function GoogleButton({ disabled, onPress }: { disabled: boolean; onPress: () => void }) {
+  const { ui } = useI18n();
   // Loaded is false while loading and after a failure, which leaves the system font.
   const [fontLoaded] = useFonts(googleSansFiles);
   return (
     <Pressable
       testID="login-google"
       accessibilityRole="button"
-      accessibilityLabel="Sign in with Google"
+      accessibilityLabel={ui("Sign in with Google")}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
@@ -81,9 +83,7 @@ export function GoogleButton({ disabled, onPress }: { disabled: boolean; onPress
         style={styles.googleLogo}
         accessible={false}
       />
-      <Text style={[styles.googleText, fontLoaded && styles.googleTextFace]} allowFontScaling={false}>
-        Sign in with Google
-      </Text>
+      <Text style={[styles.googleText, fontLoaded && styles.googleTextFace]} allowFontScaling={false}>{ui("Sign in with Google")}</Text>
     </Pressable>
   );
 }
@@ -98,6 +98,7 @@ export function ProviderButtons({
   disabled: boolean;
   onPress: (provider: SocialProvider) => void;
 }) {
+  const { ui } = useI18n();
   if (Platform.OS !== "ios") return null;
   const appleModule = offered.apple ? apple() : null;
   const showGoogle = offered.google && google() !== null;
@@ -110,7 +111,7 @@ export function ProviderButtons({
         <View style={[styles.slot, disabled && styles.slotDisabled]} pointerEvents={disabled ? "none" : "auto"}>
           <appleModule.AppleAuthenticationButton
             testID="login-apple"
-            accessibilityLabel="Sign in with Apple"
+            accessibilityLabel={ui("Sign in with Apple")}
             buttonType={appleModule.AppleAuthenticationButtonType.SIGN_IN}
             buttonStyle={appleModule.AppleAuthenticationButtonStyle.WHITE_OUTLINE}
             cornerRadius={BUTTON_RADIUS}

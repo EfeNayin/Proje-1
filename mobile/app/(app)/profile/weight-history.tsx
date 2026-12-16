@@ -7,6 +7,7 @@
  * from a possibly-truncated `limit`-bound list.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useCallback, useState } from "react";
 import { useFocusEffect } from "expo-router";
@@ -33,15 +34,15 @@ import {
   type WeightUnit,
 } from "../../../src/units/weight";
 
-function formatShortDate(iso: string): string {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {
+function formatShortDate(iso: string, locale: string): string {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString(locale, {
     day: "numeric",
     month: "short",
   });
 }
 
-function formatMonthYear(iso: string): string {
-  return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {
+function formatMonthYear(iso: string, locale: string): string {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString(locale, {
     month: "short",
     year: "numeric",
   });
@@ -49,12 +50,12 @@ function formatMonthYear(iso: string): string {
 
 /** null when there is nothing meaningful to show yet: no history, or a
  * single measurement with nothing to compare against. */
-function trendText(summary: BodySummary, unit: WeightUnit): string | null {
+function trendText(summary: BodySummary, unit: WeightUnit, { ui, locale }: ReturnType<typeof useI18n>): string | null {
   if (summary.change_kg === null || summary.first_measured_on === null) return null;
   const changeKg = Number(summary.change_kg);
   if (changeKg === 0) return null;
   const arrow = changeKg > 0 ? "↗" : "↘";
-  return `${arrow} ${formatWeight(Math.abs(changeKg), unit)} — since ${formatMonthYear(summary.first_measured_on)}`;
+  return ui("{0} {1} — since {2}", arrow, formatWeight(Math.abs(changeKg), unit), formatMonthYear(summary.first_measured_on, locale));
 }
 
 function AddWeightForm({
@@ -68,6 +69,7 @@ function AddWeightForm({
   onCancel: () => void;
   saving: boolean;
 }) {
+  const { ui } = useI18n();
   const [weight, setWeight] = useState("");
   const [invalid, setInvalid] = useState(false);
 
@@ -91,7 +93,7 @@ function AddWeightForm({
           onChangeText={setWeight}
           placeholder={unit}
           placeholderTextColor={light.textSecondary}
-          accessibilityLabel={`Weight in ${unit}`}
+          accessibilityLabel={ui("Weight in {0}", unit)}
           keyboardType="decimal-pad"
           autoFocus
           returnKeyType="done"
@@ -99,7 +101,7 @@ function AddWeightForm({
         />
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Cancel"
+          accessibilityLabel={ui("Cancel")}
           style={styles.addAction}
           onPress={onCancel}
           disabled={saving}
@@ -108,7 +110,7 @@ function AddWeightForm({
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Save weight"
+          accessibilityLabel={ui("Save weight")}
           accessibilityState={{ busy: saving, disabled: saving }}
           style={styles.addAction}
           onPress={submit}
@@ -123,7 +125,7 @@ function AddWeightForm({
       </View>
       {invalid ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.addInvalid}>
-          {`Enter a weight between ${formatWeight(BODY_WEIGHT_MIN_KG, unit)} and ${formatWeight(BODY_WEIGHT_MAX_KG, unit)}.`}
+          {ui("Enter a weight between {0} and {1}.", formatWeight(BODY_WEIGHT_MIN_KG, unit), formatWeight(BODY_WEIGHT_MAX_KG, unit))}
         </Text>
       ) : null}
     </View>
@@ -139,12 +141,13 @@ function MeasurementRow({
   unit: WeightUnit;
   onDelete: (id: number) => void;
 }) {
+  const { ui, locale } = useI18n();
   const confirmDelete = () =>
-    Alert.alert("Delete this entry?", undefined, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => onDelete(measurement.id) },
+    Alert.alert(ui("Delete this entry?"), undefined, [
+      { text: ui("Cancel"), style: "cancel" },
+      { text: ui("Delete"), style: "destructive", onPress: () => onDelete(measurement.id) },
     ]);
-  const date = formatShortDate(measurement.measured_on);
+  const date = formatShortDate(measurement.measured_on, locale);
   const weight = formatWeight(Number(measurement.weight_kg), unit);
 
   // Delete stays a press-and-hold with the same confirmation; screen readers
@@ -153,8 +156,8 @@ function MeasurementRow({
     <Pressable
       accessible
       accessibilityLabel={`${date}, ${weight}`}
-      accessibilityHint="Press and hold to delete this entry"
-      accessibilityActions={[{ name: "delete", label: "Delete entry" }]}
+      accessibilityHint={ui("Press and hold to delete this entry")}
+      accessibilityActions={[{ name: "delete", label: ui("Delete entry") }]}
       onAccessibilityAction={(event) => {
         if (event.nativeEvent.actionName === "delete") confirmDelete();
       }}
@@ -168,6 +171,8 @@ function MeasurementRow({
 }
 
 export default function WeightHistoryScreen() {
+  const i18n = useI18n();
+  const { ui, locale } = i18n;
   const { user } = useAuth();
   const unit: WeightUnit = user?.weight_unit ?? "kg";
   const [summary, setSummary] = useState<BodySummary | null>(null);
@@ -199,7 +204,7 @@ export default function WeightHistoryScreen() {
         if (!cancelled) setLoadError(null);
       })
       .catch((err) => {
-        if (!cancelled) setLoadError(err instanceof Error ? err.message : "Could not load history");
+        if (!cancelled) setLoadError(err instanceof Error ? err.message : ui("Could not load history"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -207,7 +212,7 @@ export default function WeightHistoryScreen() {
     return () => {
       cancelled = true;
     };
-  }, [load]);
+  }, [ui, load]);
 
   useFocusEffect(loadOnFocus);
 
@@ -219,7 +224,7 @@ export default function WeightHistoryScreen() {
       await load();
       setAddingWeight(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save weight");
+      setError(err instanceof Error ? err.message : ui("Could not save weight"));
     } finally {
       setSaving(false);
     }
@@ -230,7 +235,7 @@ export default function WeightHistoryScreen() {
       await bodyApi.deleteMeasurement(id);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete entry");
+      setError(err instanceof Error ? err.message : ui("Could not delete entry"));
     }
   };
 
@@ -246,21 +251,21 @@ export default function WeightHistoryScreen() {
     return (
       <View style={styles.centered}>
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.loadError}>
-          {`Could not load your weight history. ${loadError ?? ""}`.trim()}
+          {ui("Could not load your weight history. {0}", loadError ?? "").trim()}
         </Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Try loading your weight history again"
+          accessibilityLabel={ui("Try loading your weight history again")}
           style={({ pressed }) => [styles.logButton, styles.retryButton, pressed && styles.logButtonPressed]}
           onPress={() => void loadOnFocus()}
         >
-          <Text style={styles.logButtonText}>Try again</Text>
+          <Text style={styles.logButtonText}>{ui("Try again")}</Text>
         </Pressable>
       </View>
     );
   }
 
-  const trend = summary ? trendText(summary, unit) : null;
+  const trend = summary ? trendText(summary, unit, i18n) : null;
 
   return (
     <ScrollView
@@ -270,13 +275,12 @@ export default function WeightHistoryScreen() {
     >
       {loadError ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
-          {`Could not refresh. Showing the last loaded entries. ${loadError}`}
+          {ui("Could not refresh. Showing the last loaded entries. {0}", loadError)}
         </Text>
       ) : null}
       <View style={styles.header}>
         {summary?.last_measured_on ? (
-          <Text style={styles.lastWeighIn}>
-            Last weigh-in: {formatShortDate(summary.last_measured_on)}
+          <Text style={styles.lastWeighIn}>{ui("Last weigh-in:")} {formatShortDate(summary.last_measured_on, locale)}
           </Text>
         ) : null}
         <Text
@@ -284,8 +288,8 @@ export default function WeightHistoryScreen() {
           adjustsFontSizeToFit
           accessibilityLabel={
             summary?.current_weight_kg
-              ? `Current weight ${formatWeight(Number(summary.current_weight_kg), unit)}`
-              : "No current weight"
+              ? ui("Current weight {0}", formatWeight(Number(summary.current_weight_kg), unit))
+              : ui("No current weight")
           }
           style={styles.currentWeight}
         >
@@ -296,7 +300,7 @@ export default function WeightHistoryScreen() {
 
       {error ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
-          {error}
+          {ui(error)}
         </Text>
       ) : null}
 
@@ -310,18 +314,18 @@ export default function WeightHistoryScreen() {
       ) : (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Log weight"
+          accessibilityLabel={ui("Log weight")}
           style={({ pressed }) => [styles.logButton, pressed && styles.logButtonPressed]}
           onPress={() => setAddingWeight(true)}
         >
           <Ionicons name="add" size={18} color={light.onPrimary} />
-          <Text style={styles.logButtonText}>Log weight</Text>
+          <Text style={styles.logButtonText}>{ui("Log weight")}</Text>
         </Pressable>
       )}
 
       <View style={styles.card}>
         {history.length === 0 ? (
-          <Text style={styles.empty}>No measurements yet.</Text>
+          <Text style={styles.empty}>{ui("No measurements yet.")}</Text>
         ) : (
           history.map((measurement, index) => (
             <View
@@ -338,7 +342,7 @@ export default function WeightHistoryScreen() {
         )}
       </View>
       {history.length > 0 ? (
-        <Text style={styles.deleteHint}>Press and hold an entry to delete it.</Text>
+        <Text style={styles.deleteHint}>{ui("Press and hold an entry to delete it.")}</Text>
       ) : null}
     </ScrollView>
   );

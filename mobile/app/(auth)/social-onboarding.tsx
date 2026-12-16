@@ -5,6 +5,7 @@
  * links the provider to it. The provider's email never decides which: see social/onboarding.ts.
  */
 
+import { useI18n } from "../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import * as Localization from "expo-localization";
@@ -32,6 +33,7 @@ import { onboardingStore, signInGate } from "../../src/social/providerSession";
 const PROVIDER_NAME = { google: "Google", apple: "Apple" } as const;
 
 export default function SocialOnboardingScreen() {
+  const { ui } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { establish } = useAuth();
@@ -71,14 +73,10 @@ export default function SocialOnboardingScreen() {
   if (!offer) {
     return (
       <View style={[styles.root, { paddingTop: insets.top + 32, paddingHorizontal: 24 }]}>
-        <Text accessibilityRole="header" style={styles.title}>
-          Sign in again
-        </Text>
-        <Text style={localStyles.body}>
-          That sign-in expired or was already used. Go back and sign in with Google or Apple again.
-        </Text>
+        <Text accessibilityRole="header" style={styles.title}>{ui("Sign in again")}</Text>
+        <Text style={localStyles.body}>{ui("That sign-in expired or was already used. Go back and sign in with Google or Apple again.")}</Text>
         <Pressable accessibilityRole="button" style={styles.button} onPress={leave}>
-          <Text style={styles.buttonText}>Back to sign in</Text>
+          <Text style={styles.buttonText}>{ui("Back to sign in")}</Text>
         </Pressable>
       </View>
     );
@@ -122,19 +120,16 @@ export default function SocialOnboardingScreen() {
             { paddingTop: insets.top + 32, paddingBottom: Math.max(insets.bottom, 24) + 16 },
           ]}
         >
-          <Text accessibilityRole="header" style={styles.title}>
-            Almost there.
-          </Text>
-          <Text style={localStyles.body}>
-            You signed in with {provider}. Choose a username to create your Aures account.
+          <Text accessibilityRole="header" style={styles.title}>{ui("Almost there.")}</Text>
+          <Text style={localStyles.body}>{ui("You signed in with {0}. Choose a username to create your Aures account.", provider)}
           </Text>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Username</Text>
+            <Text style={styles.label}>{ui("Username")}</Text>
             <TextInput
               ref={usernameRef}
               style={styles.input}
-              accessibilityLabel="Username"
+              accessibilityLabel={ui("Username")}
               testID="onboarding-username"
               placeholder="lifter_42"
               placeholderTextColor={light.textSecondary}
@@ -148,12 +143,11 @@ export default function SocialOnboardingScreen() {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>
-              First name <Text style={styles.optional}>(optional)</Text>
+            <Text style={styles.label}>{ui("First name")} <Text style={styles.optional}>{ui("(optional)")}</Text>
             </Text>
             <TextInput
               style={styles.input}
-              accessibilityLabel="First name, optional"
+              accessibilityLabel={ui("First name, optional")}
               testID="onboarding-first-name"
               value={firstName}
               onChangeText={setFirstName}
@@ -168,23 +162,20 @@ export default function SocialOnboardingScreen() {
 
           {offer.email_is_usable ? (
             <View style={styles.field}>
-              <Text style={styles.label}>Email</Text>
-              <Text style={localStyles.readonly} accessibilityLabel={`Email ${offer.email ?? ""}`}>
+              <Text style={styles.label}>{ui("Email")}</Text>
+              <Text style={localStyles.readonly} accessibilityLabel={ui("Email {0}", offer.email ?? "")}>
                 {offer.email}
               </Text>
               {offer.is_private_email ? (
-                <Text style={localStyles.note}>
-                  This is the private relay address Apple created for you. Mail sent to it is
-                  forwarded to your real inbox.
-                </Text>
+                <Text style={localStyles.note}>{ui("This is the private relay address Apple created for you. Mail sent to it is forwarded to your real inbox.")}</Text>
               ) : null}
             </View>
           ) : (
             <View style={styles.field}>
-              <Text style={styles.label}>Email</Text>
+              <Text style={styles.label}>{ui("Email")}</Text>
               <TextInput
                 style={styles.input}
-                accessibilityLabel="Email"
+                accessibilityLabel={ui("Email")}
                 testID="onboarding-email"
                 placeholder="name@example.com"
                 placeholderTextColor={light.textSecondary}
@@ -200,8 +191,7 @@ export default function SocialOnboardingScreen() {
                 selectionColor={light.text}
               />
               <Text style={localStyles.note}>
-                {provider} did not share a usable email address, so we need one for your account.
-              </Text>
+                {provider} {ui("did not share a usable email address, so we need one for your account.")}</Text>
             </View>
           )}
 
@@ -209,21 +199,21 @@ export default function SocialOnboardingScreen() {
             <View style={styles.errorRow}>
               <Ionicons name="alert-circle-outline" size={18} color={light.danger} accessible={false} />
               <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>
-                {error}
+                {ui(error)}
               </Text>
             </View>
           ) : null}
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Create account"
+            accessibilityLabel={ui("Create account")}
             accessibilityState={{ busy, disabled: busy }}
             testID="onboarding-create"
             style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, busy && styles.buttonBusy]}
             onPress={create}
             disabled={busy}
           >
-            {busy ? <ActivityIndicator color={light.onPrimary} /> : <Text style={styles.buttonText}>Create account</Text>}
+            {busy ? <ActivityIndicator color={light.onPrimary} /> : <Text style={styles.buttonText}>{ui("Create account")}</Text>}
           </Pressable>
 
           <View style={localStyles.section}>
@@ -234,20 +224,17 @@ export default function SocialOnboardingScreen() {
               style={styles.linkButton}
               onPress={() => setLinkOpen((open) => !open)}
             >
-              <Text style={styles.link}>I already have an Aures account</Text>
+              <Text style={styles.link}>{ui("I already have an Aures account")}</Text>
             </Pressable>
 
             {linkOpen ? (
               <View>
-                <Text style={localStyles.body}>
-                  Sign in to your account to add {provider} to it. Use the email and password you
-                  signed up with.
-                </Text>
+                <Text style={localStyles.body}>{ui("Sign in to your account to add {0} to it. Use the email and password you signed up with.", provider)}</Text>
                 <View style={styles.field}>
-                  <Text style={styles.label}>Aures email</Text>
+                  <Text style={styles.label}>{ui("Aures email")}</Text>
                   <TextInput
                     style={styles.input}
-                    accessibilityLabel="Aures account email"
+                    accessibilityLabel={ui("Aures account email")}
                     testID="onboarding-link-email"
                     value={linkEmail}
                     onChangeText={setLinkEmail}
@@ -261,10 +248,10 @@ export default function SocialOnboardingScreen() {
                   />
                 </View>
                 <View style={styles.field}>
-                  <Text style={styles.label}>Password</Text>
+                  <Text style={styles.label}>{ui("Password")}</Text>
                   <TextInput
                     style={styles.input}
-                    accessibilityLabel="Aures account password"
+                    accessibilityLabel={ui("Aures account password")}
                     testID="onboarding-link-password"
                     value={linkPassword}
                     onChangeText={setLinkPassword}
@@ -280,14 +267,14 @@ export default function SocialOnboardingScreen() {
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Sign in and link ${provider}`}
+                  accessibilityLabel={ui("Sign in and link {0}", provider)}
                   accessibilityState={{ busy, disabled: busy }}
                   testID="onboarding-link"
                   style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, busy && styles.buttonBusy]}
                   onPress={link}
                   disabled={busy}
                 >
-                  <Text style={styles.buttonText}>Sign in and link {provider}</Text>
+                  <Text style={styles.buttonText}>{ui("Sign in and link")} {provider}</Text>
                 </Pressable>
               </View>
             ) : null}
@@ -295,7 +282,7 @@ export default function SocialOnboardingScreen() {
 
           <View style={styles.footer}>
             <Pressable accessibilityRole="link" style={styles.linkButton} onPress={leave} disabled={busy}>
-              <Text style={styles.link}>Use a different account</Text>
+              <Text style={styles.link}>{ui("Use a different account")}</Text>
             </Pressable>
           </View>
         </ScrollView>

@@ -45,6 +45,7 @@ const localStyles = StyleSheet.create({
 });
 
 export default function LoginScreen() {
+  const { ui } = useI18n();
   const { signIn, signInWithProvider } = useAuth();
   const accountDeleted = useAccountDeletedNotice();
   const passwordChanged = usePasswordChangedNotice();
@@ -159,12 +160,10 @@ export default function LoginScreen() {
           {accountDeleted ? (
             <View style={styles.errorRow}>
               <Ionicons name="checkmark-circle-outline" size={18} color={light.positive} accessible={false} />
-              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={noticeText}>
-                Your account has been deleted. You are signed out on this device.
-              </Text>
+              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={noticeText}>{ui("Your account has been deleted. You are signed out on this device.")}</Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Dismiss"
+                accessibilityLabel={ui("Dismiss")}
                 onPress={clearAccountDeletedNotice}
                 hitSlop={8}
               >
@@ -176,12 +175,10 @@ export default function LoginScreen() {
           {passwordChanged ? (
             <View style={styles.errorRow}>
               <Ionicons name="checkmark-circle-outline" size={18} color={light.positive} accessible={false} />
-              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={noticeText}>
-                Your password was changed. Sign in with your new password.
-              </Text>
+              <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={noticeText}>{ui("Your password was changed. Sign in with your new password.")}</Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Dismiss"
+                accessibilityLabel={ui("Dismiss")}
                 onPress={clearPasswordChangedNotice}
                 hitSlop={8}
               >
@@ -190,15 +187,13 @@ export default function LoginScreen() {
             </View>
           ) : null}
 
-          <Text accessibilityRole="header" style={styles.title}>
-            Find your strength.
-          </Text>
+          <Text accessibilityRole="header" style={styles.title}>{ui("Find your strength.")}</Text>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={styles.label}>{ui("Email")}</Text>
             <TextInput
               style={styles.input}
-              accessibilityLabel="Email"
+              accessibilityLabel={ui("Email")}
               testID="login-email"
               placeholder="name@example.com"
               placeholderTextColor={light.textSecondary}
@@ -216,12 +211,12 @@ export default function LoginScreen() {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Password</Text>
+            <Text style={styles.label}>{ui("Password")}</Text>
             <View>
               <TextInput
                 ref={passwordRef}
                 style={[styles.input, styles.passwordInput]}
-                accessibilityLabel="Password"
+                accessibilityLabel={ui("Password")}
                 testID="login-password"
                 placeholderTextColor={light.textSecondary}
                 value={password}
@@ -237,7 +232,7 @@ export default function LoginScreen() {
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                accessibilityLabel={showPassword ? ui("Hide password") : ui("Show password")}
                 onPress={() => setShowPassword((visible) => !visible)}
                 style={styles.eyeButton}
               >
@@ -252,7 +247,7 @@ export default function LoginScreen() {
 
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel="Forgot password?"
+            accessibilityLabel={ui("Forgot password?")}
             testID="login-forgot"
             style={[styles.linkButton, { alignSelf: "flex-end", marginTop: -8 }]}
             onPress={() => {
@@ -261,21 +256,21 @@ export default function LoginScreen() {
               router.push("/forgot-password");
             }}
           >
-            <Text style={styles.link}>Forgot password?</Text>
+            <Text style={styles.link}>{ui("Forgot password?")}</Text>
           </Pressable>
 
           {error ? (
             <View style={styles.errorRow}>
               <Ionicons name="alert-circle-outline" size={18} color={light.danger} accessible={false} />
               <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>
-                {error}
+                {ui(error)}
               </Text>
             </View>
           ) : null}
 
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Sign in"
+            accessibilityLabel={ui("Sign in")}
             accessibilityState={{ busy, disabled: busy }}
             style={({ pressed }) => [
               styles.button,
@@ -288,7 +283,7 @@ export default function LoginScreen() {
             {busy ? (
               <ActivityIndicator color={light.onPrimary} />
             ) : (
-              <Text style={styles.buttonText}>Sign in</Text>
+              <Text style={styles.buttonText}>{ui("Sign in")}</Text>
             )}
           </Pressable>
 
@@ -311,7 +306,7 @@ export default function LoginScreen() {
             <>
               <View style={localStyles.divider} accessibilityElementsHidden importantForAccessibility="no">
                 <View style={localStyles.rule} />
-                <Text style={localStyles.dividerText}>or</Text>
+                <Text style={localStyles.dividerText}>{ui("or")}</Text>
                 <View style={localStyles.rule} />
               </View>
               <ProviderButtons offered={offered} disabled={busy} onPress={handleProvider} />
@@ -319,10 +314,10 @@ export default function LoginScreen() {
           ) : null}
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>Don’t have an account?</Text>
+            <Text style={styles.footerText}>{ui("Don’t have an account?")}</Text>
             <Link href="/register" asChild>
               <Pressable accessibilityRole="link" style={styles.linkButton}>
-                <Text style={styles.link}>Create account</Text>
+                <Text style={styles.link}>{ui("Create account")}</Text>
               </Pressable>
             </Link>
           </View>

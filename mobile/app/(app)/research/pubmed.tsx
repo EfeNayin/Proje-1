@@ -11,6 +11,7 @@
  * so this screen draws no title of its own. Light theme, system font.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
@@ -51,6 +52,7 @@ function sourceLine(publication: Publication): string | null {
 }
 
 function PublicationRow({ publication, first }: { publication: Publication; first: boolean }) {
+  const { ui } = useI18n();
   const [open, setOpen] = useState(false);
   const link = pubmedLink(publication);
   const source = sourceLine(publication);
@@ -65,7 +67,7 @@ function PublicationRow({ publication, first }: { publication: Publication; firs
         {publication.publication_types.length > 0 ? (
           <View
             accessible
-            accessibilityLabel={`Publication type: ${publication.publication_types.join(", ")}`}
+            accessibilityLabel={ui("Publication type: {0}", publication.publication_types.join(", "))}
             style={styles.types}
           >
             {publication.publication_types.map((type) => (
@@ -80,12 +82,12 @@ function PublicationRow({ publication, first }: { publication: Publication; firs
           <>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={open ? "Hide abstract" : "Show abstract"}
+              accessibilityLabel={open ? ui("Hide abstract") : ui("Show abstract")}
               accessibilityState={{ expanded: open }}
               style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}
               onPress={() => setOpen((value) => !value)}
             >
-              <Text style={styles.actionText}>{open ? "Hide abstract" : "Show abstract"}</Text>
+              <Text style={styles.actionText}>{open ? ui("Hide abstract") : ui("Show abstract")}</Text>
               <Ionicons
                 name={open ? "chevron-up" : "chevron-down"}
                 size={16}
@@ -103,13 +105,13 @@ function PublicationRow({ publication, first }: { publication: Publication; firs
                     {section.text}
                   </Text>
                 ))}
-                <Text style={styles.originalNote}>Original English text from PubMed.</Text>
+                <Text style={styles.originalNote}>{ui("Original English text from PubMed.")}</Text>
               </View>
             ) : null}
           </>
         ) : (
           // PubMed simply has no abstract for some records; that is not an error.
-          <Text style={styles.abstractUnavailable}>PubMed has no abstract for this record.</Text>
+          <Text style={styles.abstractUnavailable}>{ui("PubMed has no abstract for this record.")}</Text>
         )}
 
         <View style={styles.footer}>
@@ -117,12 +119,12 @@ function PublicationRow({ publication, first }: { publication: Publication; firs
           {link ? (
             <Pressable
               accessibilityRole="link"
-              accessibilityLabel="View on PubMed"
-              accessibilityHint={`Opens PMID ${publication.pmid} in your browser`}
+              accessibilityLabel={ui("View on PubMed")}
+              accessibilityHint={ui("Opens PMID {0} in your browser", publication.pmid)}
               style={({ pressed }) => [styles.link, pressed && styles.pressed]}
               onPress={() => void openSource(link)}
             >
-              <Text style={styles.actionText}>View on PubMed</Text>
+              <Text style={styles.actionText}>{ui("View on PubMed")}</Text>
               <Ionicons name="open-outline" size={16} color={light.text} accessible={false} />
             </Pressable>
           ) : null}
@@ -133,6 +135,7 @@ function PublicationRow({ publication, first }: { publication: Publication; firs
 }
 
 export default function ResearchScreen() {
+  const { ui } = useI18n();
   const insets = useSafeAreaInsets();
   const [feed] = useState(() => createPublicationFeed(researchApi.fetchPublications));
   const { items, loaded, loading, loadingMore, hasMore, error } = useSyncExternalStore(
@@ -152,24 +155,20 @@ export default function ResearchScreen() {
 
   const header = (
     <View style={styles.headerBlock}>
-      <Text style={styles.intro}>
-        Publication records from PubMed on resistance training and muscle hypertrophy, newest
-        first. These are the authors&apos; abstracts, shown in their original English — the full
-        papers were not reviewed, and nothing here is tailored to you.
-      </Text>
+      <Text style={styles.intro}>{ui("Publication records from PubMed on resistance training and muscle hypertrophy, newest first. These are the authors' abstracts, shown in their original English — the full papers were not reviewed, and nothing here is tailored to you.")}</Text>
       {error?.kind === "refresh" ? (
         <View style={styles.banner}>
           <Text accessibilityRole="alert" style={styles.errorText}>
             {items.length > 0
-              ? `Could not refresh. ${error.message} Showing what was loaded before.`
-              : `Could not refresh. ${error.message}`}
+              ? ui("Could not refresh. {0} Showing what was loaded before.", error.message)
+              : ui("Could not refresh. {0}", error.message)}
           </Text>
           <Pressable
             accessibilityRole="button"
             style={({ pressed }) => [styles.textButton, pressed && styles.pressed]}
             onPress={() => void feed.refresh()}
           >
-            <Text style={styles.actionText}>Try again</Text>
+            <Text style={styles.actionText}>{ui("Try again")}</Text>
           </Pressable>
         </View>
       ) : null}
@@ -180,29 +179,28 @@ export default function ResearchScreen() {
     <View style={styles.listFooter}>
       {error?.kind === "more" ? (
         <>
-          <Text accessibilityRole="alert" style={styles.errorText}>
-            Could not load more publications. {error.message}
+          <Text accessibilityRole="alert" style={styles.errorText}>{ui("Could not load more publications.")} {ui(error.message)}
           </Text>
           <Pressable
             accessibilityRole="button"
             style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
             onPress={() => void feed.loadMore(true)}
           >
-            <Text style={styles.buttonText}>Try again</Text>
+            <Text style={styles.buttonText}>{ui("Try again")}</Text>
           </Pressable>
         </>
       ) : loadingMore ? (
-        <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading more publications" />
+        <ActivityIndicator color={light.textSecondary} accessibilityLabel={ui("Loading more publications")} />
       ) : hasMore && !loading ? (
         <Pressable
           accessibilityRole="button"
           style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
           onPress={() => void feed.loadMore()}
         >
-          <Text style={styles.buttonText}>Load more</Text>
+          <Text style={styles.buttonText}>{ui("Load more")}</Text>
         </Pressable>
       ) : items.length > 0 && !loading && !error ? (
-        <Text style={styles.endText}>No more publications</Text>
+        <Text style={styles.endText}>{ui("No more publications")}</Text>
       ) : null}
     </View>
   );
@@ -211,21 +209,19 @@ export default function ResearchScreen() {
   if (items.length === 0 && (loading || !loaded)) {
     return error ? (
       <View style={styles.centered}>
-        <Text accessibilityRole="alert" style={styles.errorTitle}>
-          Could not load publications.
-        </Text>
+        <Text accessibilityRole="alert" style={styles.errorTitle}>{ui("Could not load publications.")}</Text>
         <Text style={styles.centeredText}>{error.message}</Text>
         <Pressable
           accessibilityRole="button"
           style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
           onPress={() => void feed.refresh()}
         >
-          <Text style={styles.buttonText}>Try again</Text>
+          <Text style={styles.buttonText}>{ui("Try again")}</Text>
         </Pressable>
       </View>
     ) : (
       <View style={styles.centered}>
-        <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading publications" />
+        <ActivityIndicator color={light.textSecondary} accessibilityLabel={ui("Loading publications")} />
       </View>
     );
   }
@@ -242,7 +238,7 @@ export default function ResearchScreen() {
       // when PubMed answered and the list really is empty.
       ListEmptyComponent={
         error ? null : (
-          <Text style={styles.centeredText}>PubMed returned no matching publications.</Text>
+          <Text style={styles.centeredText}>{ui("PubMed returned no matching publications.")}</Text>
         )
       }
       ListFooterComponent={footer}

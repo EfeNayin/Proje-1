@@ -8,6 +8,7 @@
  * stay as they are.
  */
 
+import { useI18n } from "../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect } from "react";
@@ -37,6 +38,8 @@ export default function DailyCheckinScreen() {
 }
 
 function DailyCheckin({ userId }: { userId: string | null }) {
+  const i18n = useI18n();
+  const { ui } = i18n;
   const router = useRouter();
   const state = useDailyCheckin(userId);
 
@@ -59,7 +62,7 @@ function DailyCheckin({ userId }: { userId: string | null }) {
 
   if (state.phase === "idle" || state.phase === "loading") {
     return (
-      <View style={styles.center} accessibilityLabel="Loading today's check-in">
+      <View style={styles.center} accessibilityLabel={ui("Loading today's check-in")}>
         <ActivityIndicator color={light.text} />
       </View>
     );
@@ -69,14 +72,14 @@ function DailyCheckin({ userId }: { userId: string | null }) {
     return (
       <View style={styles.center}>
         <Text accessibilityRole="alert" style={styles.error}>
-          {state.error ?? "Could not load today's check-in."}
+          {ui(state.error ?? "Could not load today's check-in.")}
         </Text>
         <Pressable
           accessibilityRole="button"
           style={styles.secondary}
           onPress={() => void dailyCheckinStore.load()}
         >
-          <Text style={styles.secondaryText}>Try again</Text>
+          <Text style={styles.secondaryText}>{ui("Try again")}</Text>
         </Pressable>
       </View>
     );
@@ -93,25 +96,21 @@ function DailyCheckin({ userId }: { userId: string | null }) {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
       >
-        <Text accessibilityRole="header" style={styles.title}>
-          Today&apos;s check-in
-        </Text>
+        <Text accessibilityRole="header" style={styles.title}>{ui("Today's check-in")}</Text>
         <Text style={styles.subtitle}>
-          {state.log ? formatDay(state.log.log_date) : ""} · No workout is started. Leave
-          anything blank that you do not want to record.
-        </Text>
+          {state.log ? formatDay(state.log.log_date, i18n) : ""} {ui("· No workout is started. Leave anything blank that you do not want to record.")}</Text>
 
         {state.error ? (
           <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
-            {state.error}
+            {ui(state.error)}
           </Text>
         ) : null}
 
         <View style={styles.field}>
-          <Text style={styles.fieldLabel}>Sleep last night (hours)</Text>
+          <Text style={styles.fieldLabel}>{ui("Sleep last night (hours)")}</Text>
           <TextInput
             style={[styles.input, state.sleepError ? styles.inputInvalid : null]}
-            accessibilityLabel="Sleep in hours"
+            accessibilityLabel={ui("Sleep in hours")}
             editable={!saving}
             value={state.draft.sleepText}
             onChangeText={(sleepText) => dailyCheckinStore.edit({ sleepText })}
@@ -122,33 +121,31 @@ function DailyCheckin({ userId }: { userId: string | null }) {
           />
           {state.sleepError ? (
             <Text accessibilityRole="alert" style={styles.fieldError}>
-              {state.sleepError}
+              {ui(state.sleepError)}
             </Text>
           ) : (
-            <Text style={styles.fieldHint}>Empty means not recorded, not zero hours.</Text>
+            <Text style={styles.fieldHint}>{ui("Empty means not recorded, not zero hours.")}</Text>
           )}
         </View>
 
         <RatingRow
-          label="Sleep quality"
+          label={ui("Sleep quality")}
           value={state.draft.sleepQuality}
           disabled={saving}
           onChange={(sleepQuality) => dailyCheckinStore.edit({ sleepQuality })}
         />
         <RatingRow
-          label="Energy"
+          label={ui("Energy")}
           value={state.draft.energy}
           disabled={saving}
           onChange={(energy) => dailyCheckinStore.edit({ energy })}
         />
 
-        <Text style={styles.fieldHint}>
-          Mood, soreness and notes you recorded earlier today are kept as they are.
-        </Text>
+        <Text style={styles.fieldHint}>{ui("Mood, soreness and notes you recorded earlier today are kept as they are.")}</Text>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Save check-in"
+          accessibilityLabel={ui("Save check-in")}
           accessibilityState={{ busy: saving, disabled: saving }}
           disabled={saving}
           style={({ pressed }) => [
@@ -161,19 +158,19 @@ function DailyCheckin({ userId }: { userId: string | null }) {
           {saving ? (
             <ActivityIndicator color={light.onPrimary} />
           ) : (
-            <Text style={styles.submitText}>Save check-in</Text>
+            <Text style={styles.submitText}>{ui("Save check-in")}</Text>
           )}
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Cancel without saving"
+          accessibilityLabel={ui("Cancel without saving")}
           disabled={saving}
           style={styles.secondary}
           onPress={leave}
         >
           <Ionicons name="close" size={18} color={light.text} />
-          <Text style={styles.secondaryText}>Cancel</Text>
+          <Text style={styles.secondaryText}>{ui("Cancel")}</Text>
         </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>

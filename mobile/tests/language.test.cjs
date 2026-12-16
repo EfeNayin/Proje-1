@@ -223,7 +223,7 @@ function binding({ device = 'tr-TR', initial = {} } = {}) {
   return { hooks, secure, i18n };
 }
 
-test('the Profile language picker: row, options, selection, cancel, and switching the visible language', async () => {
+test('Profile offers just two inline language choices and persists an explicit choice', async () => {
   const { hooks, secure, i18n } = binding({ device: 'tr-TR' });
   await i18n.languageStore.hydrate();
   const { LanguageSetting } = h.loadFile('src/profile/LanguagePicker.tsx', {
@@ -237,50 +237,22 @@ test('the Profile language picker: row, options, selection, cancel, and switchin
       '../lightTheme': { light: {} },
     },
   });
-  const rows = [];
-  const render = () => h.expand(hooks.render(LanguageSetting, {
-    renderRow: (row) => { rows.push(row); return { type: 'Row', props: { ...row, children: [] } }; },
-  }));
-  const modal = (tree) => h.nodes(tree).find((node) => node.type === 'Modal');
-  const option = (tree, id) => h.nodes(tree).find((node) => node.props?.testID === `language-option-${id}`);
-
-  let tree = render();
-  assert.equal(rows.at(-1).label, 'Dil', 'device tr-TR opens in Turkish');
-  assert.equal(rows.at(-1).hint, 'Cihaz dili · Türkçe');
-  assert.equal(modal(tree).props.visible, false);
-
-  rows.at(-1).onPress();
-  tree = render();
-  assert.equal(modal(tree).props.visible, true);
-  assert.deepEqual(['tr', 'en', 'device'].map((id) => option(tree, id).props.accessibilityState.checked), [false, false, true]);
-  assert.equal(option(tree, 'device').props.accessibilityLabel, 'Cihaz dili, Şu an Türkçe');
-  assert.equal(h.byLabel(tree, 'İptal').props.accessibilityRole, 'button');
-
-  // Cancel closes without changing anything.
-  h.byLabel(tree, 'İptal').props.onPress();
-  tree = render();
-  assert.equal(modal(tree).props.visible, false);
+  const render = () => h.expand(hooks.render(LanguageSetting, {}));
+  const option = (tree, id) => h.nodes(tree).find(node => node.props?.testID === 'language-option-' + id);
+  const tree = render();
+  assert.equal(h.nodes(tree).filter(n => n.props?.accessibilityRole === 'radio').length, 2);
+  assert.equal(option(tree, 'device'), undefined);
+  assert.equal(option(tree, 'tr').props.accessibilityState.checked, true);
+  assert.equal(option(tree, 'en').props.accessibilityState.checked, false);
+  assert.ok(h.texts(tree).includes('Dil'));
   assert.equal(secure.data.has(KEY), false);
-
-  // Choosing English switches the row (and everything else) at once and closes once saved.
-  rows.at(-1).onPress();
-  tree = render();
-  option(tree, 'en').props.onPress();
-  tree = render();
-  assert.equal(rows.at(-1).label, 'Language');
-  assert.equal(option(tree, 'en').props.accessibilityState.checked, true);
-  await h.settle();
-  tree = render();
-  assert.equal(modal(tree).props.visible, false);
-  assert.equal(secure.data.get(KEY), 'en');
-  assert.equal(rows.at(-1).hint, 'English');
-
-  // Android back / the backdrop close the sheet too.
-  rows.at(-1).onPress();
-  tree = render();
-  modal(tree).props.onRequestClose();
-  tree = render();
-  assert.equal(modal(tree).props.visible, false);
+  for (const lang of ['tr', 'en', 'tr']) {
+    option(render(), lang).props.onPress();
+    await h.settle();
+    assert.equal(option(render(), lang).props.accessibilityState.checked, true);
+    assert.equal(secure.data.get(KEY), lang);
+    assert.ok(h.texts(render()).includes(lang === 'tr' ? 'Dil' : 'Language'));
+  }
 });
 
 test('a tab title switches in place: the saved Turkish choice beats the device, then English applies', async () => {
@@ -405,7 +377,9 @@ test('the Profile header reads Profil in Turkish and Profile in English', async 
   let shown = header();
   assert.equal(shown.first, 'Profil');
   assert.ok(shown.texts.includes('Hesap'));
-  assert.ok(shown.texts.includes('Sign out'), 'the rest of Profile stays English in this phase');
+  assert.ok(shown.texts.includes('Çıkış yap'));
+  assert.ok(shown.texts.includes('Kişisel bilgiler'));
+  assert.ok(!shown.texts.includes('Sign out'));
 
   assert.equal(await i18n.languageStore.setPreference('en'), true);
   shown = header();
@@ -423,4 +397,37 @@ test('source check: the language code touches no workout/timer/draft state and t
   const root = read('app/_layout.tsx');
   assert.match(root, /<LanguageProvider>\s*<AuthProvider>/);
   assert.doesNotMatch(root, /key=\{[^}]*language/i);
+});
+
+test('UI templates keep all values in both languages without translating user content', () => {
+  const en = core.translatorFor('en');
+  const tr = core.translatorFor('tr');
+  const slots = value => (value.match(/\{\d+\}/g) ?? []).sort();
+  for (const [key, text] of Object.entries(messages.uiTurkish)) {
+    assert.ok(text.trim(), key);
+    assert.deepEqual(slots(text), slots(key), key);
+    assert.equal(en.ui(key), key);
+    assert.equal(tr.ui(key), text);
+  }
+  assert.equal(tr.ui('Sign out'), 'Çıkış yap');
+  assert.equal(tr.ui('Edit profile. {0}, username {1}', 'Sign out', 'Ada').includes('Sign out'), true);
+});
+
+test('Turkish dates, exercise details and assessment follow the app language', () => {
+  const tr = core.translatorFor('tr');
+  const { describeLatestWeight } = loadTs('src/profile/profilePresentation.ts');
+  const latest = describeLatestWeight({ current_weight_kg: '97.2', last_measured_on: '2026-12-16' }, 'kg', tr);
+  assert.match(latest.date, /Ara/);
+  assert.match(latest.accessibilityLabel, /Son kaydedilen kilo/);
+  const { describeExercise } = loadTs('src/exercises/exerciseDetail.ts');
+  const view = describeExercise({ name: 'Bench press', equipment: 'barbell', is_compound: true,
+    muscles: [{ role: 'primary', name: 'chest', effectiveness: 4 }] }, tr);
+  assert.equal(view.title, 'Bench press');
+  assert.equal(view.summary, 'Halter · Bileşik');
+  assert.equal(view.primary[0].name, 'Göğüs');
+  assert.equal(view.primary[0].effectivenessLabel, 'Etki düzeyi 4/5');
+  const { buildAssessment } = loadTs('src/diagnosis/assessment.ts');
+  const report = buildAssessment({ findings: [], domains: null }, tr);
+  assert.equal(report.empty.title, 'Henüz yeterli kayıt yok');
+  assert.match(report.limitations[0], /Bu değerlendirme/);
 });

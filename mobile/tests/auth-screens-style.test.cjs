@@ -28,7 +28,7 @@ test('auth screens: light theme, system font, no statue, gradient, Roman or gold
 test('sign-in: heading kept, the identifier is email, password manager props unchanged', () => {
   const source = login();
   assert.match(source, /Find your strength\./);
-  assert.match(source, /accessibilityLabel="Email"/);
+  assert.match(source, /accessibilityLabel=\{ui\("Email"\)\}/);
   assert.doesNotMatch(source, /Email or username|Username/);
   for (const prop of [
     'keyboardType="email-address"', 'textContentType="emailAddress"', 'autoComplete="email"',
@@ -41,17 +41,17 @@ test('sign-in: heading kept, the identifier is email, password manager props unc
 
 test('registration: heading and button read "Create Account", fields, autofill props and payload', () => {
   const source = register();
-  assert.match(source, /accessibilityLabel="Email"/);
-  assert.match(source, /accessibilityLabel="Username"/);
-  assert.match(source, /accessibilityLabel="First name, optional"/);
-  assert.match(source, /accessibilityLabel="Phone number, optional"/);
-  assert.match(source, /accessibilityLabel="Password"/);
+  assert.match(source, /accessibilityLabel=\{ui\("Email"\)\}/);
+  assert.match(source, /accessibilityLabel=\{ui\("Username"\)\}/);
+  assert.match(source, /accessibilityLabel=\{ui\("First name, optional"\)\}/);
+  assert.match(source, /accessibilityLabel=\{ui\("Phone number, optional"\)\}/);
+  assert.match(source, /accessibilityLabel=\{ui\("Password"\)\}/);
   assert.match(source, /\(optional\)/);
   for (const prop of [
     'autoComplete="username-new"', 'textContentType="username"', 'autoComplete="given-name"',
     'textContentType="givenName"', 'autoComplete="new-password"', 'textContentType="newPassword"',
     'autoComplete="tel"', 'textContentType="telephoneNumber"', 'keyboardType="phone-pad"',
-    'placeholder="At least 8 characters"',
+    'placeholder={ui("At least 8 characters")}',
   ]) assert.ok(source.includes(prop), prop);
   assert.match(source, /createRegisterSubmitter\(signUp,/);
   assert.match(
@@ -65,32 +65,32 @@ test('registration: heading and button read "Create Account", fields, autofill p
 
 test('registration: "Create Account" is the heading, the visible button text and its accessibility label', () => {
   const source = register();
-  assert.match(source, /accessibilityRole="header" style=\{styles\.title\}>\s*Create Account\s*<\/Text>/);
-  assert.match(source, /accessibilityLabel="Create Account"/);
-  assert.match(source, /<Text style=\{styles\.buttonText\}>Create Account<\/Text>/);
+  assert.match(source, /accessibilityRole="header" style=\{styles\.title\}>\{ui\("Create Account"\)\}<\/Text>/);
+  assert.match(source, /accessibilityLabel=\{ui\("Create Account"\)\}/);
+  assert.match(source, /<Text style=\{styles\.buttonText\}>\{ui\("Create Account"\)\}<\/Text>/);
   assert.doesNotMatch(source, /Create account/);
 });
 
 test('registration: the username field has a label but no placeholder', () => {
   const source = register();
-  const username = source.slice(source.indexOf('accessibilityLabel="Username"'));
+  const username = source.slice(source.indexOf('accessibilityLabel={ui("Username")}'));
   const field = username.slice(0, username.indexOf('/>'));
   assert.doesNotMatch(field, /placeholder/);
   assert.doesNotMatch(source, /Letters, numbers, _/);
-  assert.match(source, /<Text style=\{styles\.label\}>Username<\/Text>/);
+  assert.match(source, /<Text style=\{styles\.label\}>\{ui\("Username"\)\}<\/Text>/);
 });
 
 test('registration: the phone field sits between first name and password, and stays out of the way', () => {
   const source = register();
   const at = (needle) => source.indexOf(needle);
-  assert.ok(at('accessibilityLabel="First name, optional"') < at('accessibilityLabel="Phone number, optional"'));
-  assert.ok(at('accessibilityLabel="Phone number, optional"') < at('accessibilityLabel="Password"'));
-  assert.match(source, /Phone number <Text style=\{styles\.optional\}>\(optional\)<\/Text>/);
+  assert.ok(at('accessibilityLabel={ui("First name, optional")}') < at('accessibilityLabel={ui("Phone number, optional")}'));
+  assert.ok(at('accessibilityLabel={ui("Phone number, optional")}') < at('accessibilityLabel={ui("Password")}'));
+  assert.match(source, /\{ui\("Phone number"\)\} <Text style=\{styles\.optional\}>\{ui\("\(optional\)"\)\}<\/Text>/);
   // Focus chain: first name -> phone -> password.
   assert.match(source, /phoneRef\.current\?\.focus\(\)/);
   assert.match(source, /passwordRef\.current\?\.focus\(\)/);
   // No placeholder that would suggest a country.
-  const phone = source.slice(at('accessibilityLabel="Phone number, optional"'));
+  const phone = source.slice(at('accessibilityLabel={ui("Phone number, optional")}'));
   assert.doesNotMatch(phone.slice(0, phone.indexOf('/>')), /placeholder/);
 });
 
@@ -112,7 +112,7 @@ test('auth screens: errors stay near the form, values stay, duplicate submits ar
     assert.doesNotMatch(source, /setPassword\(""\)|setEmail\(""\)/, file);
   }
   // The error is rendered between the password field and the primary button.
-  assert.ok(login().indexOf('styles.errorRow') < login().indexOf('accessibilityLabel="Sign in"'));
+  assert.ok(login().indexOf('styles.errorRow') < login().indexOf('accessibilityLabel={ui("Sign in")}'));
   assert.match(register(), /scrollRef\.current\?\.scrollToEnd/);
 });
 
@@ -158,7 +158,7 @@ test('registration: the Go key and the button share one handler, in the same fie
 
 test('auth screens: password toggle and links have named 44 pt targets', () => {
   for (const [file, get] of Object.entries(screens)) {
-    assert.match(get(), /"Hide password" : "Show password"/, file);
+    assert.match(get(), /ui\("Hide password"\) : ui\("Show password"\)/, file);
   }
   const styles = read('src/auth/authStyles.ts');
   assert.match(styles, /MIN_TOUCH = 44/);

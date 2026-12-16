@@ -10,7 +10,10 @@ const code = ts.transpileModule(readFileSync(path.join(root, 'src/diagnosis/mess
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 const loaded = { exports: {} };
-vm.runInNewContext(code, { module: loaded, exports: loaded.exports });
+vm.runInNewContext(code, { module: loaded, exports: loaded.exports, require: id => {
+  assert.equal(id, '../i18n/core');
+  return require('./support/screen-harness.cjs').englishI18n().core;
+} });
 const { describeFinding } = loaded.exports;
 const { describeTrainingCoverage } = loaded.exports;
 const sleepData = { nights_total: 3, days_total: 84, avg_hours: 5,

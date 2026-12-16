@@ -11,6 +11,7 @@
  * prescription. The copy request is made safe to repeat by src/programs/exampleCopy.ts.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
@@ -55,6 +56,8 @@ async function openSource(url: string): Promise<void> {
 }
 
 export default function ExampleProgramScreen() {
+  const i18n = useI18n();
+  const { ui } = i18n;
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
@@ -108,14 +111,14 @@ export default function ExampleProgramScreen() {
         const status = (err as { status?: number } | null)?.status;
         setLoadError(
           status === 404
-            ? "This example program is not available any more."
-            : "Could not load this example program.",
+            ? ui("This example program is not available any more.")
+            : ui("Could not load this example program."),
         );
       });
     return () => {
       cancelled = true;
     };
-  }, [id, attempt]);
+  }, [ui, id, attempt]);
 
   const handleAdd = async () => {
     if (!example || !user?.id) return;
@@ -141,25 +144,20 @@ export default function ExampleProgramScreen() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: example?.level ? `${example.level} example` : "Example program" }} />
+      <Stack.Screen options={{ title: example?.level ? ui("{0} example", ui(example.level)) : ui("Example program") }} />
       {example ? (
         <>
           <ScrollView contentContainerStyle={styles.content}>
             <Text accessibilityRole="header" style={styles.title}>
               {example.name}
             </Text>
-            <Text style={styles.meta}>{cardMeta(example)}</Text>
-            <Text style={styles.lead}>
-              An Aures example, informed by published research. It is a starting point you can edit
-              freely.
-            </Text>
+            <Text style={styles.meta}>{cardMeta(example, i18n)}</Text>
+            <Text style={styles.lead}>{ui("An Aures example, informed by published research. It is a starting point you can edit freely.")}</Text>
 
-            <Section title="Suggested schedule">
+            <Section title={ui("Suggested schedule")}>
               <Text style={styles.body}>{example.schedule}</Text>
               <Text style={styles.small}>
-                {weeklySetsLabel(example)} (warm-up sets not counted). Weights are yours to enter when
-                you log.
-              </Text>
+                {weeklySetsLabel(example, i18n)} {ui("(warm-up sets not counted). Weights are yours to enter when you log.")}</Text>
             </Section>
 
             {example.days.map((day) => (
@@ -167,19 +165,19 @@ export default function ExampleProgramScreen() {
                 <Text accessibilityRole="header" style={styles.sectionTitle}>
                   {day.name}
                 </Text>
-                <Text style={styles.small}>{dayTotals(day)}</Text>
+                <Text style={styles.small}>{dayTotals(day, i18n)}</Text>
                 <View style={styles.card}>
                   {day.exercises.map((exercise, index) => (
                     <View
                       key={`${exercise.exercise_order}-${exercise.exercise_name}`}
                       accessible
-                      accessibilityLabel={targetAccessibilityLabel(exercise)}
+                      accessibilityLabel={targetAccessibilityLabel(exercise, i18n)}
                       style={[styles.exerciseRow, index < day.exercises.length - 1 && styles.divider]}
                     >
                       <Text style={styles.order}>{index + 1}</Text>
                       <View style={styles.exerciseText}>
                         <Text style={styles.exerciseName}>{exercise.exercise_name}</Text>
-                        <Text style={styles.target}>{targetLabel(exercise)}</Text>
+                        <Text style={styles.target}>{targetLabel(exercise, i18n)}</Text>
                         {exercise.notes ? <Text style={styles.note}>{exercise.notes}</Text> : null}
                       </View>
                     </View>
@@ -188,11 +186,8 @@ export default function ExampleProgramScreen() {
               </View>
             ))}
 
-            <Section title="What the sources found">
-              <Text style={styles.small}>
-                General findings from published research, in our words. They do not prescribe this
-                program.
-              </Text>
+            <Section title={ui("What the sources found")}>
+              <Text style={styles.small}>{ui("General findings from published research, in our words. They do not prescribe this program.")}</Text>
               {example.sources.map((source) => (
                 <View key={source.url} style={styles.card}>
                   <View style={styles.sourceBody}>
@@ -202,11 +197,11 @@ export default function ExampleProgramScreen() {
                     {isSourceUrl(source.url) ? (
                       <Pressable
                         accessibilityRole="link"
-                        accessibilityLabel={`Open on PubMed: ${source.citation}`}
+                        accessibilityLabel={ui("Open on PubMed: {0}", source.citation)}
                         style={({ pressed }) => [styles.link, pressed && styles.linkPressed]}
                         onPress={() => void openSource(source.url)}
                       >
-                        <Text style={styles.linkText}>Open on PubMed</Text>
+                        <Text style={styles.linkText}>{ui("Open on PubMed")}</Text>
                         <Ionicons name="open-outline" size={16} color={light.text} />
                       </Pressable>
                     ) : null}
@@ -215,7 +210,7 @@ export default function ExampleProgramScreen() {
               ))}
             </Section>
 
-            <Section title="What Aures chose">
+            <Section title={ui("What Aures chose")}>
               {example.authored.map((line) => (
                 <Text key={line} style={[styles.body, styles.authoredLine]}>
                   {line}
@@ -227,15 +222,13 @@ export default function ExampleProgramScreen() {
           <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 4 }]}>
             {addError ? (
               <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>
-                {addError}
+                {ui(addError)}
               </Text>
             ) : null}
-            <Text style={styles.footerNote}>
-              Adds your own editable copy. It starts inactive, so your active program does not change.
-            </Text>
+            <Text style={styles.footerNote}>{ui("Adds your own editable copy. It starts inactive, so your active program does not change.")}</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Add to my programs"
+              accessibilityLabel={ui("Add to my programs")}
               accessibilityState={{ busy: adding, disabled: adding || !user?.id }}
               disabled={adding || !user?.id}
               style={({ pressed }) => [
@@ -248,7 +241,7 @@ export default function ExampleProgramScreen() {
               {adding ? (
                 <ActivityIndicator color={light.onPrimary} />
               ) : (
-                <Text style={styles.primaryText}>Add to my programs</Text>
+                <Text style={styles.primaryText}>{ui("Add to my programs")}</Text>
               )}
             </Pressable>
           </View>
@@ -256,25 +249,25 @@ export default function ExampleProgramScreen() {
       ) : loadError ? (
         <View style={styles.centered}>
           <Text accessibilityRole="alert" style={styles.errorText}>
-            {loadError}
+            {ui(loadError)}
           </Text>
-          {addError ? <Text style={styles.errorText}>{addError}</Text> : null}
+          {addError ? <Text style={styles.errorText}>{ui(addError)}</Text> : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Try loading the example again"
+            accessibilityLabel={ui("Try loading the example again")}
             style={styles.retry}
             onPress={() => {
               setLoadError(null);
               setAttempt((value) => value + 1);
             }}
           >
-            <Text style={styles.retryText}>Try again</Text>
+            <Text style={styles.retryText}>{ui("Try again")}</Text>
           </Pressable>
         </View>
       ) : (
         <View style={styles.centered}>
-          <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading example program" />
-          {addError ? <Text style={styles.errorText}>{addError}</Text> : null}
+          <ActivityIndicator color={light.textSecondary} accessibilityLabel={ui("Loading example program")} />
+          {addError ? <Text style={styles.errorText}>{ui(addError)}</Text> : null}
         </View>
       )}
     </View>

@@ -659,9 +659,9 @@ test('the deletion request carries a credential as provider_credential and a pas
 test('the sign-in screen orders email, "or", the providers, then Create account', () => {
   const source = read('app/(auth)/login.tsx');
   const at = (needle) => source.indexOf(needle);
-  assert.ok(at('>Sign in</Text>') > 0);
-  assert.ok(at('>Sign in</Text>') < at('>or</Text>'));
-  assert.ok(at('>or</Text>') < at('<ProviderButtons'));
+  assert.ok(at('>{ui("Sign in")}</Text>') > 0);
+  assert.ok(at('>{ui("Sign in")}</Text>') < at('>{ui("or")}</Text>'));
+  assert.ok(at('>{ui("or")}</Text>') < at('<ProviderButtons'));
   assert.ok(at('<ProviderButtons') < at('Create account'));
   // Hidden until there is something to offer.
   assert.match(source, /offered\.apple \|\| offered\.google/);
@@ -672,8 +672,8 @@ test('the provider buttons are Apple\'s own and a flat Google one, at one size, 
   const source = read('src/social/ProviderButtons.tsx');
   assert.match(source, /AppleAuthenticationButton/);
   assert.doesNotMatch(source, /GoogleSigninButton/);
-  assert.match(source, /accessibilityLabel="Sign in with Apple"/);
-  assert.match(source, /accessibilityLabel="Sign in with Google"/);
+  assert.match(source, /accessibilityLabel=\{ui\("Sign in with Apple"\)\}/);
+  assert.match(source, /accessibilityLabel=\{ui\("Sign in with Google"\)\}/);
   assert.match(source, /apple: \{ width: "100%", height: BUTTON_HEIGHT \}/);
   assert.match(source, /Platform\.OS !== "ios"/);
 });

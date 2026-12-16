@@ -564,7 +564,7 @@ test('nothing in the app navigates to the retired /programs tab any more, and th
   assert.deepEqual(offenders, []);
 
   const layout = h.read('app/(app)/_layout.tsx');
-  assert.match(layout, /<Stack\.Screen name="program\/new" options=\{\{ title: "New program" \}\} \/>/);
+  assert.match(layout, /<Stack\.Screen name="program\/new" options=\{\{ title: ui\("New program"\) \}\} \/>/);
   assert.match(layout, /<Stack\.Screen name="exercise\/\[id\]"/);
   // Programs keep their restrictions where they always lived: the detail screen reads prepared_for.
   assert.match(h.read('app/(app)/program/[id].tsx'), /prepared_for/);

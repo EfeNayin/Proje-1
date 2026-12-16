@@ -119,57 +119,85 @@ export function HeightWheel({ draft, change }: MeasurementProps) {
 // The ruler stores the value in the account's unit. Switching the readout alone
 // never converts a saved measurement back and forth.
 export function WeightRuler({ draft, change, unit }: MeasurementProps & { unit: WeightUnit }) {
-  const { t } = useI18n();
+  const { t, language } = useI18n();
   const [display, setDisplay] = useState(unit);
   const [typed, setTyped] = useState<string | null>(null);
   const kg = fromDisplayWeight(Number(draft.weightText.replace(",", ".")), unit);
   const value = Math.round(toDisplayWeight(kg || 70, display) * 10);
+  const lower = Math.ceil(toDisplayWeight(20, display) * 10);
+  const upper = Math.floor(toDisplayWeight(400, display) * 10);
+  const readout = (value / 10).toFixed(1).replace(".", language === "tr" ? "," : ".");
   const start = useRef({ x: 0, value });
+  // Keep repeated taps and the final gesture event on the same integer scale.
+  const current = useRef(value);
+  const spacing = 8;
   const set = (tenths: number) => {
-    const bounded = clamp(tenths, Math.ceil(toDisplayWeight(20, display) * 10), Math.floor(toDisplayWeight(400, display) * 10));
+    const bounded = clamp(tenths, lower, upper);
+    current.current = bounded;
     const accountValue = unit === display ? bounded / 10 : toDisplayWeight(fromDisplayWeight(bounded / 10, display), unit);
     setTyped(null);
     change({ weightText: String(accountValue) });
   };
 
+  const dragTo = (x: number) => {
+    const ticks = Math.round((start.current.x - x) / spacing);
+    const next = clamp(start.current.value + ticks, lower, upper);
+    if (next !== current.current) set(next);
+  };
+
   return (
     <>
       <Units choices={["lb", "kg"]} selected={display === "kg" ? 1 : 0}
-        onChange={i => { setTyped(null); setDisplay(i === 1 ? "kg" : "lb"); }} />
+        onChange={i => {
+          const next = i === 1 ? "kg" : "lb";
+          current.current = Math.round(toDisplayWeight(kg || 70, next) * 10);
+          setTyped(null);
+          setDisplay(next);
+        }} />
       <View style={s.center}>
         <View style={s.readout}>
+          <Pressable style={s.step} accessibilityRole="button" testID="weight-decrement"
+            accessibilityLabel={t("maintenance.weightLess", { unit: display })}
+            disabled={value <= lower} onPress={() => set(current.current - 1)}>
+            <Text style={s.value}>−</Text>
+          </Pressable>
           <TextInput keyboardType="decimal-pad" selectTextOnFocus style={s.number}
             accessibilityLabel={t("maintenance.weight")}
-            placeholder={String(value / 10)} placeholderTextColor={light.textSecondary}
-            value={typed ?? (draft.weightText ? String(value / 10) : "")}
+            placeholder={readout} placeholderTextColor={light.textSecondary}
+            value={typed ?? (draft.weightText ? readout : "")}
+            onBlur={() => setTyped(null)}
             onChangeText={text => {
               if (!/^\d{0,3}([,.]\d?)?$/.test(text)) return;
               setTyped(text);
               const n = Number(text.replace(",", "."));
+              current.current = Math.round((n || toDisplayWeight(70, display)) * 10);
               change({ weightText: n ? String(display === unit ? n : toDisplayWeight(fromDisplayWeight(n, display), unit)) : "" });
             }} />
           <Text style={s.value}>{display}</Text>
+          <Pressable style={s.step} accessibilityRole="button" testID="weight-increment"
+            accessibilityLabel={t("maintenance.weightMore", { unit: display })}
+            disabled={value >= upper} onPress={() => set(current.current + 1)}>
+            <Text style={s.value}>+</Text>
+          </Pressable>
         </View>
         <View onStartShouldSetResponder={() => true}
           onResponderGrant={event => {
             start.current = { x: event.nativeEvent.pageX, value };
             set(value);
           }}
-          onResponderMove={event => {
-            const delta = Math.round((event.nativeEvent.pageX - start.current.x) / 8);
-            set(start.current.value - delta);
-          }}
+          onResponderMove={event => dragTo(event.nativeEvent.pageX)}
+          onResponderRelease={event => dragTo(event.nativeEvent.pageX)}
           style={s.ruler} accessible accessibilityRole="adjustable"
-          accessibilityLabel={t("maintenance.weight")} accessibilityValue={{ text: value / 10 + " " + display }}
+          accessibilityLabel={t("maintenance.weight")} accessibilityValue={{ text: readout + " " + display }}
           accessibilityActions={[{ name: "increment" }, { name: "decrement" }]}
-          onAccessibilityAction={e => set(value + (e.nativeEvent.actionName === "increment" ? 1 : -1))}>
+          onAccessibilityAction={e => set(current.current + (e.nativeEvent.actionName === "increment" ? 1 : -1))}>
           {range(-30, 30).map(i => {
             const v = value + i;
             const major = v % 10 === 0;
             const mass = fromDisplayWeight(v / 10, display);
             if (mass < 20 || mass > 400) return null;
             return (
-              <View key={i} style={[s.tick, { marginLeft: i * 8, height: major ? 48 : v % 5 === 0 ? 33 : 21 }]}>
+              <View key={i} style={[s.tick, { marginLeft: i * spacing, height: major ? 48 : v % 5 === 0 ? 33 : 21 }]}>
                 {major && <Text style={s.tickLabel}>{v / 10}</Text>}
               </View>
             );
@@ -194,7 +222,8 @@ const s = StyleSheet.create({
   unitLabel: { color: light.text, fontWeight: "600", fontSize: 16 },
   center: { flex: 1, justifyContent: "center", minHeight: 210 },
   readout: { flexDirection: "row", justifyContent: "center", alignItems: "center", gap: 6 },
-  number: { color: light.text, fontSize: 35, fontWeight: "700", minWidth: 50, minHeight: 52, textAlign: "center" },
+  step: { width: 44, height: 44, borderRadius: 22, backgroundColor: light.surface, justifyContent: "center", alignItems: "center" },
+  number: { color: light.text, fontSize: 32, fontWeight: "700", width: 112, flexShrink: 1, minHeight: 52, paddingHorizontal: 0, textAlign: "center", fontVariant: ["tabular-nums"] },
   ruler: { height: 116, overflow: "hidden" },
   tick: { width: 1, backgroundColor: "#A7A7AD", position: "absolute", bottom: 20, left: "50%" },
   tickLabel: { width: 60, left: -30, top: -24, position: "absolute", color: light.textSecondary, fontSize: 14, textAlign: "center" },

@@ -177,9 +177,14 @@ function questionModules(hooks) {
   for (let i = 0; i < 9; i++) modules['../../assets/composition/torso-' + i + '.png'] = i;
   const load = name => h.loadFile('src/nutrition/' + name + '.tsx', { globals, modules });
   modules['./MaintenanceParts'] = load('MaintenanceParts');
+  // Unlike siblings, the height picker and ruler must not share hook slots.
+  const ruler = h.createHooks();
+  const { WeightRuler } = h.loadFile('src/nutrition/MeasurementInputs.tsx', {
+    globals, modules: { ...modules, react: ruler.hooks },
+  });
   return {
     '../../src/nutrition/QuestionFrame': load('QuestionFrame'),
-    '../../src/nutrition/MeasurementInputs': load('MeasurementInputs'),
+    '../../src/nutrition/MeasurementInputs': { ...load('MeasurementInputs'), WeightRuler: props => ruler.render(WeightRuler, props) },
     '../../src/nutrition/BodyFatInput': load('BodyFatInput'),
   };
 }
@@ -272,6 +277,23 @@ test('a new account chooses date, height, weight and optional fat on separate pa
   type('10');
   assert.ok(h.byLabel(w.render(), 'Continue').props.disabled);
   assert.ok(h.texts(w.render()).some(t => t.includes('20–400 kg')));
+  type('97,1');
+  const plus = h.byLabel(w.render(), 'Increase by 0.1 kg');
+  assert.ok(plus);
+  plus.props.onPress();
+  assert.equal(w.store.get('A').weightText, '97.2');
+  plus.props.onPress();
+  assert.equal(w.store.get('A').weightText, '97.3');
+  tap(w, 'Decrease by 0.1 kg');
+  assert.equal(w.store.get('A').weightText, '97.2');
+  const drag = h.nodes(w.render()).find(node => node.props.onResponderGrant);
+  drag.props.onResponderGrant({ nativeEvent: { pageX: 160 } });
+  drag.props.onResponderRelease({ nativeEvent: { pageX: 152 } });
+  assert.equal(w.store.get('A').weightText, '97.3');
+  for (let i = 0; i < 10; i++) {
+    type('97.' + i);
+    assert.equal(m.parseWeightKg(w.store.get('A').weightText, 'kg').value, (970+i)/10);
+  }
   type('81,5');
   tap(w, 'lb');
   assert.equal(w.store.get('A').weightText, '81.5');
@@ -771,4 +793,32 @@ test('step 2: going back (the stack\'s own back) leaves the answers for when the
   const tree = again.render();
   assert.equal(h.byLabel(tree, 'Mostly active').props.accessibilityState.checked, true);
   assert.deepEqual(first.nav.calls, []);
+});
+
+test('weight ruler reaches every tenth by drag in both languages, including 97.2 and 97.3', () => {
+  for (const lang of ['tr', 'en']) {
+    const hooks = h.createHooks();
+    const { WeightRuler } = h.loadFile('src/nutrition/MeasurementInputs.tsx', {
+      globals: { React: { createElement: h.createElement } },
+      modules: {
+        react: hooks.hooks, 'react-native': h.reactNative(), '../lightTheme': { light: {} },
+        '../i18n': { useI18n: () => h.englishI18n().core.translatorFor(lang) },
+        '../units/weight': loadTs('src/units/weight.ts'),
+      },
+    });
+    const draft = { weightText: '97' };
+    const render = () => h.expand(hooks.render(WeightRuler, { draft, unit: 'kg', change: patch => Object.assign(draft, patch) }));
+    const ruler = () => h.nodes(render()).find(node => node.props.onResponderGrant);
+    const at = pageX => ({ nativeEvent: { pageX } });
+    ruler().props.onResponderGrant(at(200));
+    for (let tick = 0; tick < 10; tick++) {
+      ruler().props.onResponderMove(at(200 - tick * 8));
+      assert.equal(Number(draft.weightText), (970 + tick) / 10);
+      assert.equal(ruler().props.accessibilityValue.text, '97' + (lang === 'tr' ? ',' : '.') + tick + ' kg');
+    }
+    ruler().props.onResponderRelease(at(184));
+    assert.equal(draft.weightText, '97.2');
+    ruler().props.onAccessibilityAction({ nativeEvent: { actionName: 'increment' } });
+    assert.equal(draft.weightText, '97.3');
+  }
 });
