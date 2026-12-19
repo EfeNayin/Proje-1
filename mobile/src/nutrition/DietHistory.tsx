@@ -1,15 +1,13 @@
 /**
  * History > Diet: one summary card and the food list per day, newest day first.
  *
- * Everything comes from the same record source as the Diet tab (dietJournalStore). The app
- * has no food logging yet, so today this is an honest empty state; no past day is invented.
  * A day's Left numbers use the target that was recorded FOR THAT DAY; a day without one
  * shows Left as unknown (an em dash) instead of borrowing today's target. The Left / Eaten
  * choice is shared by the cards on this screen and moves all four numbers together.
  */
 
-import { useState, useSyncExternalStore } from "react";
-import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
 import { useAuth } from "../auth/AuthContext";
 import { useI18n } from "../i18n";
@@ -19,11 +17,11 @@ import {
   dayTotals,
   entryNutrients,
   formatAmount,
-  formatPortion,
+  displayEntry,
   type DietEntry,
   type SummaryMode,
 } from "./dietJournal";
-import { dietJournalFor } from "./dietJournalStore";
+import { dietJournalFor } from "./dietJournalSession";
 import { calendarDateIn, formatMealContext, type CalendarDate } from "./dietWeek";
 
 function groupByDay(entries: readonly DietEntry[]): { date: CalendarDate; entries: DietEntry[] }[] {
@@ -39,14 +37,21 @@ export function DietHistory() {
   const { t } = i18n;
   const { user } = useAuth();
   const journal = dietJournalFor(user?.id ?? null);
-  const { entries, targetSnapshots } = useSyncExternalStore(journal.subscribe, journal.getSnapshot);
+  useEffect(() => { void journal.load(); }, [journal]);
+  const { entries, targetSnapshots, status } = useSyncExternalStore(journal.subscribe, journal.getSnapshot);
   const [mode, setMode] = useState<SummaryMode>("left");
   const today = calendarDateIn(new Date(), user?.timezone ?? null);
   const days = groupByDay(entries);
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      {days.length === 0 ? (
+      {status === "failed" ? (
+        <Pressable accessibilityRole="button" style={styles.empty} onPress={() => void journal.load()}>
+          <Text style={styles.emptyText}>{t("diet.journalFailed")} {t("common.tryAgain")}</Text>
+        </Pressable>
+      ) : status !== "ready" ? (
+        <ActivityIndicator style={styles.empty} color={light.textSecondary} />
+      ) : days.length === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>{t("diet.historyEmptyTitle")}</Text>
           <Text style={styles.emptyText}>
@@ -67,17 +72,17 @@ export function DietHistory() {
             />
             <View style={styles.foods}>
               {day.entries.map((entry, index) => {
-                const detail = `${formatPortion(entry.portion)} ${entry.unit}${entry.time === null ? "" : ` · ${entry.time}`}`;
+                const { name, detail } = displayEntry(entry, i18n);
                 const kcal = formatAmount(entryNutrients(entry).calories);
                 return (
                   <View
                     key={entry.id}
                     accessible
-                    accessibilityLabel={t("diet.entryA11y", { name: entry.name, detail, kcal })}
+                    accessibilityLabel={t("diet.entryA11y", { name, detail, kcal })}
                     style={[styles.food, index > 0 && styles.foodDivider]}
                   >
                     <View style={styles.foodMain}>
-                      <Text style={styles.foodName}>{entry.name}</Text>
+                      <Text style={styles.foodName}>{name}</Text>
                       <Text style={styles.caption}>{detail}</Text>
                     </View>
                     <Text style={styles.foodKcal}>{kcal} kcal</Text>

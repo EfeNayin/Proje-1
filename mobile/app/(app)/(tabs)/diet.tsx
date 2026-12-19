@@ -1,24 +1,8 @@
-/**
- * Diet: the fifth tab, a meal journal in the app's light layout.
- *
- * What is real: the week selector (seven actual days, Monday to Sunday, in the user's timezone)
- * and the daily targets, which are the calorie/macro numbers the user already saved under
- * Profile > Nutrition Goals, read from the existing API.
- *
- * What is NOT here, on purpose: food logging does not exist yet, so the journal starts empty,
- * Add food only says so, and no consumption is invented. While there are no records for the
- * selected day the summary shows targets only. Once records exist (src/nutrition/
- * dietJournalStore.ts is where a future logging flow puts them) the same summary becomes a
- * Left / Eaten button and tapping a food opens portion editing and delete. The goals are the
- * current ones whichever day is picked.
- */
-
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ActivityIndicator,
-  Alert,
   AppState,
   Pressable,
   ScrollView,
@@ -41,14 +25,17 @@ import {
 } from "../../../src/nutrition/dietGoals";
 import {
   dayTotals,
+  displayEntry,
   entriesOn,
   entryNutrients,
   formatAmount,
   formatPortion,
+  parsePortion,
   type DietEntry,
   type SummaryMode,
 } from "../../../src/nutrition/dietJournal";
-import { dietJournalFor } from "../../../src/nutrition/dietJournalStore";
+import { dietJournalFor } from "../../../src/nutrition/dietJournalSession";
+import { ManualFoodSheet } from "../../../src/nutrition/ManualFoodSheet";
 import {
   calendarDateIn,
   formatLong,
@@ -74,9 +61,11 @@ export default function DietScreen() {
     [userId],
   );
   const { goals, loading, error } = useSyncExternalStore(loader.subscribe, loader.getSnapshot);
-  // The food records, shared with History > Diet. There is no logging flow yet, so it is empty.
   const journal = dietJournalFor(userId);
-  const { entries } = useSyncExternalStore(journal.subscribe, journal.getSnapshot);
+  const { entries, status, saving, targetSnapshots } = useSyncExternalStore(journal.subscribe, journal.getSnapshot);
+  useEffect(() => { void journal.load(); }, [journal]);
+  const [adding, setAdding] = useState<{ owner: string; date: CalendarDate } | null>(null);
+  const [saveError, setSaveError] = useState(false);
 
   const [now, setNow] = useState(() => new Date());
   const today = calendarDateIn(now, timeZone);
@@ -158,23 +147,26 @@ export default function DietScreen() {
       setEditingId(null);
       return;
     }
+    setSaveError(false);
     setEditingId(entry.id);
     setDraft(formatPortion(entry.portion));
     setDraftInvalid(false);
   };
-  const savePortion = () => {
-    if (editing === null) return;
-    if (journal.updatePortion(editing.id, draft)) setEditingId(null);
-    else setDraftInvalid(true);
-  };
-  const deleteEntry = () => {
-    if (editing === null) return;
-    journal.remove(editing.id);
-    setEditingId(null);
+  const changeEntry = async (remove: boolean) => {
+    if (editing === null || journal.getSnapshot().saving) return;
+    if (!remove && parsePortion(draft) === null) {
+      setDraftInvalid(true);
+      return;
+    }
+    setSaveError(false);
+    const ok = remove ? await journal.remove(editing.id) : await journal.updatePortion(editing.id, draft);
+    if (ok) setEditingId(null);
+    else setSaveError(true);
   };
   const addFood = () => {
-    // No food logging exists yet: say so instead of pretending to search or save.
-    Alert.alert(t("diet.foodNotReadyTitle"), t("diet.foodNotReadyBody"));
+    if (!userId || status !== "ready" || saving) return;
+    setEditingId(null);
+    setAdding({ owner: userId, date: selected });
   };
 
   return (
@@ -197,9 +189,10 @@ export default function DietScreen() {
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
-        <WeekSelector days={week} selected={selected} onSelect={setPicked} />
+        <WeekSelector days={week} selected={selected} onSelect={(date) => { setEditingId(null); setPicked(date); }} />
 
         <GoalsStatus
           loading={loading}
@@ -209,7 +202,7 @@ export default function DietScreen() {
         />
 
         <DietSummaryCard
-          targets={goals}
+          targets={selected === today ? goals : targetSnapshots[selected] ?? goals}
           totals={dayEntries.length > 0 ? dayTotals(dayEntries) : null}
           mode={mode}
           onToggle={() => setMode((previous) => (previous === "left" ? "eaten" : "left"))}
@@ -223,7 +216,13 @@ export default function DietScreen() {
           accessibilityLabel={t("diet.mealJournalA11y", { date: formatLong(selected, i18n) })}
           style={styles.journal}
         >
-          {dayEntries.length === 0 ? (
+          {status === "failed" ? (
+            <Pressable accessibilityRole="button" onPress={() => void journal.load()} style={styles.retry}>
+              <Text style={styles.statusError}>{t("diet.journalFailed")} {t("common.tryAgain")}</Text>
+            </Pressable>
+          ) : status !== "ready" ? (
+            <ActivityIndicator color={light.textSecondary} style={styles.retry} />
+          ) : dayEntries.length === 0 ? (
             <Text style={styles.journalEmpty}>{t("diet.journalEmpty")}</Text>
           ) : (
             dayEntries.map((entry, index) => (
@@ -242,8 +241,10 @@ export default function DietScreen() {
                       setDraft(text);
                       setDraftInvalid(false);
                     }}
-                    onSave={savePortion}
-                    onDelete={deleteEntry}
+                    saving={saving}
+                    saveError={saveError}
+                    onSave={() => changeEntry(false)}
+                    onDelete={() => changeEntry(true)}
                     onClose={() => setEditingId(null)}
                   />
                 ) : null}
@@ -254,6 +255,7 @@ export default function DietScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("diet.addFood")}
+          disabled={status !== "ready" || !userId || saving}
           onPress={addFood}
           style={({ pressed }) => [styles.addFood, pressed && styles.addFoodPressed]}
         >
@@ -261,6 +263,15 @@ export default function DietScreen() {
           <Text style={styles.addFoodText}>{t("diet.addFood")}</Text>
         </Pressable>
       </ScrollView>
+      {adding && adding.owner === userId ? (
+        <ManualFoodSheet
+          date={adding.date}
+          timeZone={timeZone}
+          journal={journal}
+          goals={error ? null : goals}
+          onClose={() => setAdding(null)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -367,21 +378,21 @@ function JournalEntry({
   open: boolean;
   onPress: () => void;
 }) {
-  const { t } = useI18n();
-  const portion = `${formatPortion(entry.portion)} ${entry.unit}`;
-  const detail = entry.time === null ? portion : `${portion} · ${entry.time}`;
+  const i18n = useI18n();
+  const { t } = i18n;
+  const { name, detail } = displayEntry(entry, i18n);
   const kcal = formatAmount(entryNutrients(entry).calories);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("diet.entryA11y", { name: entry.name, detail, kcal })}
+      accessibilityLabel={t("diet.entryA11y", { name, detail, kcal })}
       accessibilityHint={t("diet.entryHint")}
       accessibilityState={{ expanded: open }}
       onPress={onPress}
       style={({ pressed }) => [styles.entry, pressed && styles.actionPressed]}
     >
       <View style={styles.entryMain}>
-        <Text style={styles.entryName}>{entry.name}</Text>
+        <Text style={styles.entryName}>{name}</Text>
         <Text style={styles.caption}>{detail}</Text>
       </View>
       <Text style={styles.entryKcal}>{kcal} kcal</Text>
@@ -393,6 +404,8 @@ function PortionEditor({
   entry,
   draft,
   invalid,
+  saving,
+  saveError,
   onChange,
   onSave,
   onDelete,
@@ -401,17 +414,22 @@ function PortionEditor({
   entry: DietEntry;
   draft: string;
   invalid: boolean;
+  saving: boolean;
+  saveError: boolean;
   onChange: (text: string) => void;
   onSave: () => void;
   onDelete: () => void;
   onClose: () => void;
 }) {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
+  const { unit } = displayEntry(entry, i18n);
   return (
     <View style={styles.editor}>
-      <Text style={styles.editorLabel}>{t("diet.portionLabel", { unit: entry.unit })}</Text>
+      <Text style={styles.editorLabel}>{t("diet.portionLabel", { unit })}</Text>
       <TextInput
-        accessibilityLabel={t("diet.portionA11y", { unit: entry.unit })}
+        accessibilityLabel={t("diet.portionA11y", { unit })}
+        editable={!saving}
         value={draft}
         onChangeText={onChange}
         keyboardType="decimal-pad"
@@ -423,10 +441,12 @@ function PortionEditor({
           {t("diet.portionInvalid")}
         </Text>
       ) : null}
+      {saveError && <Text accessibilityRole="alert" style={styles.statusError}>{t("diet.saveFailed")}</Text>}
       <View style={styles.editorActions}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("diet.savePortion")}
+          disabled={saving}
           onPress={onSave}
           style={({ pressed }) => [styles.save, pressed && styles.addFoodPressed]}
         >
@@ -435,6 +455,7 @@ function PortionEditor({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("diet.delete")}
+          disabled={saving}
           onPress={onDelete}
           style={({ pressed }) => [styles.secondary, pressed && styles.actionPressed]}
         >
@@ -443,6 +464,7 @@ function PortionEditor({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("common.close")}
+          disabled={saving}
           onPress={onClose}
           style={({ pressed }) => [styles.secondary, pressed && styles.actionPressed]}
         >

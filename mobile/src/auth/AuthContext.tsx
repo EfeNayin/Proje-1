@@ -23,6 +23,7 @@ import { programOffersStore } from "../coaching/programOffersSession";
 import { programPreparationStore } from "../coaching/programPreparationSession";
 import { receivedFeedbackStore } from "../coaching/receivedFeedbackSession";
 import { workoutFeedbackStore } from "../coaching/workoutFeedbackSession";
+import { forgetJournal, resetJournalSession } from "../nutrition/dietJournalSession";
 import { maintenanceDraft } from "../nutrition/maintenance";
 import { dailyCheckinStore } from "../readiness/dailyCheckinSession";
 import { nativeProviders } from "../social/nativeProviders";
@@ -71,6 +72,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resetAccountState: () => {
           coachingStore.reset();
           maintenanceDraft.reset();
+          resetJournalSession();
           athleteExerciseHistoryStore.reset();
           workoutFeedbackStore.reset();
           receivedFeedbackStore.reset();
@@ -121,10 +123,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // after another account signed in does nothing to that account.
   useEffect(() => {
     accountDeletionStore.setOnDeleted(async (epoch) => {
+      // Queue local erasure only for the confirmed deleted account. A device
+      // storage error must never prevent the session from being ended.
+      const cleanup = user?.id ? forgetJournal(user.id).catch(() => undefined) : undefined;
       await controller.accountDeleted(epoch);
+      await cleanup;
     });
     return () => accountDeletionStore.setOnDeleted(null);
-  }, [controller]);
+  }, [controller, user?.id]);
 
   // Restore the session on launch.
   useEffect(() => {

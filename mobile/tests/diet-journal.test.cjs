@@ -1,6 +1,3 @@
-// The food-record arithmetic (src/nutrition/dietJournal.ts), the shared record store, and
-// History > Diet. There is no food logging in the app yet, so every record here is test data
-// handed to the store the way a future logging flow would.
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { loadTs } = require('./support/load-ts.cjs');
@@ -50,38 +47,39 @@ test('only a positive, finite, bounded number is a portion', () => {
   assert.equal(math.parsePortion('1,5'), 1.5);
 });
 
-test('the store: a valid portion changes one record; an invalid one or an unknown id changes nothing; delete is per record', () => {
+test('the store: a valid portion changes one record; an invalid one or an unknown id changes nothing; delete is per record', async () => {
   const journal = store.createDietJournal();
   assert.equal(journal.getSnapshot().entries.length, 0, 'it starts empty: nothing is invented');
   journal.hydrate({ entries: [food('a', 'd1', 'A', OATS), food('b', 'd1', 'B', OATS), food('c', 'd2', 'C', OATS)] });
   let notifications = 0;
   const off = journal.subscribe(() => { notifications++; });
 
-  assert.equal(journal.updatePortion('a', '250'), true);
+  assert.equal(await journal.updatePortion('a', '250'), true);
   assert.deepEqual(h.plain(journal.getSnapshot().entries.map((e) => e.portion)), [250, 100, 100]);
   const before = journal.getSnapshot();
-  assert.equal(journal.updatePortion('a', '0'), false);
-  assert.equal(journal.updatePortion('a', '-3'), false);
-  assert.equal(journal.updatePortion('missing', '5'), false);
+  assert.equal(await journal.updatePortion('a', '0'), false);
+  assert.equal(await journal.updatePortion('a', '-3'), false);
+  assert.equal(await journal.updatePortion('missing', '5'), false);
   assert.equal(journal.getSnapshot(), before);
   assert.equal(notifications, 1);
 
-  journal.remove('b');
+  await journal.remove('b');
   assert.deepEqual(h.plain(journal.getSnapshot().entries.map((e) => e.id)), ['a', 'c']);
-  journal.remove('missing');
+  await journal.remove('missing');
   assert.equal(notifications, 2);
   off();
-  journal.remove('a');
+  await journal.remove('a');
   assert.equal(notifications, 2);
 });
 
 test('records are per account: asking for another account starts it empty', () => {
-  const first = store.dietJournalFor('u1');
+  const dietJournalFor = store.createJournalRegistry().forOwner;
+  const first = dietJournalFor('u1');
   first.hydrate({ entries: [food('a', 'd1', 'A', OATS)] });
-  assert.equal(store.dietJournalFor('u1'), first);
-  const second = store.dietJournalFor('u2');
+  assert.equal(dietJournalFor('u1'), first);
+  const second = dietJournalFor('u2');
   assert.equal(second.getSnapshot().entries.length, 0);
-  assert.equal(store.dietJournalFor('u1').getSnapshot().entries.length, 0, 'the earlier account is not kept around');
+  assert.equal(dietJournalFor('u1').getSnapshot().entries.length, 0, 'the earlier account is not kept around');
 });
 
 // ------------------------------------------------------------------- History > Diet
@@ -111,7 +109,7 @@ function historyWorld({ entries = [], targetSnapshots = {}, now = '2026-11-25T10
       '../lightTheme': { light },
       './DietSummaryCard': card,
       './dietJournal': math,
-      './dietJournalStore': { dietJournalFor: () => journal },
+      './dietJournalSession': { dietJournalFor: () => journal },
       './dietWeek': week,
     },
   }).DietHistory;
@@ -127,7 +125,7 @@ test('History > Diet with no records is an honest empty state: no cards, no zero
   assert.doesNotMatch(texts.join(' | '), /kcal|\b0\b|Left|Eaten/);
 });
 
-test('History > Diet lists days newest first from the same records, with each day\'s own totals and foods', () => {
+test('History > Diet lists days newest first from the same records, with each day\'s own totals and foods', async () => {
   const world = historyWorld({
     entries: [
       food('a', '2026-11-24', 'Oatmeal', OATS),
@@ -158,10 +156,10 @@ test('History > Diet lists days newest first from the same records, with each da
   assert.ok(flipped[1].includes('680') && flipped[0].includes('130'));
 
   // A portion change or a delete in the shared store shows up here.
-  world.journal.updatePortion('a', '200');
+  await world.journal.updatePortion('a', '200');
   tree = world.render();
   assert.ok(world.toggles(tree)[1] && h.texts(world.toggles(tree)[1]).includes('1060')); // 760 + 300
-  world.journal.remove('b');
+  await world.journal.remove('b');
   tree = world.render();
   assert.equal(world.toggles(tree).length, 1);
 });

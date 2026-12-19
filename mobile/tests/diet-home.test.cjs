@@ -177,7 +177,8 @@ function dietWorld({ user = { id: 'u1', timezone: 'Europe/Istanbul' }, now = '20
       '../../../src/nutrition/DietSummaryCard': summaryCardModule(state, i18n),
       '../../../src/nutrition/dietGoals': dietGoals,
       '../../../src/nutrition/dietJournal': journalMath,
-      '../../../src/nutrition/dietJournalStore': { dietJournalFor: () => journal },
+      '../../../src/nutrition/ManualFoodSheet': { ManualFoodSheet: 'ManualFoodSheet' },
+      '../../../src/nutrition/dietJournalSession': { dietJournalFor: () => journal },
       '../../../src/nutrition/dietWeek': week,
     },
   }).default;
@@ -560,17 +561,19 @@ test('the meal journal starts empty: no meal categories, no sample foods, and Ad
   assert.equal(order.filter((n) => n.type === 'Pressable').length, 8);
 });
 
-test('Add food only says food logging is not ready: it adds nothing and fakes no search', async () => {
+test('Add food opens a manual draft on the selected day, cancelling adds nothing', async () => {
   const world = dietWorld();
   let tree = await world.show();
-  world.button(tree, 'Add food').props.onPress();
-  assert.equal(world.alerts.length, 1);
-  assert.match(world.alerts[0][0], /isn't ready yet/);
-  assert.match(world.alerts[0][1], /Nothing was added/);
-  tree = world.render();
-  assert.equal(world.foodRows(tree).length, 0);
+  world.days(tree)[2].props.onPress();
+  world.button(world.render(), 'Add food').props.onPress();
+  assert.equal(world.alerts.length, 0);
+  const sheet = h.nodes(world.render()).find(n => n.type === 'ManualFoodSheet');
+  assert.equal(sheet.props.date, '2026-11-25');
+  assert.equal(sheet.props.journal, world.journal);
+  sheet.props.onClose();
   assert.equal(world.journal.getSnapshot().entries.length, 0);
 });
+
 
 // -------------------------------------------- Left / Eaten with real records
 
@@ -661,7 +664,7 @@ test('tapping a food opens portion editing; a valid portion scales that record a
   assert.equal(world.input(tree).props.value, '100');
 
   world.input(tree).props.onChangeText('50');
-  world.button(world.render(), 'Save portion').props.onPress();
+  await world.button(world.render(), 'Save portion').props.onPress();
   tree = world.render();
   assert.equal(world.button(tree, 'Save portion'), undefined, 'the editor closes after saving');
   // Provider kcal 380 per 100 g -> 190 at 50 g (the macros would suggest 205): scaled, not re-derived.
@@ -676,7 +679,7 @@ test('invalid, zero or negative portions are refused and change nothing; Close d
   world.foodRows(world.render())[0].props.onPress();
   for (const bad of ['0', '-5', '', 'abc', '1e3', '0,0', '999999']) {
     world.input(world.render()).props.onChangeText(bad);
-    world.button(world.render(), 'Save portion').props.onPress();
+    await world.button(world.render(), 'Save portion').props.onPress();
     assert.ok(h.texts(world.render()).includes('Enter a portion greater than zero.'), `"${bad}" is refused`);
     assert.equal(world.journal.getSnapshot().entries, before);
   }
@@ -690,7 +693,7 @@ test('Delete removes only the tapped record of that day; other records, other da
   const world = dietWorld({ entries: seeded() });
   let tree = await world.show();
   world.foodRows(tree)[1].props.onPress(); // the chicken
-  world.button(world.render(), 'Delete').props.onPress();
+  await world.button(world.render(), 'Delete').props.onPress();
   tree = world.render();
   assert.deepEqual(h.plain(world.foodRows(tree).map((r) => h.texts(r)[0])), ['Oatmeal']);
   assert.deepEqual(h.plain(world.journal.getSnapshot().entries.map((e) => e.id)), ['oats', 'other']);
@@ -699,7 +702,7 @@ test('Delete removes only the tapped record of that day; other records, other da
 
   // Deleting the last record of the day returns the card to targets only (nothing is "eaten").
   world.foodRows(tree)[0].props.onPress();
-  world.button(world.render(), 'Delete').props.onPress();
+  await world.button(world.render(), 'Delete').props.onPress();
   tree = world.render();
   assert.equal(world.toggles(tree).length, 0);
   assert.equal(world.journal.getSnapshot().entries.length, 1);

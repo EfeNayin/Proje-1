@@ -1,73 +1,104 @@
-/**
- * Holds the day-by-day food records the Diet screen and History > Diet both read, so that a
- * portion change or a deletion shows up in both from the one source.
- *
- * It is in-memory and starts EMPTY: the app has no food-logging backend, so nothing writes
- * records into it yet (`hydrate` is the seam for a future loader). There is one store per
- * signed-in account and only the newest account's is kept, so another account never sees the
- * previous one's records.
- */
-
 import type { DietGoals } from "./dietGoals";
 import { parsePortion, type DietEntry } from "./dietJournal";
 import type { CalendarDate } from "./dietWeek";
 
 export type DietJournalState = {
   entries: readonly DietEntry[];
-  /** The targets that applied on a day, only where one was recorded. */
   targetSnapshots: Readonly<Record<CalendarDate, DietGoals>>;
 };
 
-const EMPTY: DietJournalState = { entries: [], targetSnapshots: {} };
+export interface JournalStorage {
+  read(): Promise<DietJournalState | null>;
+  write(next: DietJournalState): Promise<void>;
+}
 
-export function createDietJournal() {
-  let state: DietJournalState = EMPTY;
+const EMPTY: DietJournalState = { entries: [], targetSnapshots: {} };
+type Status = "idle" | "loading" | "ready" | "failed";
+
+export function createDietJournal(storage?: JournalStorage) {
+  let state: DietJournalState & { status: Status; saving: boolean } = {
+    ...EMPTY, status: storage ? "idle" : "ready", saving: false,
+  };
   const listeners = new Set<() => void>();
-  const publish = (next: DietJournalState) => {
+  const publish = (next: typeof state) => {
     state = next;
     listeners.forEach((listener) => listener());
   };
+
+  // Only publish new food data after the durable write succeeds. On failure the
+  // previous snapshot stays visible and the caller retains the user's draft.
+  async function commit(next: DietJournalState) {
+    if (state.saving || state.status !== "ready") return false;
+    if (storage) {
+      publish({ ...state, saving: true });
+      try {
+        await storage.write(next);
+      } catch {
+        publish({ ...state, saving: false });
+        return false;
+      }
+    }
+    publish({ ...next, status: "ready", saving: false });
+    return true;
+  }
 
   return {
     getSnapshot: () => state,
     subscribe(listener: () => void) {
       listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
+      return () => { listeners.delete(listener); };
     },
-    /** Replaces everything with what a loader (or a test) provides. */
+    async load() {
+      if (!storage || state.status === "ready" || state.status === "loading") return;
+      publish({ ...state, status: "loading" });
+      try {
+        const data = await storage.read();
+        publish({ ...(data ?? EMPTY), status: "ready", saving: false });
+      } catch {
+        publish({ ...state, status: "failed" });
+      }
+    },
     hydrate(next: Partial<DietJournalState>) {
-      publish({ entries: next.entries ?? [], targetSnapshots: next.targetSnapshots ?? {} });
+      if (storage) throw new Error("Cannot replace a persistent journal");
+      publish({ ...state, entries: next.entries ?? [], targetSnapshots: next.targetSnapshots ?? {} });
     },
-    /**
-     * Sets one record's portion. The text must be a positive amount; otherwise nothing changes
-     * and false is returned.
-     */
-    updatePortion(id: string, portionText: string): boolean {
+    async add(entry: DietEntry, goals: DietGoals | null) {
+      if (state.entries.some((row) => row.id === entry.id)) return false;
+      const targetSnapshots = goals && !state.targetSnapshots[entry.date]
+        ? { ...state.targetSnapshots, [entry.date]: { ...goals } }
+        : state.targetSnapshots;
+      return commit({ entries: [...state.entries, entry], targetSnapshots });
+    },
+    async updatePortion(id: string, portionText: string) {
       const portion = parsePortion(portionText);
       if (portion === null || !state.entries.some((entry) => entry.id === id)) return false;
-      publish({
-        ...state,
+      return commit({
+        targetSnapshots: state.targetSnapshots,
         entries: state.entries.map((entry) => (entry.id === id ? { ...entry, portion } : entry)),
       });
-      return true;
     },
-    /** Removes only that record. */
-    remove(id: string) {
-      if (!state.entries.some((entry) => entry.id === id)) return;
-      publish({ ...state, entries: state.entries.filter((entry) => entry.id !== id) });
+    async remove(id: string) {
+      const row = state.entries.find((entry) => entry.id === id);
+      if (!row) return false;
+      const entries = state.entries.filter((entry) => entry.id !== id);
+      const targetSnapshots = { ...state.targetSnapshots };
+      if (!entries.some((entry) => entry.date === row.date)) delete targetSnapshots[row.date];
+      return commit({ entries, targetSnapshots });
     },
   };
 }
 
 export type DietJournal = ReturnType<typeof createDietJournal>;
 
-let current: { owner: string; journal: DietJournal } | null = null;
-
-/** The journal of this account; asking for another account starts it afresh and drops the old one. */
-export function dietJournalFor(owner: string | null): DietJournal {
-  const key = owner ?? "";
-  if (current === null || current.owner !== key) current = { owner: key, journal: createDietJournal() };
-  return current.journal;
+export function createJournalRegistry(storageFor?: (owner: string) => JournalStorage) {
+  let current: { owner: string | null; journal: DietJournal } | null = null;
+  return {
+    reset() { current = null; },
+    forOwner(owner: string | null) {
+      if (!current || current.owner !== owner) {
+        current = { owner, journal: createDietJournal(owner ? storageFor?.(owner) : undefined) };
+      }
+      return current.journal;
+    },
+  };
 }
