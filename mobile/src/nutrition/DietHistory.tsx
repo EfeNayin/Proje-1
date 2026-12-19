@@ -18,6 +18,7 @@ import {
   entryNutrients,
   formatAmount,
   displayEntry,
+  macroText,
   type DietEntry,
   type SummaryMode,
 } from "./dietJournal";
@@ -72,7 +73,10 @@ export function DietHistory() {
             />
             <View style={styles.foods}>
               {day.entries.map((entry, index) => {
-                const { name, detail } = displayEntry(entry, i18n);
+                const { name, detail: portion } = displayEntry(entry, i18n);
+                const detail = entry.meal
+                  ? [t(`diet.${entry.meal}`), portion, macroText(entryNutrients(entry), i18n)].join(" · ")
+                  : portion;
                 const kcal = formatAmount(entryNutrients(entry).calories);
                 return (
                   <View

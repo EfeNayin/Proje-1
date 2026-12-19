@@ -8,7 +8,7 @@ const { loadTs } = require('./support/load-ts.cjs');
 const food = loadTs('src/nutrition/manualFood.ts');
 const math = loadTs('src/nutrition/dietJournal.ts');
 const store = loadTs('src/nutrition/dietJournalStore.ts');
-const { light, lightMacro } = loadTs('src/lightTheme.ts');
+const { foodSheet } = require('./support/food-sheet.cjs');
 const day = '2026-12-05';
 const goals = { calories: 2000, protein: 100, carbs: 250, fat: 60 };
 const draft = { ...food.blankFood, name: 'Çilekli süt', unit: 'ml', portion: '250', calories: '60', protein: '3,5', carbs: '6', fat: '2' };
@@ -153,30 +153,21 @@ test('a missing device key cannot replace an existing journal with an empty one'
   assert.equal(await locked.add(example('b'), null), false);
 });
 
-function sheet(journal, lang = 'tr') {
-  const hooks = h.createHooks();
-  const i18n = loadTs('src/i18n/core.ts').translatorFor(lang);
+function sheet(journal, lang = 'tr', editing) {
   let closed = 0;
-  let id = 0;
-  const screen = h.loadFile('src/nutrition/ManualFoodSheet.tsx', {
-    globals: { React: { createElement: h.createElement }, Intl },
-    modules: {
-      react: hooks.hooks, 'react-native': h.reactNative(), '@expo/vector-icons': { Ionicons: 'Icon' },
-      'react-native-safe-area-context': { SafeAreaView: 'SafeAreaView' },
-      'expo-crypto': { randomUUID: () => 'new' + (++id) },
-      '../i18n': { useI18n: () => i18n }, '../lightTheme': { light, lightMacro },
-      './dietJournal': math, './dietWeek': loadTs('src/nutrition/dietWeek.ts'), './manualFood': food,
-    },
-  }).ManualFoodSheet;
-  const render = () => h.expand(hooks.render(screen, { date: day, journal, timeZone: 'Europe/Istanbul', goals, onClose: () => closed++ }));
-  const field = name => h.byLabel(render(), name).props;
-  return { render, field, type: (name, value) => field(name).onChangeText(value), closed: () => closed };
+  let notice;
+  const ui = foodSheet({
+    date: day, journal, editing, timeZone: 'Europe/Istanbul', goals,
+    onClose: () => closed++, onSaved: n => { notice = n; closed++; },
+  }, lang);
+  return { ...ui, closed: () => closed, notice: () => notice };
 }
 
 test('Turkish manual sheet scales an ml label, opens on selected date, and guards double submit', async () => {
   const journal = store.createDietJournal();
   const ui = sheet(journal);
-  assert.equal(ui.field('Günlüğe ekle').disabled, true);
+  ui.tap('Manuel');
+  assert.equal(ui.field('Makro veya kalori gir').disabled, true);
   ui.type('Yemek adı (isteğe bağlı)', 'Süt');
   ui.field('Etiketten gir').onPress();
   ui.field('100 ml').onPress();
@@ -204,8 +195,130 @@ test('English sheet supports 0 kcal and recent selection requires confirmation',
   assert.equal(ui.field('Amount consumed (ml)').value, '250');
   assert.equal(journal.getSnapshot().entries.length, 1);
   ui.field('What I ate').onPress();
+  ui.tap('Enter manually');
+  ui.type('Food name (optional)', '');
   ui.type('Calories (kcal)', '0');
   await ui.field('Add to journal · 0 kcal').onPress();
   assert.equal(journal.getSnapshot().entries[1].base.calories, 0);
   assert.equal(journal.getSnapshot().entries[1].name, '');
+});
+
+test('quick macros require all values, support a manual override and show the live daily impact', async () => {
+  const journal = store.createDietJournal();
+  await journal.add(example('existing'), goals);
+  const ui = sheet(journal);
+  ui.tap('Sadece makro');
+  ui.tap('Akşam');
+  ui.type('Protein', '42');
+  ui.type('Karbonhidrat', '30');
+  assert.equal(ui.field('Makro veya kalori gir').disabled, true);
+  ui.type('Yağ', '24');
+  assert.ok(ui.field('Günlüğe ekle · 504 kcal'));
+  assert.ok(h.texts(ui.render()).includes('654 / 2000 kcal'));
+  ui.tap('Elle gir');
+  ui.type('Kalori (kcal)', '1200');
+  assert.ok(h.texts(ui.render()).some(text => text.includes('504 kcal. Birimleri')));
+  ui.type('Kalori (kcal)', '520');
+  await ui.tap('Günlüğe ekle · 520 kcal');
+  const row = journal.getSnapshot().entries[1];
+  assert.equal(row.meal, 'dinner');
+  assert.equal(row.base.calories, 520);
+  assert.equal(row.estimated, undefined);
+  assert.ok(await ui.notice().undo());
+  assert.equal(journal.getSnapshot().entries.length, 1);
+});
+
+test('edit updates all values without double counting and copy creates a distinct next-day snapshot', async () => {
+  const journal = store.createDietJournal();
+  const row = { ...example('a'), meal: 'breakfast' };
+  await journal.add(row, goals);
+  const ui = sheet(journal, 'en', row);
+  ui.tap('Lunch');
+  ui.type('Calories (kcal)', '70');
+  ui.type('Protein', '6');
+  ui.type('Food name (optional)', 'Latte');
+  assert.ok(h.texts(ui.render()).includes('175 / 2000 kcal'));
+  await ui.tap('Save changes · 175 kcal');
+  const [edited] = journal.getSnapshot().entries;
+  assert.equal(edited.id, 'a');
+  assert.equal(edited.name, 'Latte');
+  assert.equal(edited.meal, 'lunch');
+  assert.equal(edited.base.protein, 6);
+  const edit = sheet(journal, 'en', edited);
+  await edit.tap('Copy to next day');
+  const copied = journal.getSnapshot().entries[1];
+  assert.equal(copied.date, '2026-12-06');
+  assert.notEqual(copied.id, 'a');
+  assert.equal(copied.base.calories, 70);
+  assert.equal(await ui.notice().undo(), false);
+  assert.ok(await edit.notice().undo());
+  assert.equal(journal.getSnapshot().entries.length, 1);
+});
+
+test('personal list, details and favorites survive reload and a deleted journal row; Turkish search and instant plus', async () => {
+  const d = device();
+  const journal = await d.open('efe');
+  const ui = sheet(journal);
+  ui.tap('Manuel');
+  ui.type('Yemek adı (isteğe bağlı)', 'Iğdır köftesi');
+  ui.type('Protein', '20');
+  ui.type('Karbonhidrat', '5');
+  ui.type('Yağ', '10');
+  ui.tap('Lif, şeker, doymuş yağ, tuz');
+  ui.type('Tuz', '1,2');
+  ui.tap('Yiyeceklerime kaydet');
+  await ui.tap('Günlüğe ekle · 190 kcal');
+  const saved = journal.getSnapshot().entries[0];
+  assert.equal(saved.estimated, true);
+  assert.equal(saved.extras.salt, 1.2);
+  const hub = sheet(journal);
+  await hub.tap('Favori · Iğdır köftesi');
+  await journal.remove(saved.id);
+  const restored = await d.open('efe');
+  const fresh = sheet(restored);
+  fresh.tap('Favoriler');
+  assert.ok(h.texts(fresh.render()).includes('Iğdır köftesi'));
+  fresh.tap('Yiyeceklerim');
+  assert.ok(h.texts(fresh.render()).includes('Iğdır köftesi'));
+  fresh.type('Yiyeceklerimde ara', 'IGDIR kof');
+  fresh.tap('Öğün seç');
+  fresh.tap('Öğle');
+  await fresh.tap('Iğdır köftesi ekle');
+  const [row] = restored.getSnapshot().entries;
+  assert.equal(row.meal, 'lunch');
+  assert.equal(row.extras.salt, 1.2);
+  assert.ok(await fresh.notice().undo());
+  assert.equal(restored.getSnapshot().entries.length, 0);
+  assert.ok(restored.getSnapshot().library[0].favorite);
+});
+
+test('repeat adds only the chosen previous-day meal in a single write and undo removes the whole batch', async () => {
+  const rows = ['lunch', 'lunch', 'dinner'].map((meal, i) => ({ ...example(String(i)), date: '2026-12-04', meal }));
+  let writes = 0;
+  const journal = store.createDietJournal({
+    async read() { return { entries: rows, targetSnapshots: {} }; }, // previous app format
+    async write() { writes++; },
+  });
+  await journal.load();
+  const ui = sheet(journal);
+  ui.tap('Öğün seç');
+  ui.tap('Öğle');
+  const repeat = h.nodes(ui.render()).find(n => n.type === 'Pressable' && h.texts(n).includes('Önceki günden ekle · Öğle'));
+  await repeat.props.onPress();
+  assert.equal(writes, 1);
+  assert.equal(journal.getSnapshot().entries.length, 5);
+  const added = math.entriesOn(journal.getSnapshot().entries, day);
+  assert.equal(added.length, 2);
+  assert.equal(math.dayTotals(added).calories, 300);
+  assert.ok(added.every(row => row.meal === 'lunch'));
+  assert.ok(await ui.notice().undo());
+  assert.equal(journal.getSnapshot().entries.length, 3);
+  assert.equal(writes, 2);
+});
+
+test('automatic estimates never override a label, and meal defaults follow the clock', () => {
+  assert.equal(food.previewFood(draft, true).base.calories, 60);
+  assert.equal(food.previewFood({ ...draft, fiber: '-1' }, false), null);
+  assert.equal(food.previewFood({ ...draft, unit: 'serving', fat: '' }, true), null);
+  assert.deepEqual(['07:59','12:00','19:30','23:30'].map(t => math.mealAt(t)), ['breakfast','lunch','dinner','snack']);
 });

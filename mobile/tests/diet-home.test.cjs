@@ -11,6 +11,7 @@ const h = require('./support/screen-harness.cjs');
 const week = loadTs('src/nutrition/dietWeek.ts');
 const dietGoals = loadTs('src/nutrition/dietGoals.ts');
 const journalMath = loadTs('src/nutrition/dietJournal.ts');
+const { foodSheet } = require('./support/food-sheet.cjs');
 const { createDietJournal } = loadTs('src/nutrition/dietJournalStore.ts');
 const { light, lightMacro } = loadTs('src/lightTheme.ts');
 
@@ -207,7 +208,7 @@ function dietWorld({ user = { id: 'u1', timezone: 'Europe/Istanbul' }, now = '20
     action: (tree) => h.nodes(world.header(tree).props.trailing).find((n) => n.type === 'Pressable'),
     /** The toggle: the one Pressable that switches Left and Eaten. */
     toggles: (tree) => h.nodes(tree).filter((n) => n.type === 'Pressable' && /^Switches /.test(n.props.accessibilityHint ?? '')),
-    foodRows: (tree) => h.nodes(tree).filter((n) => n.type === 'Pressable' && n.props.accessibilityHint === 'Edit portion or delete'),
+    foodRows: (tree) => h.nodes(tree).filter((n) => n.type === 'Pressable' && n.props.accessibilityHint === 'Edit, copy or delete food'),
     button: (tree, label) => h.byLabel(tree, label),
     input: (tree) => h.nodes(tree).find((n) => n.type === 'TextInput'),
     cardTexts: (tree) => h.texts(world.toggles(tree)[0]),
@@ -654,21 +655,24 @@ test('Left is unknown (a dash), not zero, when the target is missing; Eaten stil
   assert.ok(!texts.includes('—'));
 });
 
+function editor(world) {
+  return foodSheet(h.nodes(world.render()).find(node => node.type === 'ManualFoodSheet').props);
+}
+
 test('tapping a food opens portion editing; a valid portion scales that record and the shared totals, source kcal is not re-derived', async () => {
   const world = dietWorld({ entries: seeded() });
   let tree = await world.show();
-  assert.equal(world.button(tree, 'Save portion'), undefined);
+  assert.equal(h.nodes(tree).find(n => n.type === 'ManualFoodSheet'), undefined);
   world.foodRows(tree)[0].props.onPress();
+  const ui = editor(world);
+  assert.ok(ui.field('Save changes · 380 kcal') && ui.field('Delete'));
+  assert.equal(ui.field('Amount consumed (g)').value, '100');
+  ui.type('Amount consumed (g)', '50');
+  await ui.tap('Save changes · 190 kcal');
   tree = world.render();
-  assert.ok(world.button(tree, 'Save portion') && world.button(tree, 'Delete'));
-  assert.equal(world.input(tree).props.value, '100');
-
-  world.input(tree).props.onChangeText('50');
-  await world.button(world.render(), 'Save portion').props.onPress();
-  tree = world.render();
-  assert.equal(world.button(tree, 'Save portion'), undefined, 'the editor closes after saving');
+  assert.equal(h.nodes(tree).find(n => n.type === 'ManualFoodSheet'), undefined, 'the editor closes after saving');
   // Provider kcal 380 per 100 g -> 190 at 50 g (the macros would suggest 205): scaled, not re-derived.
-  assert.equal(h.plain(world.foodRows(tree).map((r) => h.texts(r).join('|')))[0], 'Oatmeal|50 g · 08:30|190 kcal');
+  assert.equal(h.plain(world.foodRows(tree).map((r) => h.texts(r).join('|')))[0], 'Oatmeal|Manual|50 g · 08:30 · 10P  30C  5F|190 kcal');
   assert.ok(world.cardTexts(tree).includes('1880')); // 2400 - (190 + 330)
 });
 
@@ -677,15 +681,16 @@ test('invalid, zero or negative portions are refused and change nothing; Close d
   await world.show();
   const before = world.journal.getSnapshot().entries;
   world.foodRows(world.render())[0].props.onPress();
+  const ui = editor(world);
   for (const bad of ['0', '-5', '', 'abc', '1e3', '0,0', '999999']) {
-    world.input(world.render()).props.onChangeText(bad);
-    await world.button(world.render(), 'Save portion').props.onPress();
-    assert.ok(h.texts(world.render()).includes('Enter a portion greater than zero.'), `"${bad}" is refused`);
+    ui.type('Amount consumed (g)', bad);
+    assert.equal(ui.field('Save changes').disabled, true);
+    await ui.tap('Save changes');
     assert.equal(world.journal.getSnapshot().entries, before);
   }
-  world.input(world.render()).props.onChangeText('75');
-  world.button(world.render(), 'Close').props.onPress();
-  assert.equal(world.button(world.render(), 'Save portion'), undefined);
+  ui.type('Amount consumed (g)', '75');
+  ui.tap('Close');
+  assert.equal(h.nodes(world.render()).find(n => n.type === 'ManualFoodSheet'), undefined);
   assert.equal(world.journal.getSnapshot().entries, before, 'closing never saves');
 });
 
@@ -693,7 +698,7 @@ test('Delete removes only the tapped record of that day; other records, other da
   const world = dietWorld({ entries: seeded() });
   let tree = await world.show();
   world.foodRows(tree)[1].props.onPress(); // the chicken
-  await world.button(world.render(), 'Delete').props.onPress();
+  await editor(world).tap('Delete');
   tree = world.render();
   assert.deepEqual(h.plain(world.foodRows(tree).map((r) => h.texts(r)[0])), ['Oatmeal']);
   assert.deepEqual(h.plain(world.journal.getSnapshot().entries.map((e) => e.id)), ['oats', 'other']);
@@ -702,7 +707,7 @@ test('Delete removes only the tapped record of that day; other records, other da
 
   // Deleting the last record of the day returns the card to targets only (nothing is "eaten").
   world.foodRows(tree)[0].props.onPress();
-  await world.button(world.render(), 'Delete').props.onPress();
+  await editor(world).tap('Delete');
   tree = world.render();
   assert.equal(world.toggles(tree).length, 0);
   assert.equal(world.journal.getSnapshot().entries.length, 1);
@@ -733,4 +738,23 @@ test('Diet uses the light tokens and the existing icon library only, with no new
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   assert.ok(!Object.keys(pkg.dependencies).some((name) => /fatsecret|camera|barcode|svg/i.test(name)));
   assert.deepEqual(Object.keys(lightMacro), ['protein', 'carbs', 'fat']);
+});
+
+test('only populated meals render and a deletion can be undone for five seconds', async () => {
+  const world = dietWorld({ entries: seeded().map(entry => ({ ...entry, meal: 'lunch' })) });
+  let tree = await world.show();
+  assert.ok(h.texts(tree).includes('Lunch'));
+  assert.ok(!h.texts(tree).includes('Dinner'));
+  world.foodRows(tree)[0].props.onPress();
+  await editor(world).tap('Delete');
+  tree = world.render();
+  assert.equal(world.foodRows(tree).length, 1);
+  await world.button(tree, 'Undo').props.onPress();
+  tree = world.render();
+  assert.equal(world.foodRows(tree).length, 2);
+  world.foodRows(tree)[0].props.onPress();
+  await editor(world).tap('Delete');
+  assert.ok(world.button(world.render(), 'Undo'));
+  world.advanceTo('2026-11-23T10:00:05Z');
+  assert.equal(world.button(world.render(), 'Undo'), undefined);
 });

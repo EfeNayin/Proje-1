@@ -3,12 +3,12 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   ActivityIndicator,
+  Alert,
   AppState,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 
@@ -29,13 +29,13 @@ import {
   entriesOn,
   entryNutrients,
   formatAmount,
-  formatPortion,
-  parsePortion,
+  macroText,
+  mealGroups,
   type DietEntry,
   type SummaryMode,
 } from "../../../src/nutrition/dietJournal";
 import { dietJournalFor } from "../../../src/nutrition/dietJournalSession";
-import { ManualFoodSheet } from "../../../src/nutrition/ManualFoodSheet";
+import { ManualFoodSheet, type JournalNotice } from "../../../src/nutrition/ManualFoodSheet";
 import {
   calendarDateIn,
   formatLong,
@@ -64,8 +64,13 @@ export default function DietScreen() {
   const journal = dietJournalFor(userId);
   const { entries, status, saving, targetSnapshots } = useSyncExternalStore(journal.subscribe, journal.getSnapshot);
   useEffect(() => { void journal.load(); }, [journal]);
-  const [adding, setAdding] = useState<{ owner: string; date: CalendarDate } | null>(null);
-  const [saveError, setSaveError] = useState(false);
+  const [adding, setAdding] = useState<{ owner: string; date: CalendarDate; editing?: DietEntry } | null>(null);
+  const [notice, setNotice] = useState<(JournalNotice & { owner: string }) | null>(null);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
 
   const [now, setNow] = useState(() => new Date());
   const today = calendarDateIn(now, timeZone);
@@ -76,10 +81,6 @@ export default function DietScreen() {
 
   // Left is the default. One value for all four numbers; not remembered anywhere.
   const [mode, setMode] = useState<SummaryMode>("left");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [draftInvalid, setDraftInvalid] = useState(false);
-
   const navigatingRef = useRef(false);
 
   // The signed-in account's zone, read by the clock checks below without restarting them.
@@ -140,33 +141,10 @@ export default function DietScreen() {
   const goalsAction = goals !== null && !hasAnyGoal(goals) ? t("diet.setGoals") : t("diet.targets");
 
   const dayEntries = entriesOn(entries, selected);
-  const editing = dayEntries.find((entry) => entry.id === editingId) ?? null;
-
-  const openEntry = (entry: DietEntry) => {
-    if (editing?.id === entry.id) {
-      setEditingId(null);
-      return;
-    }
-    setSaveError(false);
-    setEditingId(entry.id);
-    setDraft(formatPortion(entry.portion));
-    setDraftInvalid(false);
-  };
-  const changeEntry = async (remove: boolean) => {
-    if (editing === null || journal.getSnapshot().saving) return;
-    if (!remove && parsePortion(draft) === null) {
-      setDraftInvalid(true);
-      return;
-    }
-    setSaveError(false);
-    const ok = remove ? await journal.remove(editing.id) : await journal.updatePortion(editing.id, draft);
-    if (ok) setEditingId(null);
-    else setSaveError(true);
-  };
-  const addFood = () => {
+  const showSheet = (editing?: DietEntry) => {
     if (!userId || status !== "ready" || saving) return;
-    setEditingId(null);
-    setAdding({ owner: userId, date: selected });
+    setNotice(null);
+    setAdding({ owner: userId, date: selected, editing });
   };
 
   return (
@@ -192,7 +170,7 @@ export default function DietScreen() {
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
-        <WeekSelector days={week} selected={selected} onSelect={(date) => { setEditingId(null); setPicked(date); }} />
+        <WeekSelector days={week} selected={selected} onSelect={setPicked} />
 
         <GoalsStatus
           loading={loading}
@@ -225,50 +203,63 @@ export default function DietScreen() {
           ) : dayEntries.length === 0 ? (
             <Text style={styles.journalEmpty}>{t("diet.journalEmpty")}</Text>
           ) : (
-            dayEntries.map((entry, index) => (
-              <View key={entry.id} style={index > 0 && styles.entryDivider}>
-                <JournalEntry
-                  entry={entry}
-                  open={editing?.id === entry.id}
-                  onPress={() => openEntry(entry)}
-                />
-                {editing?.id === entry.id ? (
-                  <PortionEditor
-                    entry={entry}
-                    draft={draft}
-                    invalid={draftInvalid}
-                    onChange={(text) => {
-                      setDraft(text);
-                      setDraftInvalid(false);
-                    }}
-                    saving={saving}
-                    saveError={saveError}
-                    onSave={() => changeEntry(false)}
-                    onDelete={() => changeEntry(true)}
-                    onClose={() => setEditingId(null)}
-                  />
-                ) : null}
-              </View>
-            ))
+            mealGroups(dayEntries).map(({ meal, rows }) => {
+              const totals = dayTotals(rows);
+              return (
+                <View key={meal ?? "legacy"}>
+                  {meal && (
+                    <View style={styles.group}>
+                      <Text style={styles.groupName}>{t(`diet.${meal}`)}</Text>
+                      <Text style={styles.caption}>{formatAmount(totals.calories)} kcal · {formatAmount(totals.protein)}P</Text>
+                    </View>
+                  )}
+                  {rows.map((entry, index) => (
+                    <View key={entry.id} style={[index > 0 && styles.entryDivider,
+                      notice?.owner === userId && notice?.highlight === entry.id && styles.highlight]}>
+                      <JournalEntry entry={entry} onPress={() => showSheet(entry)} />
+                    </View>
+                  ))}
+                </View>
+              );
+            })
           )}
         </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("diet.addFood")}
           disabled={status !== "ready" || !userId || saving}
-          onPress={addFood}
+          onPress={() => showSheet()}
           style={({ pressed }) => [styles.addFood, pressed && styles.addFoodPressed]}
         >
           <Ionicons name="add" size={20} color={light.onPrimary} />
           <Text style={styles.addFoodText}>{t("diet.addFood")}</Text>
         </Pressable>
       </ScrollView>
+      {notice && notice.owner === userId && (
+        <View style={styles.toast}>
+          <Ionicons name="checkmark-circle" color={light.onPrimary} size={21} />
+          <Text accessibilityLiveRegion="polite" style={styles.toastText}>{notice.message}</Text>
+          <Pressable accessibilityRole="button" accessibilityLabel={t("diet.undo")} disabled={saving}
+            style={styles.undo} onPress={async () => {
+              const ok = await notice.undo();
+              setNotice(null);
+              if (!ok) Alert.alert(t("diet.saveFailed"));
+            }}>
+            <Text style={styles.undoText}>{t("diet.undo")}</Text>
+          </Pressable>
+        </View>
+      )}
       {adding && adding.owner === userId ? (
         <ManualFoodSheet
           date={adding.date}
           timeZone={timeZone}
           journal={journal}
           goals={error ? null : goals}
+          editing={adding.editing}
+          onSaved={(result) => {
+            setAdding(null);
+            setNotice({ ...result, owner: adding.owner });
+          }}
           onClose={() => setAdding(null)}
         />
       ) : null}
@@ -371,107 +362,34 @@ function GoalsStatus({
 /** One food: its name, portion and time, and its OWN kcal (never the day's remainder). */
 function JournalEntry({
   entry,
-  open,
   onPress,
 }: {
   entry: DietEntry;
-  open: boolean;
   onPress: () => void;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
   const { name, detail } = displayEntry(entry, i18n);
-  const kcal = formatAmount(entryNutrients(entry).calories);
+  const values = entryNutrients(entry);
+  const kcal = formatAmount(values.calories);
+  const subtitle = entry.meal ? detail + " · " + macroText(values, i18n) : detail;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("diet.entryA11y", { name, detail, kcal })}
+      accessibilityLabel={t("diet.entryA11y", { name, detail: subtitle, kcal })}
       accessibilityHint={t("diet.entryHint")}
-      accessibilityState={{ expanded: open }}
       onPress={onPress}
       style={({ pressed }) => [styles.entry, pressed && styles.actionPressed]}
     >
       <View style={styles.entryMain}>
-        <Text style={styles.entryName}>{name}</Text>
-        <Text style={styles.caption}>{detail}</Text>
+        <View style={styles.nameRow}>
+          <Text style={styles.entryName}>{name}</Text>
+          {!!entry.meal && !!entry.name && <Text style={styles.badge}>{t("diet.manualTag")}</Text>}
+        </View>
+        <Text style={styles.caption}>{subtitle}</Text>
       </View>
       <Text style={styles.entryKcal}>{kcal} kcal</Text>
     </Pressable>
-  );
-}
-
-function PortionEditor({
-  entry,
-  draft,
-  invalid,
-  saving,
-  saveError,
-  onChange,
-  onSave,
-  onDelete,
-  onClose,
-}: {
-  entry: DietEntry;
-  draft: string;
-  invalid: boolean;
-  saving: boolean;
-  saveError: boolean;
-  onChange: (text: string) => void;
-  onSave: () => void;
-  onDelete: () => void;
-  onClose: () => void;
-}) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const { unit } = displayEntry(entry, i18n);
-  return (
-    <View style={styles.editor}>
-      <Text style={styles.editorLabel}>{t("diet.portionLabel", { unit })}</Text>
-      <TextInput
-        accessibilityLabel={t("diet.portionA11y", { unit })}
-        editable={!saving}
-        value={draft}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        selectTextOnFocus
-        style={[styles.input, invalid && styles.inputInvalid]}
-      />
-      {invalid ? (
-        <Text accessibilityRole="alert" style={styles.statusError}>
-          {t("diet.portionInvalid")}
-        </Text>
-      ) : null}
-      {saveError && <Text accessibilityRole="alert" style={styles.statusError}>{t("diet.saveFailed")}</Text>}
-      <View style={styles.editorActions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("diet.savePortion")}
-          disabled={saving}
-          onPress={onSave}
-          style={({ pressed }) => [styles.save, pressed && styles.addFoodPressed]}
-        >
-          <Text style={styles.saveText}>{t("diet.savePortion")}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("diet.delete")}
-          disabled={saving}
-          onPress={onDelete}
-          style={({ pressed }) => [styles.secondary, pressed && styles.actionPressed]}
-        >
-          <Text style={styles.deleteText}>{t("diet.delete")}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("common.close")}
-          disabled={saving}
-          onPress={onClose}
-          style={({ pressed }) => [styles.secondary, pressed && styles.actionPressed]}
-        >
-          <Text style={styles.actionText}>{t("common.close")}</Text>
-        </Pressable>
-      </View>
-    </View>
   );
 }
 
@@ -525,7 +443,7 @@ const styles = StyleSheet.create({
   statusError: { color: light.danger, fontSize: 13, flexShrink: 1 },
   retry: { minHeight: MIN_TOUCH, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12 },
 
-  // The journal: an empty white area that foods pile up in as a flat list.
+  // Only populated meals have a header. Older, unassigned rows remain editable.
   journal: { backgroundColor: light.surface, borderRadius: 28, minHeight: 140, overflow: "hidden" },
   journalEmpty: { color: light.textSecondary, fontSize: 14, padding: 20 },
   entryDivider: { borderTopColor: light.separator, borderTopWidth: StyleSheet.hairlineWidth },
@@ -538,32 +456,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   entryMain: { flex: 1, rowGap: 2 },
-  entryName: { color: light.text, fontSize: 16, fontWeight: "600" },
+  entryName: { flexShrink: 1, color: light.text, fontSize: 16, fontWeight: "600" },
   entryKcal: { color: light.text, fontSize: 15, fontWeight: "600" },
-  editor: { paddingHorizontal: 20, paddingBottom: 16, rowGap: 8 },
-  editorLabel: { color: light.textSecondary, fontSize: 13, fontWeight: "500" },
-  input: {
-    minHeight: MIN_TOUCH,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: light.separator,
-    backgroundColor: light.background,
-    paddingHorizontal: 12,
-    color: light.text,
-    fontSize: 16,
-  },
-  inputInvalid: { borderColor: light.danger },
-  editorActions: { flexDirection: "row", flexWrap: "wrap", columnGap: 8, rowGap: 8 },
-  save: {
-    minHeight: MIN_TOUCH,
-    justifyContent: "center",
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: light.primary,
-  },
-  saveText: { color: light.onPrimary, fontSize: 15, fontWeight: "600" },
-  secondary: { minHeight: MIN_TOUCH, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12 },
-  deleteText: { color: light.danger, fontSize: 15, fontWeight: "600" },
+  group: { flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 6, alignItems: "center",
+    paddingHorizontal: 20, paddingTop: 16, paddingBottom: 6 },
+  groupName: { color: light.textSecondary, fontWeight: "600", fontSize: 14 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  badge: { fontSize: 11, color: light.textSecondary, borderRadius: 6, overflow: "hidden", backgroundColor: light.background, paddingHorizontal: 6, paddingVertical: 2 },
+  highlight: { backgroundColor: light.foodHighlight },
+  toast: { position: "absolute", bottom: 116, left: 16, right: 16, backgroundColor: light.primary,
+    flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 18, paddingLeft: 16, paddingRight: 6, paddingVertical: 5 },
+  toastText: { flex: 1, color: light.onPrimary, fontSize: 15 },
+  undo: { minHeight: MIN_TOUCH, justifyContent: "center", paddingHorizontal: 12 },
+  undoText: { color: light.onPrimary, fontSize: 15, fontWeight: "700", textDecorationLine: "underline" },
 
   addFood: {
     minHeight: 52,

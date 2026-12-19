@@ -2,239 +2,242 @@ import { Ionicons } from "@expo/vector-icons";
 import { randomUUID } from "expo-crypto";
 import { useRef, useState } from "react";
 import {
-  KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { useI18n } from "../i18n";
-import { light, lightMacro } from "../lightTheme";
+import { light } from "../lightTheme";
 import type { DietGoals } from "./dietGoals";
-import { displayEntry, entryNutrients, formatAmount, type DietEntry } from "./dietJournal";
+import { dayTotals, entriesOn, entryNutrients, formatAmount, mealAt, type DietEntry, type Meal } from "./dietJournal";
 import type { DietJournal } from "./dietJournalStore";
-import { calendarDateIn, formatLong } from "./dietWeek";
-import { blankFood, draftFromEntry, parseFood, recentFoods, type FoodDraft } from "./manualFood";
+import { addDays, calendarDateIn, formatMealContext } from "./dietWeek";
+import { FoodForm, MealChoices, TargetPreview } from "./FoodForm";
+import { FoodHub } from "./FoodHub";
+import { blankFood, draftFromEntry, macroCalories, previewFood, type FoodDraft } from "./manualFood";
 
-const macros = ["protein", "carbs", "fat"] as const;
+export type JournalNotice = {
+  message: string;
+  undo: () => Promise<boolean>;
+  highlight?: string;
+};
 
 type Props = {
   date: string;
   timeZone: string | null;
   journal: DietJournal;
   goals: DietGoals | null;
+  editing?: DietEntry;
   onClose: () => void;
+  onSaved: (notice: JournalNotice) => void;
 };
 
-export function ManualFoodSheet({ date, timeZone, journal, goals, onClose }: Props) {
+function clock(now: Date, zone: string | null) {
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone ?? undefined, hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+    }).format(now);
+  } catch {
+    return String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
+  }
+}
+
+function drafts(entry?: DietEntry) {
+  const value = entry ? draftFromEntry(entry) : null;
+  const label: FoodDraft = { ...blankFood, unit: "g", portion: "", name: entry?.name ?? "" };
+  const total: FoodDraft = { ...blankFood, name: entry?.name ?? "" };
+  const byLabel = !!value && value.unit !== "serving";
+  return {
+    byLabel, label: byLabel ? value : label, total: !byLabel && value ? value : total,
+    automatic: !entry || byLabel || !!entry.estimated,
+    servings: !!entry && !byLabel,
+  };
+}
+
+export function ManualFoodSheet({ date, timeZone, journal, goals, editing, onClose, onSaved }: Props) {
   const i18n = useI18n();
   const { t } = i18n;
-  const [total, setTotal] = useState(blankFood);
-  const [label, setLabel] = useState<FoodDraft>({ ...blankFood, unit: "g", portion: "" });
-  const [fromLabel, setFromLabel] = useState(false);
-  const [reusedServing, setReusedServing] = useState(false);
+  const [page, setPage] = useState<"hub" | "manual" | "quick">(editing ? "manual" : "hub");
+  const [meal, setMeal] = useState<Meal>(() => editing?.meal ?? mealAt(editing?.time ?? clock(new Date(), timeZone)));
+  const [choosing, setChoosing] = useState(false);
+  const [form, setForm] = useState(() => drafts(editing));
+  const [details, setDetails] = useState(!!editing?.extras);
+  const [saveFood, setSaveFood] = useState(false);
   const [failed, setFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const locked = useRef(false);
-  const scroll = useRef<ScrollView>(null);
-  const draft = fromLabel ? label : total;
-  const update = (change: Partial<FoodDraft>) => {
-    setFailed(false);
-    if (change.name !== undefined) {
-      setTotal({ ...total, name: change.name });
-      setLabel({ ...label, name: change.name });
-    } else {
-      (fromLabel ? setLabel : setTotal)({ ...draft, ...change });
-    }
-  };
-  const food = parseFood(draft);
+  const hub = page === "hub";
+  const quick = page === "quick";
+  const data = journal.getSnapshot();
+  const today = calendarDateIn(new Date(), timeZone);
+  const draft = form.byLabel ? form.label : form.total;
+  const auto = !form.byLabel && form.automatic;
+  const food = previewFood(draft, auto);
   const values = food && entryNutrients(food);
-  const recent = recentFoods(journal.getSnapshot().entries);
-  const showPortion = fromLabel || reusedServing;
-  const incomplete = !draft.calories.trim() || !draft.portion.trim();
-  const submitText = saving ? t("diet.saving") : t("diet.addToJournal") +
-    (values ? " · " + formatAmount(values.calories) + " kcal" : "");
+  const canSave = !!food && (!saveFood || !!food.name);
+  const incomplete = !draft.portion.trim() || (auto
+    ? [draft.protein, draft.carbs, draft.fat].some(value => !value.trim())
+    : !draft.calories.trim());
+  const title = t(hub ? "diet.addFood" : editing ? "diet.editFood" : quick ? "diet.quick" : "diet.manualTitle");
+  const button = saving ? t("diet.saving") : !food && auto ? t("diet.enter") :
+    t(editing ? "diet.saveFood" : "diet.addToJournal") + (values ? " · " + formatAmount(values.calories) + " kcal" : "");
+  const rows = entriesOn(data.entries, date);
+  const projected = food
+    ? dayTotals([...rows.filter(row => row.id !== editing?.id), { ...food, date, time: null, id: "preview" }])
+    : dayTotals(rows);
 
-  function reuse(entry: DietEntry) {
-    scroll.current?.scrollTo({ y: 0, animated: true });
-    const next = draftFromEntry(entry);
-    const byLabel = next.unit !== "serving";
-    setFromLabel(byLabel);
-    if (!byLabel) setReusedServing(true);
-    (byLabel ? setLabel : setTotal)(next);
+  function open(entry?: DietEntry, fast = false) {
+    Keyboard.dismiss();
+    setForm(drafts(entry));
+    setDetails(!!entry?.extras);
+    setChoosing(false);
+    setSaveFood(false);
     setFailed(false);
+    setPage(fast ? "quick" : "manual");
   }
 
-  async function save() {
-    if (!food || locked.current) return;
+  function back() {
+    if (locked.current) return;
+    if (hub || editing) onClose();
+    else {
+      Keyboard.dismiss();
+      setFailed(false);
+      setPage("hub");
+    }
+  }
+
+  function change(patch: Partial<FoodDraft>) {
+    setFailed(false);
+    const next = { ...draft, ...patch };
+    const key = form.byLabel ? "label" : "total";
+    setForm({ ...form, [key]: next });
+  }
+
+  async function perform(action: () => Promise<boolean>, message?: string, highlight?: string) {
+    if (locked.current) return;
     locked.current = true;
     setSaving(true);
     setFailed(false);
     try {
-      const now = new Date();
-      const today = calendarDateIn(now, timeZone);
-      const time = date === today ? new Intl.DateTimeFormat("en-GB", {
-        timeZone: verifyZone(timeZone), hour: "2-digit", minute: "2-digit", hourCycle: "h23",
-      }).format(now) : null;
-      const ok = await journal.add({ ...food, id: randomUUID(), date, time }, today === date ? goals : null);
-      if (ok) {
-        onClose();
-        return;
-      }
+      if (message) {
+        const undo = await journal.reversible(action);
+        if (undo) {
+          onSaved({ message, undo, highlight });
+          return;
+        }
+        setFailed(true);
+      } else if (!await action()) setFailed(true);
     } catch {
-      // Retain the draft so the user can retry without retyping.
+      setFailed(true);
     }
-    setFailed(true);
-    setSaving(false);
     locked.current = false;
+    setSaving(false);
   }
 
-  function choice(text: string, selected: boolean, press: () => void) {
-    return (
-      <Pressable
-        accessibilityLabel={text} accessibilityRole="button" accessibilityState={{ selected }}
-        disabled={saving} onPress={press} style={[styles.choice, selected && styles.active]}
-      >
-        <Text style={[styles.choiceText, selected && styles.activeText]}>{text}</Text>
-      </Pressable>
-    );
+  function log(sources: readonly DietEntry[], mode: "add" | "edit" | "copy", save = false) {
+    const now = new Date();
+    const target = mode === "copy" ? addDays(date, 1) : date;
+    const isToday = target === calendarDateIn(now, timeZone);
+    const entries = sources.map(source => ({
+      ...source, meal, date: target, id: mode === "edit" ? source.id : randomUUID(),
+      time: mode === "edit" ? source.time : isToday && mode !== "copy" ? clock(now, timeZone) : null,
+    }));
+    const message = mode === "copy" ? t("diet.copied") : mode === "edit" ? t("diet.edited")
+      : t("diet.added", { meal: t(`diet.${meal}`) });
+    return perform(() => journal.log(entries, isToday ? goals : null, mode === "edit", save),
+      message, mode === "copy" ? undefined : entries[0].id);
   }
 
-  function input(key: keyof FoodDraft, title: string, placeholder: string, color?: string) {
-    const numeric = key !== "name";
-    const value = numeric && i18n.language === "tr" ? draft[key].replace(".", ",") : draft[key];
-    return (
-      <View style={styles.row}>
-        {color && <View style={[styles.dot, { backgroundColor: color }]} />}
-        <Text style={styles.label}>{title}</Text>
-        <TextInput
-          accessibilityLabel={title} value={value} editable={!saving}
-          onChangeText={(text) => update({ [key]: text })}
-          placeholder={placeholder} placeholderTextColor={light.textSecondary}
-          keyboardType={numeric ? "decimal-pad" : "default"} selectTextOnFocus={numeric}
-          maxLength={numeric ? undefined : 80} style={[styles.input, !numeric && styles.name]}
-        />
-      </View>
-    );
+  function submit(copy = false) {
+    if (!food || (!copy && !canSave) || locked.current) return;
+    const row = { ...food, date, id: editing?.id ?? "", time: editing?.time ?? null };
+    return log([row], copy ? "copy" : editing ? "edit" : "add", !copy && saveFood);
   }
 
+  const close = hub || !!editing;
   return (
-    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={() => { if (!saving) onClose(); }}>
-      <SafeAreaView style={styles.screen} edges={Platform.OS === "ios" ? ["bottom", "left", "right"] : undefined}>
-        <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-          <View style={styles.header}>
-            <View style={styles.heading}>
-              <Text accessibilityRole="header" style={styles.title}>{t("diet.addFood")}</Text>
-              <Text style={styles.caption}>{formatLong(date, i18n)}</Text>
-            </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={t("common.close")} disabled={saving}
-              onPress={onClose} style={styles.close}>
-              <Ionicons name="close" size={22} color={light.text} />
+    <Modal visible animationType="slide" presentationStyle="pageSheet" onRequestClose={back}>
+      <SafeAreaView style={s.screen} edges={Platform.OS === "ios" ? ["bottom", "left", "right"] : undefined}>
+        <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+          <View style={s.header}>
+            <Pressable accessibilityRole="button" accessibilityLabel={t(close ? "common.close" : "diet.back")}
+              onPress={back} disabled={saving} style={s.side}>
+              <Ionicons name={close ? "close" : "chevron-back"} size={24} color={light.text} />
+              {!close && <Text style={s.back}>{t("diet.back")}</Text>}
             </Pressable>
+            <View style={s.titleBlock}>
+              <Text accessibilityRole="header" style={s.title}>{title}</Text>
+              <Text style={s.caption}>{formatMealContext(date, today, i18n)}</Text>
+            </View>
+            <View style={s.side}>
+              {hub && (
+                <Pressable accessibilityRole="button" accessibilityLabel={t("diet.chooseMeal")}
+                  accessibilityState={{ expanded: choosing }} onPress={() => setChoosing(!choosing)} style={s.meal}>
+                  <Text style={s.back}>{t(`diet.${meal}`)}</Text>
+                  <Ionicons name="chevron-down" size={13} color={light.textSecondary} />
+                </Pressable>
+              )}
+            </View>
           </View>
-          <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" contentContainerStyle={styles.body}>
-            <View style={styles.segment}>
-              {choice(t("diet.byTotal"), !fromLabel, () => { setFromLabel(false); setFailed(false); })}
-              {choice(t("diet.byLabel"), fromLabel, () => { setFromLabel(true); setFailed(false); })}
-            </View>
-            <View style={styles.card}>{input("name", t("diet.foodName"), t("diet.foodExample"))}</View>
-            {fromLabel && (
-              <View style={styles.segment}>
-                {choice("100 g", draft.unit === "g", () => update({ unit: "g" }))}
-                {choice("100 ml", draft.unit === "ml", () => update({ unit: "ml" }))}
-              </View>
-            )}
-            {showPortion && <Text style={styles.section}>{fromLabel
-              ? t("diet.valuesFor", { unit: draft.unit })
-              : t("diet.perServing")}</Text>}
-            <View style={styles.card}>
-              {input("calories", t("diet.calories") + " (kcal)", "—")}
-              <Text style={styles.subheading}>{t("diet.macrosHint")}</Text>
-              {macros.map((key) => <View key={key}>{input(key, t(`diet.${key}`), "—", lightMacro[key])}</View>)}
-            </View>
-            {showPortion && (
-              <View style={styles.card}>
-                {input("portion", fromLabel ? t("diet.consumed", { unit: draft.unit }) : t("diet.servings"), "—")}
-                {values && (
-                  <View style={styles.preview}>
-                    {macros.map((key) => (
-                      <View key={key} style={styles.previewItem}>
-                        <Text style={styles.caption}>{t(`diet.${key}`)}</Text>
-                        <Text style={styles.section}>{values[key] === null ? "—" : formatAmount(values[key]) + " g"}</Text>
-                      </View>
-                    ))}
-                  </View>
-                )}
-              </View>
-            )}
-            {recent.length > 0 && (
-              <>
-                <Text style={styles.section}>{t("diet.recent")}</Text>
-                <View style={styles.card}>
-                  {recent.map((entry) => (
-                    <Pressable key={entry.id} accessibilityRole="button" disabled={saving}
-                      onPress={() => reuse(entry)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-                      <View style={styles.heading}>
-                        <Text style={styles.label}>{entry.name}</Text>
-                        <Text style={styles.caption}>{displayEntry({ ...entry, time: null }, i18n).detail}</Text>
-                      </View>
-                      <Text style={styles.label}>{formatAmount(entryNutrients(entry).calories)} kcal</Text>
-                      <Ionicons name="arrow-up-outline" size={16} color={light.textSecondary} />
-                    </Pressable>
-                  ))}
-                </View>
-              </>
+          <ScrollView key={page} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag"
+            automaticallyAdjustKeyboardInsets={false} contentContainerStyle={s.body} pointerEvents={saving ? "none" : "auto"}>
+            {hub && choosing && <MealChoices meal={meal} select={key => { setMeal(key); setChoosing(false); }} />}
+            {hub ? (
+              <FoodHub data={data} date={date} meal={meal} busy={saving} open={open}
+                add={items => log(items, "add")}
+                change={(entry, flags) => perform(() => journal.setLibrary(entry, flags))} />
+            ) : (
+              <FoodForm draft={draft} change={change} meal={meal} select={setMeal}
+                labelMode={byLabel => {
+                  setForm({ ...form, byLabel, label: { ...form.label, name: draft.name }, total: { ...form.total, name: draft.name } });
+                  setFailed(false);
+                }}
+                auto={auto} setAuto={automatic => setForm({
+                  ...form, automatic,
+                  total: { ...form.total, calories: form.total.calories || String(macroCalories(form.total) ?? "") },
+                })}
+                details={details} setDetails={setDetails} saveFood={saveFood} setSaveFood={setSaveFood}
+                quick={quick} edit={!!editing} servings={!form.byLabel && form.servings}
+                values={values} copy={() => submit(true)}
+                remove={() => editing && perform(() => journal.remove(editing.id), t("diet.deleted"))} />
             )}
           </ScrollView>
-          <View style={styles.footer}>
-            {failed || (!food && !incomplete) ? (
-              <Text accessibilityRole="alert" style={styles.error}>{t(failed ? "diet.saveFailed" : "diet.invalidFood")}</Text>
-            ) : <Text style={styles.caption}>{t("diet.local")}</Text>}
-            <Pressable accessibilityLabel={submitText} accessibilityRole="button" disabled={!food || saving}
-              onPress={save} style={({ pressed }) => [styles.submit, (!food || saving || pressed) && styles.dim]}>
-              <Text style={styles.submitText}>{submitText}</Text>
-            </Pressable>
-          </View>
+          {(failed || !hub) && (
+            <View style={s.footer}>
+              {(failed || (!hub && !food && !incomplete)) && (
+                <Text accessibilityRole="alert" style={s.error}>{t(failed ? "diet.saveFailed" : "diet.invalidFood")}</Text>
+              )}
+              {!hub && (
+                <>
+                  <TargetPreview goals={date === today ? goals : data.targetSnapshots[date] ?? goals} totals={projected} />
+                  {auto && incomplete && <Text style={s.caption}>{t("diet.needsMacro")}</Text>}
+                  <Pressable accessibilityRole="button" accessibilityLabel={button} disabled={!canSave || saving}
+                    onPress={() => submit()} style={({ pressed }) => [s.submit, (!canSave || saving || pressed) && s.dim]}>
+                    <Text style={s.submitText}>{button}</Text>
+                  </Pressable>
+                </>
+              )}
+            </View>
+          )}
         </KeyboardAvoidingView>
       </SafeAreaView>
     </Modal>
   );
 }
 
-function verifyZone(zone: string | null) {
-  if (!zone) return undefined;
-  try {
-    return new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions().timeZone;
-  } catch {
-    return undefined;
-  }
-}
-
-const styles = StyleSheet.create({
+const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: light.background },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingVertical: 18, gap: 12 },
-  heading: { flex: 1, gap: 3 },
-  title: { color: light.text, fontSize: 25, fontWeight: "700" },
-  close: { width: 44, height: 44, alignItems: "center", justifyContent: "center", backgroundColor: light.surface, borderRadius: 22 },
-  caption: { fontSize: 13, color: light.textSecondary },
-  body: { gap: 14, paddingHorizontal: 16, paddingBottom: 24 },
-  card: { backgroundColor: light.surface, borderRadius: 20, paddingHorizontal: 16, paddingVertical: 4 },
-  segment: { flexDirection: "row", padding: 4, borderRadius: 16, backgroundColor: light.separator },
-  choice: { flex: 1, minHeight: 44, justifyContent: "center", padding: 6, borderRadius: 13 },
-  active: { backgroundColor: light.surface },
-  choiceText: { color: light.textSecondary, fontSize: 14, fontWeight: "600", textAlign: "center" },
-  activeText: { color: light.text },
-  section: { color: light.text, fontSize: 16, fontWeight: "600", marginLeft: 3 },
-  row: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", minHeight: 52, columnGap: 8, paddingVertical: 4 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-  label: { color: light.text, fontSize: 15, fontWeight: "500", flexShrink: 1 },
-  input: { flex: 1, minWidth: 80, minHeight: 44, textAlign: "right", color: light.text, fontSize: 17, fontWeight: "600" },
-  name: { minWidth: 110, fontWeight: "400" },
-  subheading: { color: light.textSecondary, fontSize: 13, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: light.separator },
-  preview: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 10 },
-  previewItem: { flexGrow: 1, alignItems: "center", gap: 4 },
-  pressed: { backgroundColor: light.pressed },
-  footer: { gap: 9, paddingHorizontal: 16, paddingVertical: 10, alignItems: "center" },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
+  side: { width: "25%", minHeight: 44, alignItems: "center", flexDirection: "row" },
+  titleBlock: { flex: 1, alignItems: "center", gap: 3 },
+  title: { fontSize: 18, fontWeight: "700", textAlign: "center", color: light.text },
+  caption: { fontSize: 12, textAlign: "center", color: light.textSecondary },
+  back: { fontSize: 14, fontWeight: "500", color: light.text, flexShrink: 1 },
+  meal: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, backgroundColor: light.surface, borderRadius: 14, marginLeft: "auto", minHeight: 44 },
+  body: { gap: 14, paddingHorizontal: 16, paddingBottom: 32 },
+  footer: { gap: 10, paddingHorizontal: 18, paddingVertical: 12, backgroundColor: light.surface, borderTopWidth: StyleSheet.hairlineWidth, borderColor: light.separator },
+  submit: { backgroundColor: light.primary, borderRadius: 17, padding: 12, minHeight: 52, alignItems: "center", justifyContent: "center" },
+  submitText: { color: light.onPrimary, fontSize: 16, fontWeight: "600", textAlign: "center" },
+  dim: { opacity: 0.48 },
   error: { color: light.danger, fontSize: 14 },
-  submit: { alignSelf: "stretch", backgroundColor: light.primary, minHeight: 52, borderRadius: 18, justifyContent: "center", alignItems: "center", padding: 10 },
-  dim: { opacity: 0.5 },
-  submitText: { color: light.onPrimary, fontSize: 16, fontWeight: "600" },
 });

@@ -1,8 +1,11 @@
 import type { DietGoals } from "./dietGoals";
 import { parsePortion, type DietEntry } from "./dietJournal";
 import type { CalendarDate } from "./dietWeek";
+import { foodKey } from "./manualFood";
 
+export type LibraryFood = { food: DietEntry; saved: boolean; favorite: boolean };
 export type DietJournalState = {
+  library: readonly LibraryFood[];
   entries: readonly DietEntry[];
   targetSnapshots: Readonly<Record<CalendarDate, DietGoals>>;
 };
@@ -12,7 +15,7 @@ export interface JournalStorage {
   write(next: DietJournalState): Promise<void>;
 }
 
-const EMPTY: DietJournalState = { entries: [], targetSnapshots: {} };
+const EMPTY: DietJournalState = { library: [], entries: [], targetSnapshots: {} };
 type Status = "idle" | "loading" | "ready" | "failed";
 
 export function createDietJournal(storage?: JournalStorage) {
@@ -42,6 +45,35 @@ export function createDietJournal(storage?: JournalStorage) {
     return true;
   }
 
+  function libraryWith(food: DietEntry, change: Partial<Pick<LibraryFood, "saved" | "favorite">>) {
+    const key = foodKey(food);
+    const previous = state.library.find(item => foodKey(item.food) === key);
+    const others = state.library.filter(item => foodKey(item.food) !== key);
+    const item = { saved: false, favorite: false, ...previous, food, ...change };
+    return item.saved || item.favorite ? [item, ...others] : others;
+  }
+
+  function snapshot(): DietJournalState {
+    return { entries: state.entries, targetSnapshots: state.targetSnapshots, library: state.library };
+  }
+
+  // Batch inserts (repeat a meal), replacement and a saved-food copy share one disk commit.
+  async function log(rows: readonly DietEntry[], goals: DietGoals | null, edit = false, save = false) {
+    if (!rows.length || (edit && rows.length !== 1)) return false;
+    const first = rows[0];
+    if (rows.some(row => row.date !== first.date) || new Set(rows.map(row => row.id)).size !== rows.length) return false;
+    const ids = new Set(state.entries.map(row => row.id));
+    if (edit ? !state.entries.some(row => row.id === first.id && row.date === first.date)
+             : rows.some(row => ids.has(row.id))) return false;
+    const targetSnapshots = goals && !state.targetSnapshots[first.date]
+      ? { ...state.targetSnapshots, [first.date]: { ...goals } } : state.targetSnapshots;
+    return commit({
+      entries: edit ? state.entries.map(row => row.id === first.id ? first : row) : [...state.entries, ...rows],
+      targetSnapshots,
+      library: save && first.name ? libraryWith(first, { saved: true }) : state.library,
+    });
+  }
+
   return {
     getSnapshot: () => state,
     subscribe(listener: () => void) {
@@ -53,27 +85,34 @@ export function createDietJournal(storage?: JournalStorage) {
       publish({ ...state, status: "loading" });
       try {
         const data = await storage.read();
-        publish({ ...(data ?? EMPTY), status: "ready", saving: false });
+        publish({ ...EMPTY, ...data, status: "ready", saving: false });
       } catch {
         publish({ ...state, status: "failed" });
       }
     },
     hydrate(next: Partial<DietJournalState>) {
       if (storage) throw new Error("Cannot replace a persistent journal");
-      publish({ ...state, entries: next.entries ?? [], targetSnapshots: next.targetSnapshots ?? {} });
+      publish({ ...state, library: next.library ?? [], entries: next.entries ?? [], targetSnapshots: next.targetSnapshots ?? {} });
     },
-    async add(entry: DietEntry, goals: DietGoals | null) {
-      if (state.entries.some((row) => row.id === entry.id)) return false;
-      const targetSnapshots = goals && !state.targetSnapshots[entry.date]
-        ? { ...state.targetSnapshots, [entry.date]: { ...goals } }
-        : state.targetSnapshots;
-      return commit({ entries: [...state.entries, entry], targetSnapshots });
+    add: (entry: DietEntry, goals: DietGoals | null) => log([entry], goals),
+    log,
+    setLibrary(food: DietEntry, flags: Partial<Pick<LibraryFood, "saved" | "favorite">>) {
+      if (!food.name) return Promise.resolve(false);
+      return commit({ ...snapshot(), library: libraryWith(food, flags) });
+    },
+    // An old toast cannot roll back later changes or another session.
+    async reversible(action: () => Promise<boolean>) {
+      if (state.saving || state.status !== "ready") return null;
+      const before = snapshot();
+      if (!await action()) return null;
+      const expected = state;
+      return async () => state === expected && commit(before);
     },
     async updatePortion(id: string, portionText: string) {
       const portion = parsePortion(portionText);
       if (portion === null || !state.entries.some((entry) => entry.id === id)) return false;
       return commit({
-        targetSnapshots: state.targetSnapshots,
+        library: state.library, targetSnapshots: state.targetSnapshots,
         entries: state.entries.map((entry) => (entry.id === id ? { ...entry, portion } : entry)),
       });
     },
@@ -83,7 +122,7 @@ export function createDietJournal(storage?: JournalStorage) {
       const entries = state.entries.filter((entry) => entry.id !== id);
       const targetSnapshots = { ...state.targetSnapshots };
       if (!entries.some((entry) => entry.date === row.date)) delete targetSnapshots[row.date];
-      return commit({ entries, targetSnapshots });
+      return commit({ entries, targetSnapshots, library: state.library });
     },
   };
 }

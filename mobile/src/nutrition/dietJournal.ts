@@ -21,7 +21,23 @@ export const NUTRIENT_KEYS: readonly NutrientKey[] = ["calories", "protein", "ca
 
 export type SummaryMode = "left" | "eaten";
 
+export const meals = ["breakfast", "lunch", "dinner", "snack"] as const;
+export type Meal = typeof meals[number];
+export const extras = ["fiber", "sugar", "saturated", "salt"] as const;
+export type Extras = Partial<Record<typeof extras[number], number>>;
+
+export function mealAt(time: string): Meal {
+  const hour = Number(time.slice(0, 2));
+  if (hour >= 5 && hour < 11) return "breakfast";
+  if (hour >= 11 && hour < 16) return "lunch";
+  if (hour >= 16 && hour < 22) return "dinner";
+  return "snack";
+}
+
 export type DietEntry = {
+  meal?: Meal;
+  extras?: Extras;
+  estimated?: boolean;
   id: string;
   /** The user's calendar day (YYYY-MM-DD) the food belongs to. */
   date: CalendarDate;
@@ -109,4 +125,16 @@ export function displayEntry(entry: DietEntry, i18n: Translator) {
   const number = formatPortion(entry.portion);
   const portion = (i18n.language === "tr" ? number.replace(".", ",") : number) + " " + unit;
   return { name, unit, detail: entry.time === null ? portion : portion + " · " + entry.time };
+}
+
+export function macroText(values: Nutrients, i18n: Translator) {
+  return i18n.t("diet.macroDetail", {
+    protein: formatAmount(values.protein), carbs: formatAmount(values.carbs), fat: formatAmount(values.fat),
+  });
+}
+
+export function mealGroups(entries: readonly DietEntry[]) {
+  return [...meals, undefined].map(meal => ({
+    meal, rows: entries.filter(entry => entry.meal === meal),
+  })).filter(group => group.rows.length > 0);
 }

@@ -26,6 +26,7 @@ export const light = {
   danger: "#B3261E",
   // A workout that is in progress.
   positive: "#1A7F37",
+  foodHighlight: "#E3F5EA",
   scrim: "rgba(0, 0, 0, 0.4)",
 } as const;
 
