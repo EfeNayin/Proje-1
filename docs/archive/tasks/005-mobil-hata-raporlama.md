@@ -1,3 +1,14 @@
+> **Arşiv notu (2026-12-20).** Kayıt `docs/ai/tasks/` altından buraya taşındı; aşağıdaki özgün metin değiştirilmedi. `mobile/.env.example`, `mobile/src/monitoring/errorReporting.ts` ve `mobile/tests/error-reporting.test.cjs` bu yeni yola bağlanır. Tarihli kayıtlı durum:
+>
+> - **Kaynak:** `automation/005-mobil-hata-raporlama`, PR #9 HEAD `16aca83782157830b8db92b4249e3af63f2d1936`.
+> - **Birleşme:** PR #9, 2026-12-10'da birleştirildi (main'de `80cc7d6`).
+> - **Otomatik doğrulama (PR #9 gövdesi, controller beyanı):** typecheck, lint, 1113/1113 mobil test, iOS JS export, kapsam ve diff kontrolleri.
+> - **Bağımsız inceleme:** PR gövdesine göre ayrı, salt okunur bir Claude Code incelemesi "bulgu yok" döndürdü; telefon işletmedi, komutları yeniden çalıştırmadı. GitHub'da review kaydı yok.
+> - **Dağıtım:** TestFlight build 1.0.1 (6) incelenen HEAD'den alındı ve gönderildi; temizlik OTA `01a25fb4-89a9-73c3-be9e-360c361344d3`, grup `ea98154e-19a9-49a7-8b74-054a37092086`, `testflight-staging`, runtime 1.0.1 (PR gövdesi).
+> - **Sahibin cihaz kabulü:** Efe build'i kurup açtığını, kontrollü JS olayının (`IRONHERO-MOBILE-1`) göründüğünü ve temizlik/yeniden başlatma adımını yaptığını bildirdi, birleştirmeyi yetkilendirdi. Gerçek native çökme iletimi, olay yükünün satır satır incelenmesi ve Sentry sunucu tarafı IP/Data Scrubber ayarları DOĞRULANMADI; bu sınırlar PR gövdesinde kabul sınırı olarak yazılı.
+> - **Metinde eskimiş ifade:** "canlı raporlama etkin değildir: DSN ve upload token henüz yok" ve "Bekleyen (sahip/hesap)" bölümü. PR #9'a göre genel DSN ve hassas `SENTRY_AUTH_TOKEN` EAS ortamında doğrulandı (değer istenmedi, yazdırılmadı), build 1.0.1 (6) kaynak harita yüklemesiyle alındı. Açık kalanlar: native çökme iletimi ve Sentry proje gizlilik ayarları (`docs/ai/STATUS.md` "Açık doğrulamalar").
+> - **Karar kaydı:** `docs/ai/DECISIONS.md` "Kabul edilmiş ve uygulanmış kararlar".
+
 # Görev 005 — Mobil hata raporlama (Sentry)
 
 Kaynak: main@`ee07f82e44134e30d80a42521214027a57d461a4`. Tarih: 2026-12-10. Kuyruk task ID: `005-mobil-hata-raporlama`.

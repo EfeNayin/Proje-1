@@ -1,6 +1,34 @@
 # Görev 010 — İlk girişte tahmini koruma kalorisi
 
-Bakılan: main@483b36c (PR #13 sonrası). Dal: `automation/010-koruma-kalorisi`. Yazan: Aures uygulama işçisi (Claude). Bağımsız inceleme, iPhone kontrolü ve sahip kabulü bekliyor.
+Bakılan: main@`fa37d38de0a9c1d17344923a79f0c9ccb16ec8a4` (2026-12-20 doğrulaması). Kayıt ilk olarak main@483b36c üzerinde yazıldı. Dal: `automation/010-koruma-kalorisi`. Yazan: Aures uygulama işçisi (Claude).
+
+## Durum (2026-12-20)
+
+| Durum | Kayıt |
+|---|---|
+| Uygulama ve kaynak | `d6f5d04`, `25c3ddd`, `f7fdea5` (PR #15 HEAD `f7fdea5e1595b9d5648fc27c7a6dc813aef5c7fd`). Sonraki iPhone geri bildirimi düzeltmeleri: `5906959`, `149d68e` (PR #16), `ac3e0cd` (PR #17). Bu kayıtta anlatılan "her sayfada tek soru" davranışı PR #16'dan gelir. |
+| Birleşme ve PR | PR #15 GitHub'da 2026-12-20 11:44:33 UTC "merged" görünür, ama `f7fdea5` main'e ayrı bir birleşme commit'iyle değil, PR #18'in ata zinciriyle girdi (aşağıdaki döküm). PR #16 (taban `automation/010-koruma-kalorisi`) ve PR #17 (taban `feat/first-entry-questions-tr`) hâlâ AÇIK; commit'leri main'dedir. |
+| Otomatik doğrulama | PR #15 gövdesi `f7fdea5` için: backend 1508, mobil 1182 test, iOS JS export, lint, tip ve diff geçti. PR #16 gövdesi `149d68e` için: 1510 backend, 1185 mobil. PR #17 gövdesi `ac3e0cd` için: 1189 mobil. Hepsi yazar/controller beyanıdır. |
+| Bağımsız inceleme kapsamı | Yalnız PR #15 / `f7fdea5` için "bağımsız inceleme geçti" beyanı var. PR #16 ve #17 gövdeleri incelemeyi bekliyor diye bırakır. Aşağıdaki PR'sız 5 commit için inceleme kaydı bulunamadı. GitHub'da bu PR'larda review kaydı yok. |
+| Backend dağıtımı / TestFlight | PR #15 gövdesi build 1.0.1 (6) için revize paketin hazır olduğunu ve Render staging'in tam bu commit'i gerektirdiğini söyler. Bu görev için ayrı bir yayın kaydı bulunamadı. Güncel Render/OTA durumu `STATUS.md`'de (main `fa37d38`). |
+| Sahibin fiziksel cihaz kabulü | **BEKLİYOR.** PR #16 gövdesi, sahibin iPhone geri bildirimini ayırdığını söyler; bir kabul bildirimi kayıtlı değildir. |
+
+## Main'e giriş yolu ve inceleme kapsamı (2026-12-20'de doğrulandı)
+
+`aeff472` ("publish the TestFlight diet journal source (`feat/manual-diet-journal` @ `d0f2021`) into the shared baseline") main'e doğrudan itilmedi. `origin/main`'in first-parent zincirinde yoktur. `integration/shared-development-baseline` içinde `ae7852e` ile birleşti ve PR #18'in birleşme commit'i `65d6aa8` (2026-12-20 11:44:31 UTC) bu zinciri main'e getirdi (`dacd294` ← `ae7852e` ← `aeff472`; `aeff472`'nin ebeveynleri `483b36c` ve `d0f2021`). PR #15, #18'den iki saniye sonra otomatik "merged" olarak işaretlendi.
+
+`aeff472` ile main'e giren 11 commit (`483b36c..d0f2021`):
+
+| Commit | Tarih | Konu | PR | PR'daki inceleme beyanı |
+|---|---|---|---|---|
+| `d6f5d04`, `25c3ddd`, `f7fdea5` | 12-12 | koruma kalorisi tahmini, atomik tahmin + hedef, hesap açılışında kurulum | #15 | `f7fdea5` için bağımsız inceleme ve sekiz kontrol geçti |
+| `5906959`, `149d68e` | 12-13 | Türkçe kullanıcı adı, sayfa başına tek soru | #16 (açık) | bağımsız inceleme ve iPhone kontrolleri bekliyor |
+| `ac3e0cd` | 12-15 | iOS giriş seçeneklerinin yavaş sunucudan sonra kurtarılması | #17 (açık) | iPhone kabulü yok; inceleme kaydı yok |
+| `309966d` | 12-15 | ilk giriş beslenme hedef önizlemesi, kalori kartı sadeleştirme | yok | doğrulanamadı |
+| `765dbd9`, `d67b2fa` | 12-16 | dil seçimi sadeleştirme, Türkçe arayüz genişletme, dil sayfası | yok | doğrulanamadı |
+| `aaabb85`, `d0f2021` | 12-19 | cihazda şifreli günlük, öğün seçici, kişisel yemekler (sonra Görev 012 ile sunucuya taşındı) | yok | doğrulanamadı |
+
+PR #18 ve #19 gövdeleri bildirilen otomatik test sonuçlarını tüm ağaç için verir; bu commit'lerin diff'lerinin bağımsız incelemesini veya sahip kabulünü kanıtlamaz. Bu kayıt bir inceleme veya kabul uydurmaz: eksik olanlar **doğrulanamadı** olarak kalır.
 
 ## Ne değişti
 

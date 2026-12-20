@@ -12,13 +12,27 @@ ChatGPT ve Claude planlama ve inceleme yapar; uygulamayı Claude Code yürütür
 
 ## Dosyalar
 
-- [Güncel durum](STATUS.md): yaklaşık bir sayfa.
+- [Güncel durum](STATUS.md): yaklaşık bir sayfa; tarihli taban commit ve görev durum tablosu. Test sayısı yoktur, kanıta bağlanır.
 - [Kararlar](DECISIONS.md): gerekçe, durum ve onay kanıtı.
-- [Görev şablonu](tasks/_TEMPLATE.md): tek hedef, sınırlar, kabul ve gerçek kontrol listesi.
-- [Görev 001](tasks/001-ortak-duzen-ve-temizlik.md): bu düzeni kuran, onaylanmış görev metni.
+- [Görev şablonu](tasks/_TEMPLATE.md): tek hedef, sınırlar, kabul ve gerçek kontrol listesi; her görev kaydı altı durumu ayrı yazar (aşağıda).
+- Etkin görev kayıtları (`tasks/`): [003 Diet arayüzü](tasks/003-diet-ui-ozgunlestirme.md), [006 TR/EN](tasks/006-tr-en-dil-destegi.md), [009 ilk giriş ve program bulucu](tasks/009-ilk-giris.md), [010 koruma kalorisi](tasks/010-koruma-kalorisi.md), [012 yemek kaydı](tasks/012-yemek-kaydi.md). Hepsinde sahibin fiziksel cihaz kabulü tamamen veya kısmen bekliyor.
+- Arşivlenen görev kayıtları ([`docs/archive/tasks/`](../archive/tasks/)): [001 ortak düzen](../archive/tasks/001-ortak-duzen-ve-temizlik.md), [002 coaching görünürlüğü](../archive/tasks/002-coaching-gorunurlugu.md), [005 Sentry](../archive/tasks/005-mobil-hata-raporlama.md), [007 haftalık hacim saat dilimi](../archive/tasks/007-haftalik-hacim-saat-dilimi.md). Özgün metin değişmedi; her dosyanın başında tarihli bir arşiv notu vardır. Tamamlanma durumu yeterince belgelenmeyen görevler (kabulü bekleyenler dahil) arşive taşınmaz.
 - `docs/archive/`: değişmeden korunan eski günlük (`PROJE_1_CODEX_INCELEME.md`) ve cihaz kontrol kayıtları (`ADIM_34_CIHAZ_KONTROLU.md`, `ADIM_37_CIHAZ_KONTROLU.md`). Geçmişe ilişkin belirli bir soruda okunur; her göreve tümü yüklenmez. İçerikleri değiştirilmez.
 
-Arşiv klasörü ve taşınmış dosyalar Görev 001 ile eklendi; görevin kodu henüz Efe tarafından kabul edilmedi.
+**Görev 001 durumu (2026-12-20).** Belge düzeni ve arşiv klasörü PR #5 ile main'e girdi (2026-12-09). Kod kabulü, Görev 002 kaydının başında 2026-12-02 tarihli "kod kabulü verildi, birleştirme bekliyordu" notuyla kayıtlıdır; birleşme kaydı PR #5'tir. Bu düzenin PR diff'inin ayrı bir bağımsız incelemesi bu depoda doğrulanamadı. Görevin kendi metnine göre telefon kontrolü gerekmedi.
+
+## Görev numaraları
+
+Numaralar kuyruk/dal adlarından gelir ve boşluklar bir kayıt eksikliğini göstermez. Kanıtlanabilen açıklamalar:
+
+- **004:** depoda, GitHub PR/dal listesinde, Git geçmişinde ve bu makinenin Aures kuyruk durumunda 004 numaralı bir kayıt bulunamadı. Açıklama uydurulmaz.
+- **008:** `automation/008-cross-spawn-security` dalı, PR #12 (mobil `cross-spawn` 7.0.6 → 7.1.2). Ayrı görev belgesi yazılmadı; kayıt PR gövdesidir ve `STATUS.md` tablosundadır.
+- **011:** Apple Health için ayrılmış numara olarak Görev 010 kaydında (kapsam dışı) ve PR #15 gövdesinde ("ayrı kuyruklu görev") anılır. Belge, dal, kuyruk kaydı veya commit bulunamadı; başlamamış sayılır.
+- **012:** kuyruk dışı, elle yürütüldü (Durum tablosunda kuyruk kimliği yok).
+
+## Görev kayıtlarında altı durum
+
+Her görev kaydı şunları ayrı satırlarda yazar; biri kanıtlanamıyorsa "doğrulanamadı" ya da "BEKLİYOR" diye açıkça kalır: (1) uygulama ve kaynak revizyon, (2) birleşme ve PR, (3) otomatik doğrulama ve kaynağı, (4) bağımsız inceleme kapsamı, (5) backend dağıtımı veya TestFlight yayını, (6) sahibin fiziksel cihaz kabulü. Bir PR'ın "merged" görünmesi, sahibin kabulünü veya içerdiği her commit'in incelendiğini göstermez.
 
 ## Mevcut görev kuyruğuyla tek akış
 

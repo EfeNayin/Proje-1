@@ -19,7 +19,7 @@
  * filtered by scrubEvent(). Native events are limited only by the options below,
  * which the SDK forwards to the native SDK (sendDefaultPii, maxBreadcrumbs,
  * attachScreenshot, attachViewHierarchy, session/app-hang tracking). See
- * docs/ai/tasks/005-mobil-hata-raporlama.md.
+ * docs/archive/tasks/005-mobil-hata-raporlama.md.
  */
 
 import * as Sentry from "@sentry/react-native";

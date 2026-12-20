@@ -5,6 +5,19 @@ Bakılan: main@<tam SHA>; ilgili PR: <#N@tam HEAD SHA veya yok>.
 Yazan: <ajan>. İnceleyen: <ajan / mevcut bağımsız inceleme gereksinimi>.
 Mevcut kuyruk task ID: <oluşturulunca kaydedilir; henüz yoksa yok>.
 
+## Durum (<tarih>, main@<tam SHA>)
+
+Her satır ayrı kanıtla doldurulur. Kanıt yoksa "doğrulanamadı" veya "BEKLİYOR" yazılır; bir satır diğerinin yerine geçmez.
+
+| Durum | Kayıt |
+|---|---|
+| Uygulama ve kaynak | <dal, tam HEAD SHA, commit'ler> |
+| Birleşme ve PR | <PR numarası, birleşme tarihi ve commit'i; PR dışı yoldan girdiyse yolu> |
+| Otomatik doğrulama | <komutlar, sonuçlar ve kaynağı (kim, hangi revizyon, hangi ortam)> |
+| Bağımsız inceleme kapsamı | <hangi SHA/dosyalar incelendi; kapsam dışı kalanlar> |
+| Backend dağıtımı / TestFlight | <dağıtılan sürüm, sağlık/hazırlık kanıtı, OTA kimlikleri; yoksa "yok"> |
+| Sahibin fiziksel cihaz kabulü | <Efe'nin bildirdiği kapsam; yoksa BEKLİYOR> |
+
 ## Hedef
 
 <Tek cümle, gözlenebilir sonuç.>

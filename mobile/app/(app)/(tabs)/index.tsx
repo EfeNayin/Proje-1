@@ -414,7 +414,7 @@ function ExamplePrograms({
   loading: boolean;
   onRetry: () => void;
   onOpen: (id: string) => void;
-  /** Re-opens the optional program finder (the same step the first-entry welcome offers). */
+  /** Re-opens the optional program finder (the same step the post-setup invite offers). */
   onRecommend: () => void;
 }) {
   const { t } = useI18n();

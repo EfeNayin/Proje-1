@@ -34,6 +34,11 @@ sonra Avrupa. Ana farklılaşma: kas grubu bazlı haftalık hacim analitiği
   KULLANICININ saat diliminde kesilir (AT TIME ZONE users.timezone). İstanbul'da
   Pzt 01:00 antrenmanı UTC'de Paz 22:00; UTC ile hesaplanırsa önceki haftaya
   düşer. users.timezone kayıtta cihazdan alınır, sonradan türetilemez.
+  Hafta anahtarı `date_trunc('week', yerel_zaman)::date` ile üretilen bir SQL
+  DATE'tir; yerel zamanı timestamptz'ye geri çevirmek anahtarı veritabanı
+  OTURUMUNUN saat dilimine bağlar (oturum Europe/Istanbul ise Pazartesi Pazar'a
+  kayar). Kural Görev 007'de düzeltildi ve UTC + Europe/Istanbul oturumlarıyla
+  test edilir.
 
 ## VERİTABANI ŞEMASI — Alembic tek gerçek kaynak
 2026-09-07'de yaşanan olay: schema_v1.sql'e `finished_at` kolonu eklendi ama
@@ -97,8 +102,13 @@ ve GitHub'a güven, varsayma.
 doğrulaması yalnızca Efe'nin bildirdiği kapsamda geçerlidir.
 
 ## TEST & KALİTE (her değişiklikten sonra)
-- Backend: docker compose exec backend pytest, ruff, mypy strict — geçen
-  test sayısı için docs/archive/PROJE_1_CODEX_INCELEME.md'deki en güncel Adım'a (tarihsel) ve docs/ai/STATUS.md'ye bakın
+- Backend: docker compose exec backend pytest, ruff, mypy strict. Geçen test
+  sayısı bu dosyada ve docs/ai/STATUS.md'de TUTULMAZ (STATUS yalnız PR başına
+  tarihli beyanları taşır); güncel sayı için ilgili görev kaydının "Kabul ve
+  doğrulama" bölümüne ve PR gövdesine bakın. Eski sayılar docs/archive/
+  PROJE_1_CODEX_INCELEME.md'de (tarihsel). Sonuç, hangi veritabanı oturum saat
+  diliminde koşulduğunu da söylemelidir (varsayılan ile Europe/Istanbul farklı
+  sonuç verebilir).
 - Mobil: npx tsc --noEmit (sıfır hata olmalı), npm run lint (sıfır hata/uyarı
   olmalı), npm run test:* (bkz. mobile/README.md — her komutu ayrı ayrı veya
   `node --test tests/*.test.cjs` ile hepsini birden çalıştırın)
@@ -144,8 +154,11 @@ doğrulaması yalnızca Efe'nin bildirdiği kapsamda geçerlidir.
     yemeğe veya kilo trendine göre değil, yalnızca ekrandaki makro
     alanlarıyla kalori hedefi arasındaki aritmetiği canlı senkronlar. Otomatik
     beslenme koçu değildir.
-  - Marketing emails: e-posta altyapısı hiç yok (kayıt doğrulama, şifre
-    sıfırlama dahil).
+  - Marketing emails: pazarlama e-postası altyapısı yok. (Genel e-posta
+    altyapısı VAR ama dar: `backend/app/core/mailer.py` — SMTP veya Resend —
+    yalnız şifre kurtarma kodu ve "şifre değişti" bildirimi içindir; kuyruk,
+    şablon motoru ve toplu gönderim yok. E-posta ile kayıtta doğrulama e-postası
+    gönderilmez.)
 - Mikro besinler (referanstaki "View micronutrients") → yok. Yemek kaydı
   yalnız kalori, protein, karbonhidrat, yağ ve isteğe bağlı lif, şeker,
   doymuş yağ, tuz tutar; vitamin/mineral modeli yok.
@@ -197,6 +210,11 @@ Eski "beslenme takibi yok" notu geçersizdir. Kararlar ve nedenleri:
   başlığındaki "Delete phone copy" ile açıkça silene kadar KALIR (her
   açılışta aynı veriyle yeniden gönderilir, sonuç aynıdır). Hesap silme
   onaylanınca yerel dosya silinir; çıkış yapmak silmez.
+- Besin veritabanı yönü (PLAN, uygulanmadı): ortak katalog araması için Open
+  Food Facts, USDA ve doğrulanmış yerel ürün/tarifler; FatSecret fiyat yanıtı
+  sonrası değerlendirmede. Şu an hiçbir katalog sağlayıcısı entegre değil, kayıt
+  yalnız elle ve kullanıcının kendi yemekleri. Kayıt ve kaynak: docs/ai/DECISIONS.md
+  "Besin verisi yönü".
 - Mobil mantık: saf hesaplar `src/nutrition/foodMath.ts`, sunucu önbelleği
   `foodStore.ts`, aktarım `deviceTransfer.ts`. Toast (5 sn, Undo) yeniden
   kullanılabilir bileşen: `src/components/Toast.tsx`.
