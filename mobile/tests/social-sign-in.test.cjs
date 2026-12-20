@@ -169,6 +169,114 @@ test('an unreachable server, or one without the endpoint, leaves email sign-in o
   assert.deepEqual(plain(await old.resolveOffered()), { google: null, apple: false });
 });
 
+test('login retries a cold provider list once, with a longer deadline, without attempting sign-in', async () => {
+  for (const status of [0, 408, 503]) {
+    const t = app();
+    const deadlines = [];
+    const deps = { ...t.deps, fetchProviders: async ms => {
+      deadlines.push(ms);
+      if (deadlines.length === 1) throw new t.apiError(status, 'slow');
+      return t.deps.fetchProviders(ms);
+    } };
+    const offered = await t.providers.discoverLoginProviders(deps, () => true);
+    assert.deepEqual(deadlines, [10000, 65000]);
+    assert.ok(offered.apple && offered.google);
+    assert.deepEqual(t.native.calls, []);
+    assert.equal(t.callsTo('/auth/social/login').length, 0);
+    assert.equal(t.callsTo('/auth/social/nonce').length, 0);
+  }
+});
+
+test('login distinguishes disabled providers and unsupported builds from temporary failure', async () => {
+  for (const t of [
+    app({ serverAnswer: { google: { enabled: false }, apple: { enabled: false } } }),
+    app({ native: makeNative({ googleAvailable: () => false, appleAvailable: async () => false }) }),
+  ]) {
+    const offered = await t.providers.discoverLoginProviders(t.deps, () => true);
+    assert.deepEqual(plain(offered), { apple: false, google: null });
+    assert.equal(t.callsTo('/auth/social/providers').length, 1);
+  }
+  for (const [status, count] of [[404, 1], [429, 1], [503, 2]]) {
+    const t = app();
+    t.net.override(e => e.path === '/auth/social/providers', () => reply(status, { detail: 'unavailable' }));
+    const offered = await t.providers.discoverLoginProviders(t.deps, () => true);
+    assert.deepEqual(plain(offered), status === 404 ? { apple: false, google: null } : null);
+    assert.equal(t.callsTo('/auth/social/providers').length, count);
+  }
+});
+
+test('leaving the screen cancels a pending retry', async () => {
+  const t = app();
+  let active = true;
+  let calls = 0;
+  const deps = { ...t.deps, fetchProviders: async () => {
+    calls++;
+    active = false;
+    throw new t.apiError(0, 'timeout');
+  } };
+  assert.equal(await t.providers.discoverLoginProviders(deps, () => active), null);
+  assert.equal(calls, 1);
+});
+
+test('iOS login preserves email input, displays retry after failure and recovers on foreground or tap', async () => {
+  const h = require('./support/screen-harness.cjs');
+  for (const retry of ['foreground', 'tap']) {
+    const t = app();
+    const hooks = h.createHooks();
+    let foreground;
+    let online = false;
+    t.net.override(e => e.path === '/auth/social/providers', () => online ? reply(200, SERVER_ON) : new TypeError('offline'));
+    const login = h.loadFile('app/(auth)/login.tsx', {
+      globals: { React: { createElement: h.createElement } },
+      modules: {
+        react: hooks.hooks,
+        'react-native': h.reactNative({ AppState: { addEventListener(_, fn) {
+          foreground = fn;
+          return { remove() { foreground = null; } };
+        } } }),
+        '@expo/vector-icons': { Ionicons: 'Icon' },
+        'expo-router': { useRouter: () => ({}), useFocusEffect: hooks.hooks.useFocusEffect, Link: 'Link' },
+        'react-native-safe-area-context': { useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) },
+        '../../src/account/deletionNotice': { useAccountDeletedNotice: () => false },
+        '../../src/auth/AuthContext': { useAuth: () => ({}) },
+        '../../src/auth/authStyles': { authStyles: {} },
+        '../../src/auth/loginSubmit': { createLoginSubmitter: () => () => {} },
+        '../../src/auth/passwordChangedNotice': { usePasswordChangedNotice: () => false },
+        '../../src/auth/recoverySession': {},
+        '../../src/lightTheme': { light: {} },
+        '../../src/api/social': t.socialApi,
+        '../../src/social/ProviderButtons': { ProviderButtons: 'Buttons' },
+        '../../src/social/providerSession': { providerDeps: t.deps, signInGate: t.gate },
+        '../../src/social/providerSignIn': t.providers,
+      },
+    }).default;
+    const render = () => hooks.render(login);
+    h.byLabel(render(), 'Email').props.onChangeText('test@example.com');
+    hooks.focus();
+    assert.ok(h.texts(render()).includes('Checking sign-in options…'));
+    await h.settle();
+    assert.equal(t.callsTo('/auth/social/providers').length, 2);
+    const button = h.byLabel(render(), 'Try again');
+    assert.ok(button);
+    assert.equal(h.byLabel(render(), 'Sign in').props.disabled, false);
+    online = true;
+    if (retry === 'foreground') foreground('active');
+    else {
+      button.props.onPress();
+      button.props.onPress(); // No second request from a rapid double tap.
+    }
+    await h.settle();
+    const tree = render();
+    assert.equal(h.byLabel(tree, 'Email').props.value, 'test@example.com');
+    const { offered } = h.nodes(tree).find(n => n.type === 'Buttons').props;
+    assert.ok(offered.apple && offered.google);
+    foreground('active');
+    assert.equal(t.callsTo('/auth/social/providers').length, 3);
+    hooks.blur();
+    assert.equal(foreground, null);
+  }
+});
+
 // ── what is sent ─────────────────────────────────────────────────────────
 
 test('Google sends the one-time server auth code and nothing else', async () => {
@@ -353,6 +461,13 @@ test('creating the account sends the offer token, the lower-cased username and t
   assert.deepEqual(plain(sent), { onboarding_token: 'onboarding-token', username: 'lifter_1', first_name: 'Efe', timezone: 'Europe/Istanbul' });
   assert.equal(t.lastView().status, 'signedIn');
   assert.equal(t.onboardingStore.getSnapshot().offer, null); // the token is forgotten
+});
+
+test('social signup keeps Turkish spelling', async () => {
+  const t = app();
+  begin(t);
+  await t.onboarding.create({ username: ' İpek_Çağrı ', firstName: '', email: '' });
+  assert.equal(t.callsTo('/auth/social/complete')[0].body.username, 'İpek_Çağrı');
 });
 
 test('the username rules are the registration rules, checked before any request', async () => {
@@ -544,9 +659,9 @@ test('the deletion request carries a credential as provider_credential and a pas
 test('the sign-in screen orders email, "or", the providers, then Create account', () => {
   const source = read('app/(auth)/login.tsx');
   const at = (needle) => source.indexOf(needle);
-  assert.ok(at('>Sign in</Text>') > 0);
-  assert.ok(at('>Sign in</Text>') < at('>or</Text>'));
-  assert.ok(at('>or</Text>') < at('<ProviderButtons'));
+  assert.ok(at('>{ui("Sign in")}</Text>') > 0);
+  assert.ok(at('>{ui("Sign in")}</Text>') < at('>{ui("or")}</Text>'));
+  assert.ok(at('>{ui("or")}</Text>') < at('<ProviderButtons'));
   assert.ok(at('<ProviderButtons') < at('Create account'));
   // Hidden until there is something to offer.
   assert.match(source, /offered\.apple \|\| offered\.google/);
@@ -557,8 +672,8 @@ test('the provider buttons are Apple\'s own and a flat Google one, at one size, 
   const source = read('src/social/ProviderButtons.tsx');
   assert.match(source, /AppleAuthenticationButton/);
   assert.doesNotMatch(source, /GoogleSigninButton/);
-  assert.match(source, /accessibilityLabel="Sign in with Apple"/);
-  assert.match(source, /accessibilityLabel="Sign in with Google"/);
+  assert.match(source, /accessibilityLabel=\{ui\("Sign in with Apple"\)\}/);
+  assert.match(source, /accessibilityLabel=\{ui\("Sign in with Google"\)\}/);
   assert.match(source, /apple: \{ width: "100%", height: BUTTON_HEIGHT \}/);
   assert.match(source, /Platform\.OS !== "ios"/);
 });
@@ -632,4 +747,3 @@ test('the delete-account screen asks an account without a password to sign in wi
   assert.match(source, /fetchSignInMethods/);
   assert.match(source, /obtainCredential\(provider, offered, providerDeps\)/);
 });
-

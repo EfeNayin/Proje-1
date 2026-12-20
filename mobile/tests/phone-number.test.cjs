@@ -121,7 +121,7 @@ const personalDetails = () => readFileSync(path.join(mobileRoot, 'app/(app)/prof
 
 test('Personal Details: the owner can view, correct and clear the number', () => {
   const source = personalDetails();
-  assert.match(source, /label="Phone number"/);
+  assert.match(source, /label=\{ui\("Phone number"\)\}/);
   assert.match(source, /value=\{user\.phone_number \?\? "—"\}/);
   // Seeded from the stored value, checked with the shared rule, sent normalized.
   assert.match(source, /setPhoneDraft\(user\.phone_number \?\? ""\)/);

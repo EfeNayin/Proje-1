@@ -208,6 +208,7 @@ function renderBannerExpression(file, scope, flagModule) {
     compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
   }).outputText;
   const sandbox = {
+    ui: h.englishI18n().useI18n().ui,
     React: { createElement: h.createElement },
     COACHING_ENABLED: flagModule.COACHING_ENABLED,
     RecipientBanner: banners.RecipientBanner,
@@ -309,7 +310,7 @@ test('routes: with the flag on the same routes render the stack, unchanged', () 
 
 test('routes: every coaching screen keeps its registered Stack.Screen title (no nested layout was introduced)', () => {
   const layout = h.read(appLayoutFile);
-  const registered = [...layout.matchAll(/<Stack\.Screen name="(coaching\/[^"]+)" options=\{\{ title: "([^"]+)" \}\} \/>/g)].map((match) => match[1]);
+  const registered = [...layout.matchAll(/<Stack\.Screen name="(coaching\/[^"]+)" options=\{\{ title: ui\("([^"]+)"\) \}\} \/>/g)].map((match) => match[1]);
   const expected = coachingRoutes.map((file) => file.replace(/^app\/\(app\)\//, '').replace(/\.tsx$/, '')).sort();
   assert.deepEqual([...registered].sort(), expected);
   assert.ok(!fs.existsSync(path.join(root, 'app/(app)/coaching/_layout.tsx')));

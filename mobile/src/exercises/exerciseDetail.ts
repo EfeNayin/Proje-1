@@ -10,6 +10,7 @@
  *    as a percentage.
  */
 
+import { EN, type Translator } from "../i18n/core";
 import type { ExerciseDetail, MuscleInvolvement } from "../api/exercises";
 import { formatMuscleName } from "../volume/volumePresentation";
 
@@ -30,9 +31,9 @@ export type ExerciseView = {
   secondary: MuscleLine[];
 };
 
-function line(muscle: MuscleInvolvement): MuscleLine {
-  const name = formatMuscleName(muscle.name);
-  const effectivenessLabel = `Effectiveness ${muscle.effectiveness} of 5`;
+function line(muscle: MuscleInvolvement, i18n: Translator): MuscleLine {
+  const name = i18n.language === "tr" ? i18n.muscle(muscle.name) : formatMuscleName(muscle.name);
+  const effectivenessLabel = i18n.ui("Effectiveness {0} of 5", muscle.effectiveness);
   return {
     name,
     effectiveness: muscle.effectiveness,
@@ -42,21 +43,20 @@ function line(muscle: MuscleInvolvement): MuscleLine {
 }
 
 /** Best-fit first, then by name so the order is stable between visits. */
-function ordered(muscles: MuscleInvolvement[]): MuscleLine[] {
+function ordered(muscles: MuscleInvolvement[], i18n: Translator): MuscleLine[] {
   return muscles
     .slice()
     .sort((a, b) => b.effectiveness - a.effectiveness || a.name.localeCompare(b.name))
-    .map(line);
+    .map(muscle => line(muscle, i18n));
 }
 
-export function describeExercise(exercise: ExerciseDetail): ExerciseView {
+export function describeExercise(exercise: ExerciseDetail, i18n: Translator = EN): ExerciseView {
   return {
     title: exercise.name,
-    summary: [exercise.equipment, exercise.is_compound ? "compound" : "isolation"]
+    summary: [exercise.equipment ? i18n.equipment(exercise.equipment) : null, i18n.ui(exercise.is_compound ? "Compound" : "Isolation")]
       .filter((part): part is string => Boolean(part))
-      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
       .join(" · "),
-    primary: ordered(exercise.muscles.filter((muscle) => muscle.role === "primary")),
-    secondary: ordered(exercise.muscles.filter((muscle) => muscle.role === "secondary")),
+    primary: ordered(exercise.muscles.filter((muscle) => muscle.role === "primary"), i18n),
+    secondary: ordered(exercise.muscles.filter((muscle) => muscle.role === "secondary"), i18n),
   };
 }

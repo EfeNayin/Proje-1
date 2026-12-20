@@ -24,6 +24,7 @@
  *   following their home timezone is never overridden without asking.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import * as Localization from "expo-localization";
@@ -51,6 +52,7 @@ function SectionLabel({ children }: { children: string }) {
 }
 
 export default function PreferencesScreen() {
+  const { ui } = useI18n();
   const { user, refreshProfile } = useAuth();
 
   const [savingUnit, setSavingUnit] = useState(false);
@@ -131,18 +133,18 @@ export default function PreferencesScreen() {
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
-      <SectionLabel>Weight unit</SectionLabel>
+      <SectionLabel>{ui("Weight unit")}</SectionLabel>
       <View style={[styles.card, styles.row]}>
         <View style={styles.rowText}>
-          <Text style={styles.rowLabel}>Units</Text>
-          <Text style={styles.rowHint}>Converts how weights are shown and entered app-wide</Text>
+          <Text style={styles.rowLabel}>{ui("Units")}</Text>
+          <Text style={styles.rowHint}>{ui("Converts how weights are shown and entered app-wide")}</Text>
         </View>
         <View style={styles.chipGroup}>
           {WEIGHT_UNITS.map((option) => (
             <Pressable
               key={option.value}
               accessibilityRole="button"
-              accessibilityLabel={`Weight unit ${option.label}`}
+              accessibilityLabel={ui("Weight unit {0}", option.label)}
               accessibilityState={{ selected: user.weight_unit === option.value, disabled: savingUnit }}
               style={[styles.chip, user.weight_unit === option.value && styles.chipActive]}
               onPress={() => void handleSelectUnit(option.value)}
@@ -161,7 +163,7 @@ export default function PreferencesScreen() {
         </View>
       </View>
 
-      <SectionLabel>Default rest</SectionLabel>
+      <SectionLabel>{ui("Default rest")}</SectionLabel>
       <View style={[styles.card, styles.presetCard]}>
         {restSeconds === null ? (
           <ActivityIndicator color={light.textSecondary} />
@@ -171,7 +173,7 @@ export default function PreferencesScreen() {
               <Pressable
                 key={seconds}
                 accessibilityRole="button"
-                accessibilityLabel={`Default rest ${formatRest(seconds)}`}
+                accessibilityLabel={ui("Default rest {0}", formatRest(seconds))}
                 accessibilityState={{ selected: restSeconds === seconds }}
                 style={[styles.chip, restSeconds === seconds && styles.chipActive]}
                 onPress={() => handleSelectRest(seconds)}
@@ -185,32 +187,32 @@ export default function PreferencesScreen() {
         )}
       </View>
 
-      <SectionLabel>Workouts</SectionLabel>
+      <SectionLabel>{ui("Workouts")}</SectionLabel>
       <View style={[styles.card, styles.row, styles.rowNoBorder]}>
         <View style={styles.rowText}>
-          <Text style={styles.rowLabel}>Readiness check-in</Text>
-          <Text style={styles.rowHint}>Ask about sleep and soreness before each workout</Text>
+          <Text style={styles.rowLabel}>{ui("Readiness check-in")}</Text>
+          <Text style={styles.rowHint}>{ui("Ask about sleep and soreness before each workout")}</Text>
         </View>
         <Switch
-          accessibilityLabel="Readiness check-in"
+          accessibilityLabel={ui("Readiness check-in")}
           value={checkinEnabled}
           onValueChange={handleToggleCheckin}
           trackColor={{ false: light.separator, true: light.primary }}
         />
       </View>
 
-      <SectionLabel>Timezone</SectionLabel>
+      <SectionLabel>{ui("Timezone")}</SectionLabel>
       <View style={[styles.card, styles.row, styles.rowNoBorder]}>
         <View style={styles.rowText}>
           <Text style={styles.rowLabel}>{user.timezone}</Text>
-          <Text style={styles.rowHint}>Used to group your workout history and slice weekly volume</Text>
+          <Text style={styles.rowHint}>{ui("Used to group your workout history and slice weekly volume")}</Text>
           {timezoneError ? (
-            <Text accessibilityRole="alert" style={styles.rowError}>Couldn&apos;t update — try again</Text>
+            <Text accessibilityRole="alert" style={styles.rowError}>{ui("Couldn't update — try again")}</Text>
           ) : null}
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={timezoneUpToDate ? "Time zone is up to date" : "Use device timezone"}
+          accessibilityLabel={timezoneUpToDate ? ui("Time zone is up to date") : ui("Use device timezone")}
           accessibilityState={{ disabled: savingTimezone || timezoneUpToDate, busy: savingTimezone }}
           style={[styles.chip, timezoneUpToDate && styles.chipDisabled]}
           onPress={() => void handleUpdateTimezone()}
@@ -219,7 +221,7 @@ export default function PreferencesScreen() {
           {savingTimezone ? (
             <ActivityIndicator color={light.textSecondary} size="small" />
           ) : (
-            <Text style={styles.chipText}>{timezoneUpToDate ? "Up to date" : "Use device timezone"}</Text>
+            <Text style={styles.chipText}>{timezoneUpToDate ? ui("Up to date") : ui("Use device timezone")}</Text>
           )}
         </Pressable>
       </View>

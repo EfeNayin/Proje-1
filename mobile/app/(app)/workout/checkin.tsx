@@ -7,6 +7,7 @@
  * the diagnostic screen later, never a gate in front of training.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -39,6 +40,7 @@ function SorenessSection({
   soreness: Record<string, number>;
   onChangeMuscle: (name: string, value: number | null) => void;
 }) {
+  const { ui } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const answeredCount = Object.keys(soreness).length;
 
@@ -50,8 +52,7 @@ function SorenessSection({
         style={styles.sectionHeader}
         onPress={() => setExpanded((value) => !value)}
       >
-        <Text style={styles.sectionTitle}>
-          Soreness{answeredCount > 0 ? ` (${answeredCount})` : ""}
+        <Text style={styles.sectionTitle}>{ui("Soreness")}{answeredCount > 0 ? ` (${answeredCount})` : ""}
         </Text>
         <Ionicons
           name={expanded ? "chevron-up" : "chevron-down"}
@@ -74,6 +75,7 @@ function SorenessSection({
 }
 
 export default function ReadinessCheckin() {
+  const { ui } = useI18n();
   const router = useRouter();
   const { templateId } = useLocalSearchParams<{ templateId?: string }>();
 
@@ -123,7 +125,7 @@ export default function ReadinessCheckin() {
     try {
       await startWorkoutAndLeave();
     } catch {
-      setError("Could not start the workout. Try again.");
+      setError(ui("Could not start the workout. Try again."));
       setSubmitting(false);
     }
   };
@@ -144,7 +146,7 @@ export default function ReadinessCheckin() {
     try {
       await startWorkoutAndLeave();
     } catch {
-      setError("Could not start the workout. Try again.");
+      setError(ui("Could not start the workout. Try again."));
       setSubmitting(false);
     }
   };
@@ -152,28 +154,28 @@ export default function ReadinessCheckin() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.header}>
-        <Text style={styles.title}>How are you feeling today?</Text>
+        <Text style={styles.title}>{ui("How are you feeling today?")}</Text>
         <Pressable
           accessibilityRole="button"
           style={styles.skipButton}
           onPress={() => void handleSkip()}
           disabled={submitting}
         >
-          <Text style={styles.skip}>Skip</Text>
+          <Text style={styles.skip}>{ui("Skip")}</Text>
         </Pressable>
       </View>
 
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
-          {error}
+          {ui(error)}
         </Text>
       ) : null}
 
       <View style={styles.field}>
-        <Text style={styles.fieldLabel}>Sleep (hours)</Text>
+        <Text style={styles.fieldLabel}>{ui("Sleep (hours)")}</Text>
         <TextInput
           style={styles.sleepInput}
-          accessibilityLabel="Sleep in hours"
+          accessibilityLabel={ui("Sleep in hours")}
           value={sleepHours}
           onChangeText={setSleepHours}
           placeholder="7.5"
@@ -183,7 +185,7 @@ export default function ReadinessCheckin() {
         />
       </View>
 
-      <RatingRow label="Energy" value={energy} onChange={setEnergy} />
+      <RatingRow label={ui("Energy")} value={energy} onChange={setEnergy} />
 
       {muscles.length > 0 ? (
         <SorenessSection
@@ -207,7 +209,7 @@ export default function ReadinessCheckin() {
         {submitting ? (
           <ActivityIndicator color={light.onPrimary} />
         ) : (
-          <Text style={styles.submitText}>Continue to workout</Text>
+          <Text style={styles.submitText}>{ui("Continue to workout")}</Text>
         )}
       </Pressable>
     </ScrollView>

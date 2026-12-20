@@ -1,3 +1,4 @@
+import { useI18n } from "../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import * as Localization from "expo-localization";
 import { Link } from "expo-router";
@@ -21,6 +22,7 @@ import { createRegisterSubmitter } from "../../src/auth/registerSubmit";
 import { light } from "../../src/lightTheme";
 
 export default function RegisterScreen() {
+  const { ui } = useI18n();
   const { signUp } = useAuth();
   const insets = useSafeAreaInsets();
 
@@ -89,16 +91,14 @@ export default function RegisterScreen() {
             { paddingTop: insets.top + 32, paddingBottom: Math.max(insets.bottom, 24) + 16 },
           ]}
         >
-          <Text accessibilityRole="header" style={styles.title}>
-            Create Account
-          </Text>
+          <Text accessibilityRole="header" style={styles.title}>{ui("Create Account")}</Text>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Email</Text>
+            <Text style={styles.label}>{ui("Email")}</Text>
             <TextInput
               style={styles.input}
               testID="register-email"
-              accessibilityLabel="Email"
+              accessibilityLabel={ui("Email")}
               placeholder="name@example.com"
               placeholderTextColor={light.textSecondary}
               value={email}
@@ -115,12 +115,12 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Username</Text>
+            <Text style={styles.label}>{ui("Username")}</Text>
             <TextInput
               ref={usernameRef}
               style={styles.input}
               testID="register-username"
-              accessibilityLabel="Username"
+              accessibilityLabel={ui("Username")}
               value={username}
               onChangeText={setUsername}
               autoCapitalize="none"
@@ -134,14 +134,13 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>
-              First name <Text style={styles.optional}>(optional)</Text>
+            <Text style={styles.label}>{ui("First name")} <Text style={styles.optional}>{ui("(optional)")}</Text>
             </Text>
             <TextInput
               ref={firstNameRef}
               style={styles.input}
               testID="register-first-name"
-              accessibilityLabel="First name, optional"
+              accessibilityLabel={ui("First name, optional")}
               value={firstName}
               onChangeText={setFirstName}
               textContentType="givenName"
@@ -153,15 +152,14 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>
-              Phone number <Text style={styles.optional}>(optional)</Text>
+            <Text style={styles.label}>{ui("Phone number")} <Text style={styles.optional}>{ui("(optional)")}</Text>
             </Text>
             <TextInput
               ref={phoneRef}
               style={styles.input}
               testID="register-phone"
-              accessibilityLabel="Phone number, optional"
-              accessibilityHint="Include the country code, for example plus 90"
+              accessibilityLabel={ui("Phone number, optional")}
+              accessibilityHint={ui("Include the country code, for example plus 90")}
               value={phoneNumber}
               onChangeText={setPhoneNumber}
               keyboardType="phone-pad"
@@ -179,14 +177,14 @@ export default function RegisterScreen() {
           </View>
 
           <View style={styles.field}>
-            <Text style={styles.label}>Password</Text>
+            <Text style={styles.label}>{ui("Password")}</Text>
             <View>
               <TextInput
                 ref={passwordRef}
                 style={[styles.input, styles.passwordInput]}
                 testID="register-password"
-                accessibilityLabel="Password"
-                placeholder="At least 8 characters"
+                accessibilityLabel={ui("Password")}
+                placeholder={ui("At least 8 characters")}
                 placeholderTextColor={light.textSecondary}
                 value={password}
                 onChangeText={setPassword}
@@ -201,7 +199,7 @@ export default function RegisterScreen() {
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+                accessibilityLabel={showPassword ? ui("Hide password") : ui("Show password")}
                 onPress={() => setShowPassword((visible) => !visible)}
                 style={styles.eyeButton}
               >
@@ -218,7 +216,7 @@ export default function RegisterScreen() {
             <View style={styles.errorRow}>
               <Ionicons name="alert-circle-outline" size={18} color={light.danger} accessible={false} />
               <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>
-                {error}
+                {ui(error)}
               </Text>
             </View>
           ) : null}
@@ -226,7 +224,7 @@ export default function RegisterScreen() {
           <Pressable
             accessibilityRole="button"
             testID="register-submit"
-            accessibilityLabel="Create Account"
+            accessibilityLabel={ui("Create Account")}
             accessibilityState={{ busy, disabled: busy }}
             style={({ pressed }) => [
               styles.button,
@@ -239,15 +237,15 @@ export default function RegisterScreen() {
             {busy ? (
               <ActivityIndicator color={light.onPrimary} />
             ) : (
-              <Text style={styles.buttonText}>Create Account</Text>
+              <Text style={styles.buttonText}>{ui("Create Account")}</Text>
             )}
           </Pressable>
 
           <View style={styles.footer}>
-            <Text style={styles.footerText}>Already have an account?</Text>
+            <Text style={styles.footerText}>{ui("Already have an account?")}</Text>
             <Link href="/login" asChild>
               <Pressable accessibilityRole="link" style={styles.linkButton}>
-                <Text style={styles.link}>Sign in</Text>
+                <Text style={styles.link}>{ui("Sign in")}</Text>
               </Pressable>
             </Link>
           </View>

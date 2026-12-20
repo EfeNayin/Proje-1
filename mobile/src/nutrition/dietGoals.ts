@@ -1,7 +1,6 @@
 /**
  * The Diet home reads the nutrition goals the user has already saved (GET /nutrition/goals,
- * edited on Profile > Nutrition Goals). It shows them as DAILY TARGETS only: no food is
- * recorded yet, so there is nothing consumed or remaining to compute.
+ * edited on Profile > Nutrition Goals).
  *
  * One owner for focus loads and retries, like the weekly volume loader: only the newest
  * request may change the screen (a slow answer from an earlier focus, a request that was

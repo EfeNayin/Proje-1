@@ -1,3 +1,4 @@
+import { useI18n } from "../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -27,27 +28,29 @@ function secondsLeft(at: number | null, now: number): number {
 }
 
 function ErrorRow({ message }: { message: string }) {
+  const { ui } = useI18n();
   return (
     <View style={styles.errorRow}>
       <Ionicons name="alert-circle-outline" size={18} color={light.danger} accessible={false} />
       <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>
-        {message}
+        {ui(message)}
       </Text>
     </View>
   );
 }
 
 function BackToSignIn() {
+  const { ui } = useI18n();
   const router = useRouter();
   return (
     <View style={styles.footer}>
       <Pressable
         accessibilityRole="link"
-        accessibilityLabel="Back to sign in"
+        accessibilityLabel={ui("Back to sign in")}
         style={styles.linkButton}
         onPress={() => router.replace("/login")}
       >
-        <Text style={styles.link}>Back to sign in</Text>
+        <Text style={styles.link}>{ui("Back to sign in")}</Text>
       </Pressable>
     </View>
   );
@@ -93,22 +96,18 @@ export default function ForgotPasswordScreen() {
 }
 
 function RequestStep({ recovery }: { recovery: RecoveryState }) {
+  const { ui } = useI18n();
   const requesting = recovery.working === "requesting";
   const sendCode = () => recoveryStore.requestCode(recovery.email);
   return (
     <>
-      <Text accessibilityRole="header" style={styles.title}>
-        Reset your password
-      </Text>
-      <Text style={lead}>
-        Enter the email address of your account. If it has one, we will email you a {CODE_LENGTH}-digit code to
-        choose a new password.
-      </Text>
+      <Text accessibilityRole="header" style={styles.title}>{ui("Reset your password")}</Text>
+      <Text style={lead}>{ui("Enter the email address of your account. If it has one, we will email you a {0}-digit code to choose a new password.", CODE_LENGTH)}</Text>
       <View style={styles.field}>
-        <Text style={styles.label}>Email</Text>
+        <Text style={styles.label}>{ui("Email")}</Text>
         <TextInput
           style={styles.input}
-          accessibilityLabel="Email"
+          accessibilityLabel={ui("Email")}
           testID="recovery-email"
           placeholder="name@example.com"
           placeholderTextColor={light.textSecondary}
@@ -127,25 +126,25 @@ function RequestStep({ recovery }: { recovery: RecoveryState }) {
       {recovery.error ? <ErrorRow message={recovery.error.message} /> : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Send code"
+        accessibilityLabel={ui("Send code")}
         testID="recovery-send"
         accessibilityState={{ busy: requesting, disabled: requesting }}
         style={({ pressed }) => [styles.button, pressed && styles.buttonPressed, requesting && styles.buttonBusy]}
         onPress={sendCode}
         disabled={requesting}
       >
-        {requesting ? <ActivityIndicator color={light.onPrimary} /> : <Text style={styles.buttonText}>Send code</Text>}
+        {requesting ? <ActivityIndicator color={light.onPrimary} /> : <Text style={styles.buttonText}>{ui("Send code")}</Text>}
       </Pressable>
       <View style={styles.footer}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="I already have a code"
+          accessibilityLabel={ui("I already have a code")}
           testID="recovery-have-code"
           style={styles.linkButton}
           onPress={() => recoveryStore.haveCode(recovery.email)}
           disabled={requesting}
         >
-          <Text style={styles.link}>I already have a code</Text>
+          <Text style={styles.link}>{ui("I already have a code")}</Text>
         </Pressable>
       </View>
       <BackToSignIn />
@@ -154,6 +153,7 @@ function RequestStep({ recovery }: { recovery: RecoveryState }) {
 }
 
 function ConfirmStep({ recovery }: { recovery: RecoveryState }) {
+  const { ui } = useI18n();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
@@ -186,20 +186,18 @@ function ConfirmStep({ recovery }: { recovery: RecoveryState }) {
 
   return (
     <>
-      <Text accessibilityRole="header" style={styles.title}>
-        Choose a new password
-      </Text>
+      <Text accessibilityRole="header" style={styles.title}>{ui("Choose a new password")}</Text>
       <Text style={lead}>
-        If an account exists for {recovery.email}, we have sent it a {CODE_LENGTH}-digit code
-        {recovery.codeValidMinutes ? `. It works once and expires in ${recovery.codeValidMinutes} minutes` : ""}.
-        A new code cancels the earlier one.
+        {ui("If an account exists for {0}, we have sent it a {1}-digit code.", recovery.email, CODE_LENGTH)}{" "}
+        {recovery.codeValidMinutes ? ui("It works once and expires in {0} minutes.", recovery.codeValidMinutes) + " " : ""}
+        {ui("A new code cancels the earlier one.")}
       </Text>
 
       <View style={styles.field}>
-        <Text style={styles.label}>Code</Text>
+        <Text style={styles.label}>{ui("Code")}</Text>
         <TextInput
           style={styles.input}
-          accessibilityLabel="Reset code"
+          accessibilityLabel={ui("Reset code")}
           testID="recovery-code"
           placeholder="1234 5678"
           placeholderTextColor={light.textSecondary}
@@ -218,14 +216,14 @@ function ConfirmStep({ recovery }: { recovery: RecoveryState }) {
       </View>
 
       <View style={styles.field}>
-        <Text style={styles.label}>New password</Text>
+        <Text style={styles.label}>{ui("New password")}</Text>
         <View>
           <TextInput
             ref={passwordRef}
             style={[styles.input, styles.passwordInput]}
-            accessibilityLabel="New password"
+            accessibilityLabel={ui("New password")}
             testID="recovery-password"
-            placeholder="At least 8 characters"
+            placeholder={ui("At least 8 characters")}
             placeholderTextColor={light.textSecondary}
             value={password}
             onChangeText={setPassword}
@@ -240,7 +238,7 @@ function ConfirmStep({ recovery }: { recovery: RecoveryState }) {
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={showPasswords ? "Hide passwords" : "Show passwords"}
+            accessibilityLabel={showPasswords ? ui("Hide passwords") : ui("Show passwords")}
             onPress={() => setShowPasswords((visible) => !visible)}
             style={styles.eyeButton}
           >
@@ -250,11 +248,11 @@ function ConfirmStep({ recovery }: { recovery: RecoveryState }) {
       </View>
 
       <View style={styles.field}>
-        <Text style={styles.label}>Confirm new password</Text>
+        <Text style={styles.label}>{ui("Confirm new password")}</Text>
         <TextInput
           ref={confirmationRef}
           style={[styles.input, mismatch && { borderColor: light.danger }]}
-          accessibilityLabel="Confirm new password"
+          accessibilityLabel={ui("Confirm new password")}
           testID="recovery-confirm"
           placeholderTextColor={light.textSecondary}
           value={confirmation}
@@ -269,25 +267,21 @@ function ConfirmStep({ recovery }: { recovery: RecoveryState }) {
           selectionColor={light.text}
         />
         {mismatch ? (
-          <Text accessibilityLiveRegion="polite" style={[styles.errorText, { marginTop: 6, marginLeft: 4 }]}>
-            The two passwords do not match.
-          </Text>
+          <Text accessibilityLiveRegion="polite" style={[styles.errorText, { marginTop: 6, marginLeft: 4 }]}>{ui("The two passwords do not match.")}</Text>
         ) : null}
       </View>
 
       {recovery.resent && !recovery.error ? (
         <View style={styles.errorRow}>
           <Ionicons name="mail-outline" size={18} color={light.positive} accessible={false} />
-          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.errorText, { color: light.text }]}>
-            A new code was requested. Earlier codes no longer work.
-          </Text>
+          <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={[styles.errorText, { color: light.text }]}>{ui("A new code was requested. Earlier codes no longer work.")}</Text>
         </View>
       ) : null}
       {recovery.error ? <ErrorRow message={recovery.error.message} /> : null}
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Reset password"
+        accessibilityLabel={ui("Reset password")}
         testID="recovery-submit"
         accessibilityState={{ busy: resetting, disabled: locked || recovery.exhausted }}
         style={({ pressed }) => [
@@ -298,13 +292,13 @@ function ConfirmStep({ recovery }: { recovery: RecoveryState }) {
         onPress={reset}
         disabled={locked || recovery.exhausted}
       >
-        {resetting ? <ActivityIndicator color={light.onPrimary} /> : <Text style={styles.buttonText}>Reset password</Text>}
+        {resetting ? <ActivityIndicator color={light.onPrimary} /> : <Text style={styles.buttonText}>{ui("Reset password")}</Text>}
       </Pressable>
 
       <View style={styles.footer}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={cooling ? `Send a new code, available in ${remaining} seconds` : "Send a new code"}
+          accessibilityLabel={cooling ? ui("Send a new code, available in {0} seconds", remaining) : ui("Send a new code")}
           testID="recovery-resend"
           accessibilityState={{ disabled: cooling || locked }}
           style={[styles.linkButton, (cooling || locked) && { opacity: 0.5 }]}
@@ -312,18 +306,18 @@ function ConfirmStep({ recovery }: { recovery: RecoveryState }) {
           disabled={cooling || locked}
         >
           <Text style={secondaryText}>
-            {requesting ? "Sending…" : cooling ? `Send a new code in ${remaining} s` : "Send a new code"}
+            {requesting ? ui("Sending…") : cooling ? ui("Send a new code in {0} s", remaining) : ui("Send a new code")}
           </Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Use a different email"
+          accessibilityLabel={ui("Use a different email")}
           testID="recovery-change-email"
           style={styles.linkButton}
           onPress={() => recoveryStore.changeEmail()}
           disabled={locked}
         >
-          <Text style={secondaryText}>Use a different email</Text>
+          <Text style={secondaryText}>{ui("Use a different email")}</Text>
         </Pressable>
       </View>
       <BackToSignIn />
@@ -332,26 +326,23 @@ function ConfirmStep({ recovery }: { recovery: RecoveryState }) {
 }
 
 function DoneStep() {
+  const { ui } = useI18n();
   const router = useRouter();
   return (
     <>
       <View style={styles.errorRow}>
         <Ionicons name="checkmark-circle-outline" size={22} color={light.positive} accessible={false} />
-        <Text accessibilityRole="header" style={[styles.title, { marginBottom: 0, flex: 1 }]}>
-          Password updated
-        </Text>
+        <Text accessibilityRole="header" style={[styles.title, { marginBottom: 0, flex: 1 }]}>{ui("Password updated")}</Text>
       </View>
-      <Text accessibilityLiveRegion="polite" style={[lead, { marginTop: 16 }]}>
-        Your password was changed and every session was signed out. Sign in with your new password.
-      </Text>
+      <Text accessibilityLiveRegion="polite" style={[lead, { marginTop: 16 }]}>{ui("Your password was changed and every session was signed out. Sign in with your new password.")}</Text>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Go to sign in"
+        accessibilityLabel={ui("Go to sign in")}
         testID="recovery-done"
         style={({ pressed }) => [styles.button, pressed && styles.buttonPressed]}
         onPress={() => router.replace("/login")}
       >
-        <Text style={styles.buttonText}>Go to sign in</Text>
+        <Text style={styles.buttonText}>{ui("Go to sign in")}</Text>
       </Pressable>
     </>
   );

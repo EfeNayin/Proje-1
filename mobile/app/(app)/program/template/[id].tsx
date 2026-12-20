@@ -7,6 +7,7 @@
  * means a half-finished edit never partially lands on the server.
  */
 
+import { useI18n } from "../../../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -76,13 +77,14 @@ function ExerciseRow({
   onChange: (next: DraftExercise) => void;
   onRemove: () => void;
 }) {
+  const { ui } = useI18n();
   return (
     <View style={styles.row}>
       <View style={styles.rowHeader}>
         <Text style={styles.rowTitle}>{draft.exerciseName}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Remove ${draft.exerciseName}`}
+          accessibilityLabel={ui("Remove {0}", draft.exerciseName)}
           onPress={onRemove}
           hitSlop={4}
           style={styles.removeButton}
@@ -94,9 +96,9 @@ function ExerciseRow({
       {/* Wraps on a narrow screen or with larger text instead of squeezing. */}
       <View style={styles.rowFields}>
         <View style={styles.field}>
-          <Text style={styles.fieldLabel}>Sets</Text>
+          <Text style={styles.fieldLabel}>{ui("Sets")}</Text>
           <TextInput
-            accessibilityLabel={`Sets for ${draft.exerciseName}`}
+            accessibilityLabel={ui("Sets for {0}", draft.exerciseName)}
             style={styles.fieldInput}
             value={draft.sets}
             onChangeText={(value) => onChange({ ...draft, sets: value })}
@@ -105,9 +107,9 @@ function ExerciseRow({
           />
         </View>
         <View style={styles.field}>
-          <Text style={styles.fieldLabel}>Reps min</Text>
+          <Text style={styles.fieldLabel}>{ui("Reps min")}</Text>
           <TextInput
-            accessibilityLabel={`Minimum reps for ${draft.exerciseName}`}
+            accessibilityLabel={ui("Minimum reps for {0}", draft.exerciseName)}
             style={styles.fieldInput}
             value={draft.repsMin}
             onChangeText={(value) => onChange({ ...draft, repsMin: value })}
@@ -118,9 +120,9 @@ function ExerciseRow({
           />
         </View>
         <View style={styles.field}>
-          <Text style={styles.fieldLabel}>Reps max</Text>
+          <Text style={styles.fieldLabel}>{ui("Reps max")}</Text>
           <TextInput
-            accessibilityLabel={`Maximum reps for ${draft.exerciseName}`}
+            accessibilityLabel={ui("Maximum reps for {0}", draft.exerciseName)}
             style={styles.fieldInput}
             value={draft.repsMax}
             onChangeText={(value) => onChange({ ...draft, repsMax: value })}
@@ -133,7 +135,7 @@ function ExerciseRow({
         <View style={styles.field}>
           <Text style={styles.fieldLabel}>RIR</Text>
           <TextInput
-            accessibilityLabel={`Target RIR for ${draft.exerciseName}`}
+            accessibilityLabel={ui("Target RIR for {0}", draft.exerciseName)}
             style={styles.fieldInput}
             value={draft.rir}
             onChangeText={(value) => onChange({ ...draft, rir: value })}
@@ -149,6 +151,7 @@ function ExerciseRow({
 }
 
 export default function TemplateEditor() {
+  const { ui } = useI18n();
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id: string }>();
 
@@ -172,7 +175,7 @@ export default function TemplateEditor() {
         setExercises(data.exercises.map(toDraft));
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load template");
+        if (!cancelled) setError(err instanceof Error ? err.message : ui("Could not load template"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -180,7 +183,7 @@ export default function TemplateEditor() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [ui, id]);
 
   const { openPicker } = usePickedExercise((exercise) => {
     setExercises((current) => [
@@ -199,7 +202,7 @@ export default function TemplateEditor() {
     try {
       await programsApi.updateTemplate(id, { name: trimmed });
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not rename the template");
+      setError(err instanceof Error ? err.message : ui("Could not rename the template"));
     }
   };
 
@@ -214,7 +217,7 @@ export default function TemplateEditor() {
 
     const payload = exercises.map(toPayload);
     if (payload.some((item) => item === null)) {
-      setError("Each exercise needs a valid number of sets.");
+      setError(ui("Each exercise needs a valid number of sets."));
       return false;
     }
 
@@ -222,7 +225,7 @@ export default function TemplateEditor() {
       await programsApi.setTemplateExercises(id, payload as NonNullable<(typeof payload)[number]>[]);
       return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save the exercises");
+      setError(err instanceof Error ? err.message : ui("Could not save the exercises"));
       return false;
     }
   };
@@ -250,16 +253,16 @@ export default function TemplateEditor() {
       await setActiveWorkout(workout_id);
       router.push(`/workout/${workout_id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not start the workout");
+      setError(err instanceof Error ? err.message : ui("Could not start the workout"));
       setStarting(false);
     }
   };
 
   const handleDeleteTemplate = () => {
-    Alert.alert("Delete template?", undefined, [
-      { text: "Cancel", style: "cancel" },
+    Alert.alert(ui("Delete template?"), undefined, [
+      { text: ui("Cancel"), style: "cancel" },
       {
-        text: "Delete",
+        text: ui("Delete"),
         style: "destructive",
         onPress: () => {
           setDeleting(true);
@@ -268,7 +271,7 @@ export default function TemplateEditor() {
             .then(() => router.back())
             .catch((err) => {
               setDeleting(false);
-              setError(err instanceof Error ? err.message : "Could not delete the template");
+              setError(err instanceof Error ? err.message : ui("Could not delete the template"));
             });
         },
       },
@@ -286,7 +289,7 @@ export default function TemplateEditor() {
   if (!template) {
     return (
       <View style={styles.centered}>
-        <Text style={styles.error}>{error ?? "Template not found"}</Text>
+        <Text style={styles.error}>{error ?? ui("Template not found")}</Text>
       </View>
     );
   }
@@ -311,7 +314,7 @@ export default function TemplateEditor() {
           headerRight: () => (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Delete template"
+              accessibilityLabel={ui("Delete template")}
               onPress={handleDeleteTemplate}
               disabled={deleting}
               hitSlop={8}
@@ -328,15 +331,13 @@ export default function TemplateEditor() {
 
       {template.prepared_for && COACHING_ENABLED ? (
         <View style={styles.prepared}>
-          <RecipientBanner athlete={template.prepared_for.athlete} label="Draft prepared for" />
-          <Text style={styles.preparedText}>
-            Part of a draft only you can see. It reaches the athlete when you publish a version.
-          </Text>
+          <RecipientBanner athlete={template.prepared_for.athlete} label={ui("Draft prepared for")} />
+          <Text style={styles.preparedText}>{ui("Part of a draft only you can see. It reaches the athlete when you publish a version.")}</Text>
         </View>
       ) : null}
 
       <TextInput
-        accessibilityLabel="Template name"
+        accessibilityLabel={ui("Template name")}
         style={styles.nameInput}
         value={draftName}
         onChangeText={setDraftName}
@@ -348,13 +349,11 @@ export default function TemplateEditor() {
 
       {error ? (
         <Text accessibilityRole="alert" style={styles.error}>
-          {error}
+          {ui(error)}
         </Text>
       ) : null}
 
-      <Text accessibilityRole="header" style={styles.sectionLabel}>
-        Exercises
-      </Text>
+      <Text accessibilityRole="header" style={styles.sectionLabel}>{ui("Exercises")}</Text>
 
       {exercises.map((draft, index) => (
         <ExerciseRow
@@ -368,7 +367,7 @@ export default function TemplateEditor() {
       ))}
 
       {exercises.length === 0 ? (
-        <Text style={styles.empty}>No exercises yet. Add one below.</Text>
+        <Text style={styles.empty}>{ui("No exercises yet. Add one below.")}</Text>
       ) : null}
 
       <Pressable
@@ -377,7 +376,7 @@ export default function TemplateEditor() {
         onPress={openPicker}
       >
         <Ionicons name="add" size={20} color={light.text} />
-        <Text style={styles.addExerciseText}>Add exercise</Text>
+        <Text style={styles.addExerciseText}>{ui("Add exercise")}</Text>
       </Pressable>
 
       <View style={styles.actions}>
@@ -390,7 +389,7 @@ export default function TemplateEditor() {
           {saving ? (
             <ActivityIndicator color={light.text} />
           ) : (
-            <Text style={styles.saveSecondaryText}>Save</Text>
+            <Text style={styles.saveSecondaryText}>{ui("Save")}</Text>
           )}
         </Pressable>
 
@@ -407,7 +406,7 @@ export default function TemplateEditor() {
           {starting ? (
             <ActivityIndicator color={light.onPrimary} />
           ) : (
-            <Text style={styles.saveText}>Start workout</Text>
+            <Text style={styles.saveText}>{ui("Start workout")}</Text>
           )}
         </Pressable>
       </View>

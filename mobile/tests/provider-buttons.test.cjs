@@ -67,6 +67,7 @@ function load({ os = 'ios', appleModule = true, googleModule = true, font = 'loa
         if (!googleModule) throw new Error('module not in this build');
         return {};
       }
+      if (id === '../i18n') return require('./support/screen-harness.cjs').englishI18n();
       if (id.endsWith('google-g.png')) return { uri: 'google-g.png' };
       throw new Error(`Unexpected import: ${id}`);
     },

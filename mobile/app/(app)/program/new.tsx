@@ -13,6 +13,7 @@
  * program's own screen replaces this one, so Back from it skips this form.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useMemo, useState } from "react";
@@ -33,6 +34,7 @@ import { light } from "../../../src/lightTheme";
 import { createProgramCreator } from "../../../src/programs/programActions";
 
 export default function NewProgramScreen() {
+  const { ui } = useI18n();
   const router = useRouter();
   const [name, setName] = useState("");
   const [creating, setCreating] = useState(false);
@@ -59,13 +61,13 @@ export default function NewProgramScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={styles.label}>Program name</Text>
+        <Text style={styles.label}>{ui("Program name")}</Text>
         <TextInput
           style={styles.input}
-          accessibilityLabel="New program name"
+          accessibilityLabel={ui("New program name")}
           value={name}
           onChangeText={setName}
-          placeholder="Program name (e.g. Push Pull Legs)"
+          placeholder={ui("Program name (e.g. Push Pull Legs)")}
           placeholderTextColor={light.textSecondary}
           selectionColor={light.text}
           returnKeyType="done"
@@ -74,17 +76,15 @@ export default function NewProgramScreen() {
           editable={!creating}
           onSubmitEditing={() => void handleCreate()}
         />
-        <Text style={styles.hint}>
-          You will add training days (templates) and their exercises on the next screen.
-        </Text>
+        <Text style={styles.hint}>{ui("You will add training days (templates) and their exercises on the next screen.")}</Text>
         {error ? (
           <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
-            {error}
+            {ui(error)}
           </Text>
         ) : null}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Create this program"
+          accessibilityLabel={ui("Create this program")}
           accessibilityState={{ busy: creating, disabled: creating }}
           disabled={creating}
           style={({ pressed }) => [
@@ -99,7 +99,7 @@ export default function NewProgramScreen() {
           ) : (
             <View style={styles.buttonRow}>
               <Ionicons name="add" size={18} color={light.onPrimary} />
-              <Text style={styles.buttonText}>Create</Text>
+              <Text style={styles.buttonText}>{ui("Create")}</Text>
             </View>
           )}
         </Pressable>

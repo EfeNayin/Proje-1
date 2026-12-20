@@ -14,7 +14,34 @@ from app.domains.auth.schemas import TokenPair
 from app.models import RefreshToken, User
 
 
+def test_turkish_social_name() -> None:
+    from app.domains.auth.social import suggest_username
+
+    assert suggest_username(None, "Çağrı Işık!", private_email=True) == "ÇağrıIşık"
+
+
 class TestRegister:
+    async def test_turkish_username_round_trip(
+        self, client: AsyncClient, register_payload: dict[str, str]
+    ) -> None:
+        name = "çag\u0306lar_ışıküö"
+        created = await client.post("/auth/register", json={**register_payload, "username": name})
+        assert created.status_code == 201
+        assert created.json()["user"]["username"] == "çağlar_ışıküö"
+        duplicate = await client.post(
+            "/auth/register",
+            json={**register_payload, "email": "other@example.com", "username": "çağlar_ışıküö"},
+        )
+        assert duplicate.status_code == 409
+        token = created.json()["tokens"]["access_token"]
+        edited = await client.patch(
+            "/users/me",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"username": "İğde_ÇÜÖŞĞ"},
+        )
+        assert edited.status_code == 200
+        assert edited.json()["username"] == "İğde_ÇÜÖŞĞ"
+
     async def test_creates_account_and_returns_tokens(
         self, client: AsyncClient, register_payload: dict[str, str]
     ) -> None:

@@ -8,6 +8,7 @@
  * Styled with the light palette (src/lightTheme.ts) like the Training home.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -126,17 +127,17 @@ function useElapsedSeconds(since: number | null): number {
   return elapsed;
 }
 
-function formatDuration(totalSeconds: number): string {
+function formatDuration(totalSeconds: number, ui: ReturnType<typeof useI18n>["ui"]): string {
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   // Hours only appear for a session left running overnight, which is itself a
   // useful hint that it needs finishing.
-  if (hours > 0) return `${hours}h ${minutes}m`;
-  return `${minutes}m`;
+  if (hours > 0) return ui("{0}h {1}m", hours, minutes);
+  return ui("{0}m", minutes);
 }
 
-function formatSessionDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
+function formatSessionDate(iso: string, locale: string): string {
+  return new Date(iso).toLocaleDateString(locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -159,19 +160,21 @@ function rirCell(rir: number | null): string {
 }
 
 function SessionDuration({ startedAt }: { startedAt: string }) {
+  const { ui } = useI18n();
   const elapsed = useElapsedSeconds(new Date(startedAt).getTime());
 
-  return <SummaryCell value={formatDuration(elapsed)} label="duration" />;
+  return <SummaryCell value={formatDuration(elapsed, ui)} label={ui("duration")} />;
 }
 
 /** Real, fixed duration of a finished session — not a ticking counter. */
 function FinishedDuration({ startedAt, endedAt }: { startedAt: string; endedAt: string }) {
+  const { ui } = useI18n();
   const seconds = Math.max(
     0,
     Math.floor((new Date(endedAt).getTime() - new Date(startedAt).getTime()) / 1000),
   );
 
-  return <SummaryCell value={formatDuration(seconds)} label="duration" />;
+  return <SummaryCell value={formatDuration(seconds, ui)} label={ui("duration")} />;
 }
 
 /**
@@ -199,6 +202,7 @@ function RestTimer({
   seconds: number;
   onChangeSeconds: (value: number) => void;
 }) {
+  const { ui } = useI18n();
   const { timer, remaining: timerRemaining, state } = useRestTimer(userId);
 
   // A timer started for another workout is not this screen's to show.
@@ -210,7 +214,7 @@ function RestTimer({
   const covered = state.covers > 0;
 
   const chooseDuration = () => {
-    Alert.alert("Rest between sets", undefined, [
+    Alert.alert(ui("Rest between sets"), undefined, [
       ...REST_PRESETS.map((preset) => ({
         text: formatRest(preset),
         onPress: () => {
@@ -218,7 +222,7 @@ function RestTimer({
           restTimerStore.clearForWorkout(workoutId);
         },
       })),
-      { text: "Cancel", style: "cancel" as const },
+      { text: ui("Cancel"), style: "cancel" as const },
     ]);
   };
 
@@ -233,15 +237,15 @@ function RestTimer({
   return (
     <View style={styles.rest}>
       <View style={styles.restInfo}>
-        <Text style={styles.restTitle}>Rest timer</Text>
+        <Text style={styles.restTitle}>{ui("Rest timer")}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Rest target ${formatRest(seconds)}. Change`}
+          accessibilityLabel={ui("Rest target {0}. Change", formatRest(seconds))}
           style={styles.restDuration}
           onPress={chooseDuration}
           hitSlop={6}
         >
-          <Text style={styles.restTarget}>Target {formatRest(seconds)}</Text>
+          <Text style={styles.restTarget}>{ui("Target")} {formatRest(seconds)}</Text>
           <Ionicons name="chevron-down" size={14} color={light.textSecondary} />
         </Pressable>
       </View>
@@ -250,19 +254,19 @@ function RestTimer({
         accessible={!covered}
         importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
         accessibilityElementsHidden={covered}
-        accessibilityLabel={`${finished ? "Rest over" : running ? "Rest remaining" : "Rest target"} ${formatRest(remaining)}`}
+        accessibilityLabel={`${finished ? ui("Rest over") : running ? ui("Rest remaining") : ui("Rest target")} ${formatRest(remaining)}`}
         style={[styles.restCountdownBox, covered && styles.restCovered]}
       >
         <Text style={[styles.restCountdown, finished && styles.restDone]}>
           {formatRest(remaining)}
         </Text>
         {/* Finished is spelled out, not only coloured. */}
-        {finished ? <Text style={styles.restOver}>Rest over</Text> : null}
+        {finished ? <Text style={styles.restOver}>{ui("Rest over")}</Text> : null}
       </View>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={running ? "Stop rest timer" : "Start rest timer"}
+        accessibilityLabel={running ? ui("Stop rest timer") : ui("Start rest timer")}
         style={[styles.restButton, running && styles.restButtonActive]}
         onPress={toggle}
       >
@@ -294,6 +298,7 @@ function TitleField({
   onSave: (title: string | null) => void;
   editable: boolean;
 }) {
+  const { ui } = useI18n();
   const [draft, setDraft] = useState(value ?? "");
 
   const commit = () => {
@@ -305,14 +310,14 @@ function TitleField({
   return (
     <View style={styles.titleWrap}>
       <TextInput
-        accessibilityLabel="Workout name"
+        accessibilityLabel={ui("Workout name")}
         style={styles.titleInput}
         value={draft}
         onChangeText={setDraft}
         onBlur={commit}
         onSubmitEditing={commit}
         editable={editable}
-        placeholder="Name this workout"
+        placeholder={ui("Name this workout")}
         placeholderTextColor={light.textSecondary}
         selectionColor={light.text}
         returnKeyType="done"
@@ -332,11 +337,12 @@ function RirField({ value, onChangeText, disabled, onFocus, onBlur }: {
   onFocus?: () => void;
   onBlur?: () => void;
 }) {
+  const { ui } = useI18n();
   return (
     <View style={styles.entryField}>
-      <Text style={styles.fieldLabel}>RIR (optional)</Text>
+      <Text style={styles.fieldLabel}>{ui("RIR (optional)")}</Text>
       <TextInput
-        accessibilityLabel="Recorded RIR, optional, 0 to 10"
+        accessibilityLabel={ui("Recorded RIR, optional, 0 to 10")}
         style={styles.fieldInput}
         value={value}
         onChangeText={onChangeText}
@@ -371,6 +377,7 @@ function SetRow({
   onEntryFocus?: (panel: View | null) => void;
   onEntryBlur?: () => void;
 }) {
+  const { ui } = useI18n();
   const editorRef = useRef<View>(null);
   const focusEditor = () => onEntryFocus?.(editorRef.current);
   const blurEditor = () => onEntryBlur?.();
@@ -398,11 +405,11 @@ function SetRow({
     const parsedReps = Number(reps);
 
     if (weight.trim() === "" || parsedWeightKg === null || !Number.isFinite(parsedWeightKg) || parsedWeightKg < 0) {
-      setSaveError("Enter a valid weight of 0 or more.");
+      setSaveError(ui("Enter a valid weight of 0 or more."));
       return;
     }
     if (!Number.isInteger(parsedReps) || parsedReps <= 0) {
-      setSaveError("Enter a whole number of reps greater than 0.");
+      setSaveError(ui("Enter a whole number of reps greater than 0."));
       return;
     }
 
@@ -420,7 +427,7 @@ function SetRow({
       await onSave(set.id, parsedWeightKg, parsedReps, parsedRir);
       setEditing(false);
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Could not update the set");
+      setSaveError(err instanceof Error ? err.message : ui("Could not update the set"));
     } finally {
       saveInFlight.current = false;
       setSaving(false);
@@ -433,16 +440,15 @@ function SetRow({
         {/* Spelled out as well as tinted, so the editing row is not marked by colour alone. */}
         <View style={styles.editingHeader}>
           <Ionicons name="create-outline" size={15} color={light.text} />
-          <Text style={styles.editingLabel}>
-            Editing set {set.is_warmup ? "(warm-up)" : set.set_number}
+          <Text style={styles.editingLabel}>{ui("Editing set")} {set.is_warmup ? ui("(warm-up)") : set.set_number}
           </Text>
         </View>
 
         <View style={styles.entryRow}>
           <View style={styles.entryField}>
-            <Text style={styles.fieldLabel}>Weight ({unit})</Text>
+            <Text style={styles.fieldLabel}>{ui("Weight (")}{unit})</Text>
             <TextInput
-              accessibilityLabel={`Weight in ${unit}`}
+              accessibilityLabel={ui("Weight in {0}", unit)}
               testID="edit-weight-input"
               style={styles.fieldInput}
               value={weight}
@@ -458,9 +464,9 @@ function SetRow({
             />
           </View>
           <View style={styles.entryField}>
-            <Text style={styles.fieldLabel}>Reps</Text>
+            <Text style={styles.fieldLabel}>{ui("Reps")}</Text>
             <TextInput
-              accessibilityLabel="Reps"
+              accessibilityLabel={ui("Reps")}
               testID="edit-reps-input"
               style={styles.fieldInput}
               value={reps}
@@ -485,33 +491,33 @@ function SetRow({
         <View style={styles.editActions}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Delete set"
+            accessibilityLabel={ui("Delete set")}
             onPress={() =>
-              Alert.alert("Delete set?", undefined, [
-                { text: "Cancel", style: "cancel" },
-                { text: "Delete", style: "destructive", onPress: () => onDelete(set.id) },
+              Alert.alert(ui("Delete set?"), undefined, [
+                { text: ui("Cancel"), style: "cancel" },
+                { text: ui("Delete"), style: "destructive", onPress: () => onDelete(set.id) },
               ])
             }
             style={styles.editAction}
             disabled={saving}
           >
             <Ionicons name="trash-outline" size={18} color={light.danger} />
-            <Text style={[styles.editActionText, styles.editActionDanger]}>Delete</Text>
+            <Text style={[styles.editActionText, styles.editActionDanger]}>{ui("Delete")}</Text>
           </Pressable>
           <View style={styles.editActionsRight}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Cancel editing"
+              accessibilityLabel={ui("Cancel editing")}
               onPress={() => setEditing(false)}
               style={styles.editAction}
               disabled={saving}
             >
               <Ionicons name="close" size={20} color={light.textSecondary} />
-              <Text style={styles.editActionText}>Cancel</Text>
+              <Text style={styles.editActionText}>{ui("Cancel")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Save set"
+              accessibilityLabel={ui("Save set")}
               onPress={() => void save()}
               style={[styles.editAction, styles.editActionPrimary]}
               disabled={saving}
@@ -521,12 +527,12 @@ function SetRow({
               ) : (
                 <Ionicons name="checkmark" size={20} color={light.onPrimary} />
               )}
-              <Text style={[styles.editActionText, styles.editActionPrimaryText]}>Save</Text>
+              <Text style={[styles.editActionText, styles.editActionPrimaryText]}>{ui("Save")}</Text>
             </Pressable>
           </View>
         </View>
         {saveError ? (
-          <Text accessibilityRole="alert" style={styles.error}>{saveError}</Text>
+          <Text accessibilityRole="alert" style={styles.error}>{ui(saveError)}</Text>
         ) : null}
       </View>
     );
@@ -535,14 +541,14 @@ function SetRow({
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`Set ${set.is_warmup ? "warm-up" : set.set_number}, ${formatWeight(Number(set.weight_kg), unit)} for ${set.reps} reps. Tap to edit`}
-      accessibilityHint="Long press to delete"
+      accessibilityLabel={ui("Set {0}, {1} for {2} reps. Tap to edit", set.is_warmup ? "warm-up" : set.set_number, formatWeight(Number(set.weight_kg), unit), set.reps)}
+      accessibilityHint={ui("Long press to delete")}
       style={styles.setRow}
       onPress={startEditing}
       onLongPress={() =>
-        Alert.alert("Delete set?", undefined, [
-          { text: "Cancel", style: "cancel" },
-          { text: "Delete", style: "destructive", onPress: () => onDelete(set.id) },
+        Alert.alert(ui("Delete set?"), undefined, [
+          { text: ui("Cancel"), style: "cancel" },
+          { text: ui("Delete"), style: "destructive", onPress: () => onDelete(set.id) },
         ])
       }
     >
@@ -598,6 +604,7 @@ function SetForm({
   onEntryFocus?: (panel: View | null) => void;
   onEntryBlur?: () => void;
 }) {
+  const { ui } = useI18n();
   const panelRef = useRef<View>(null);
   const focusPanel = () => onEntryFocus?.(panelRef.current);
   const blurPanel = () => onEntryBlur?.();
@@ -649,11 +656,11 @@ function SetForm({
     const parsedReps = Number(reps === "" ? repsHint : reps);
 
     if (parsedWeightKg === null || !Number.isFinite(parsedWeightKg) || parsedWeightKg < 0) {
-      setSubmitError("Enter a valid weight of 0 or more.");
+      setSubmitError(ui("Enter a valid weight of 0 or more."));
       return;
     }
     if (!Number.isInteger(parsedReps) || parsedReps <= 0) {
-      setSubmitError("Enter a whole number of reps greater than 0.");
+      setSubmitError(ui("Enter a whole number of reps greater than 0."));
       return;
     }
 
@@ -673,7 +680,7 @@ function SetForm({
       setReps("");
       setRir("");
     } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : "Could not save the set");
+      setSubmitError(err instanceof Error ? err.message : ui("Could not save the set"));
     } finally {
       submitInFlight.current = false;
       setSubmitting(false);
@@ -684,9 +691,9 @@ function SetForm({
     <View ref={panelRef} style={styles.entryPanel}>
       <View style={styles.entryRow}>
         <View style={styles.entryField}>
-          <Text style={styles.fieldLabel}>Weight ({unit})</Text>
+          <Text style={styles.fieldLabel}>{ui("Weight (")}{unit})</Text>
           <TextInput
-            accessibilityLabel={`Weight in ${unit}`}
+            accessibilityLabel={ui("Weight in {0}", unit)}
             testID="set-weight-input"
             style={styles.fieldInput}
             value={weight}
@@ -704,9 +711,9 @@ function SetForm({
         </View>
 
         <View style={styles.entryField}>
-          <Text style={styles.fieldLabel}>Reps</Text>
+          <Text style={styles.fieldLabel}>{ui("Reps")}</Text>
           <TextInput
-            accessibilityLabel="Reps"
+            accessibilityLabel={ui("Reps")}
             testID="set-reps-input"
             style={styles.fieldInput}
             value={reps}
@@ -733,20 +740,20 @@ function SetForm({
           for some. The user decides when a bar is involved. */}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Plate calculator"
-        accessibilityHint="Barbell only. Shows the plates to load on each side of the bar."
+        accessibilityLabel={ui("Plate calculator")}
+        accessibilityHint={ui("Barbell only. Shows the plates to load on each side of the bar.")}
         style={({ pressed }) => [styles.plateCalculatorButton, pressed && styles.rowPressed]}
         onPress={openCalculator}
       >
         <Ionicons name="barbell-outline" size={20} color={light.text} />
-        <Text style={styles.plateCalculatorText}>Plate calculator</Text>
+        <Text style={styles.plateCalculatorText}>{ui("Plate calculator")}</Text>
       </Pressable>
 
       <View style={styles.entryActions}>
         {/* A box and the words, so the on/off state is not carried by colour alone. */}
         <Pressable
           accessibilityRole="checkbox"
-          accessibilityLabel="Warm-up set"
+          accessibilityLabel={ui("Warm-up set")}
           accessibilityState={{ checked: isWarmup, disabled }}
           style={[styles.warmupToggle, isWarmup && styles.warmupActive]}
           onPress={toggleWarmup}
@@ -757,12 +764,12 @@ function SetForm({
             size={22}
             color={isWarmup ? light.primary : light.textSecondary}
           />
-          <Text style={[styles.warmupText, isWarmup && styles.warmupTextActive]}>Warm-up set</Text>
+          <Text style={[styles.warmupText, isWarmup && styles.warmupTextActive]}>{ui("Warm-up set")}</Text>
         </Pressable>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Log set"
+          accessibilityLabel={ui("Log set")}
           style={({ pressed }) => [styles.addSet, pressed && styles.primaryPressed, disabled && styles.disabledControl]}
           onPress={() => void submit()}
           disabled={disabled}
@@ -772,11 +779,11 @@ function SetForm({
           ) : (
             <Ionicons name="add" size={20} color={light.onPrimary} />
           )}
-          <Text style={styles.addSetText}>Log set</Text>
+          <Text style={styles.addSetText}>{ui("Log set")}</Text>
         </Pressable>
       </View>
       {submitError ? (
-        <Text accessibilityRole="alert" style={styles.error}>{submitError}</Text>
+        <Text accessibilityRole="alert" style={styles.error}>{ui(submitError)}</Text>
       ) : null}
       {calculatorTotal !== null ? (
         <PlateCalculator unit={unit} initialTotal={calculatorTotal} onClose={() => setCalculatorTotal(null)} />
@@ -802,6 +809,7 @@ function SaveAsTemplateModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const { ui } = useI18n();
   const router = useRouter();
   const [name, setName] = useState(workout.title ?? "");
   const [programs, setPrograms] = useState<ProgramDetail[]>([]);
@@ -838,7 +846,7 @@ function SaveAsTemplateModal({
           details.find((p) => p.is_active)?.id ?? details[0]?.id ?? null);
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load programs");
+        if (!cancelled) setError(err instanceof Error ? err.message : ui("Could not load programs"));
       })
       .finally(() => {
         if (!cancelled) setLoadingPrograms(false);
@@ -846,13 +854,13 @@ function SaveAsTemplateModal({
     return () => {
       cancelled = true;
     };
-  }, [workout.id]);
+  }, [ui, workout.id]);
 
   const handleSave = async () => {
     if (saveInFlight.current || !saveRequestLoaded) return;
     const trimmed = name.trim();
     if (!trimmed) {
-      setError("Name the template first.");
+      setError(ui("Name the template first."));
       return;
     }
     const program = programs.find((p) => p.id === selectedProgramId);
@@ -876,7 +884,7 @@ function SaveAsTemplateModal({
       onSaved();
     } catch (err) {
       if (err instanceof ApiError && err.status === 422) setPendingSave(null);
-      setError(err instanceof Error ? err.message : "Could not save the template");
+      setError(err instanceof Error ? err.message : ui("Could not save the template"));
       setSaving(false);
     } finally {
       saveInFlight.current = false;
@@ -926,11 +934,9 @@ function SaveAsTemplateModal({
               contentContainerStyle={styles.sheetScrollContent}
               keyboardShouldPersistTaps="handled"
             >
-              <Text style={styles.sheetTitle}>Save as template</Text>
+              <Text style={styles.sheetTitle}>{ui("Save as template")}</Text>
               {pendingSave ? (
-                <Text style={styles.sheetLabel}>
-                  A previous save is ready to resume. Continue with the original name and program.
-                </Text>
+                <Text style={styles.sheetLabel}>{ui("A previous save is ready to resume. Continue with the original name and program.")}</Text>
               ) : null}
 
               <TextInput
@@ -938,20 +944,20 @@ function SaveAsTemplateModal({
                 style={styles.sheetInput}
                 value={name}
                 onChangeText={setName}
-                placeholder="Template name"
+                placeholder={ui("Template name")}
                 editable={!saving && !pendingSave && saveRequestLoaded}
                 placeholderTextColor={light.textSecondary}
               />
 
-              {error ? <Text style={styles.error}>{error}</Text> : null}
+              {error ? <Text style={styles.error}>{ui(error)}</Text> : null}
 
               {loadingPrograms ? (
                 <ActivityIndicator color={light.textSecondary} style={styles.sheetLoading} />
               ) : programs.length === 0 && pendingSave ? (
-                <Text style={styles.sheetLabel}>Continue to check your previous save.</Text>
+                <Text style={styles.sheetLabel}>{ui("Continue to check your previous save.")}</Text>
               ) : programs.length === 0 ? (
                 <View>
-                  <Text style={styles.sheetEmpty}>You don&apos;t have a program yet.</Text>
+                  <Text style={styles.sheetEmpty}>{ui("You don't have a program yet.")}</Text>
                   <Pressable
                     style={styles.sheetCreateProgram}
                     onPress={() => {
@@ -961,12 +967,12 @@ function SaveAsTemplateModal({
                       router.push("/program/new");
                     }}
                   >
-                    <Text style={styles.sheetCreateProgramText}>Create a program</Text>
+                    <Text style={styles.sheetCreateProgramText}>{ui("Create a program")}</Text>
                   </Pressable>
                 </View>
               ) : (
                 <>
-                  <Text style={styles.sheetLabel}>Program</Text>
+                  <Text style={styles.sheetLabel}>{ui("Program")}</Text>
                   {programs.map((program) => (
                     <Pressable
                       key={program.id}
@@ -993,7 +999,7 @@ function SaveAsTemplateModal({
                 onPress={close}
                 disabled={saving}
               >
-                <Text style={styles.modalButtonSecondaryText}>Cancel</Text>
+                <Text style={styles.modalButtonSecondaryText}>{ui("Cancel")}</Text>
               </Pressable>
               <Pressable
                 style={({ pressed }) => [
@@ -1008,7 +1014,7 @@ function SaveAsTemplateModal({
                 {saving ? (
                   <ActivityIndicator color={light.onPrimary} />
                 ) : (
-                  <Text style={styles.modalButtonText}>{pendingSave ? "Continue save" : "Save"}</Text>
+                  <Text style={styles.modalButtonText}>{pendingSave ? ui("Continue save") : ui("Save")}</Text>
                 )}
               </Pressable>
             </View>
@@ -1020,6 +1026,7 @@ function SaveAsTemplateModal({
 }
 
 export default function ActiveWorkoutScreen() {
+  const { ui, locale } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -1110,7 +1117,7 @@ export default function ActiveWorkoutScreen() {
     let cancelled = false;
     Promise.all([
       workoutsApi.getWorkout(id),
-      userId ? getSetSaveRequest(userId, id) : Promise.reject(new Error("Sign in to load this workout.")),
+      userId ? getSetSaveRequest(userId, id) : Promise.reject(new Error(ui("Sign in to load this workout."))),
     ])
       .then(([data, savedRequest]) => {
         if (!cancelled) {
@@ -1124,7 +1131,7 @@ export default function ActiveWorkoutScreen() {
         }
       })
       .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : "Could not load workout");
+        if (!cancelled) setError(err instanceof Error ? err.message : ui("Could not load workout"));
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -1132,7 +1139,7 @@ export default function ActiveWorkoutScreen() {
     return () => {
       cancelled = true;
     };
-  }, [id, userId, loadAttempt]);
+  }, [ui, id, userId, loadAttempt]);
 
   // Include saved plan exercises even before their first set is logged.
   // Recorded exercises keep logging order; remaining targets keep plan order.
@@ -1149,16 +1156,16 @@ export default function ActiveWorkoutScreen() {
       try {
         setWorkout(await workoutsApi.updateWorkout(id, { title }));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not save the name");
+        setError(err instanceof Error ? err.message : ui("Could not save the name"));
       }
     },
-    [id],
+    [ui, id],
   );
 
   const handleSetSave = useCallback(
     async (proposed?: { exerciseId: string; exerciseName: string; weight: number; reps: number; isWarmup: boolean; rir: number | null }) => {
-      if (!userId || setSaveInFlight.current || finishInFlight.current || finishing) throw new Error("Please wait for the current save.");
-      if (proposed && pendingSetRef.current) throw new Error("Resolve the pending set first.");
+      if (!userId || setSaveInFlight.current || finishInFlight.current || finishing) throw new Error(ui("Please wait for the current save."));
+      if (proposed && pendingSetRef.current) throw new Error(ui("Resolve the pending set first."));
       setSaveInFlight.current = true;
       const generation = viewGeneration.current;
       setBusyExercise(proposed?.exerciseId ?? pendingSetRef.current?.input.exercise_id ?? null);
@@ -1168,7 +1175,7 @@ export default function ActiveWorkoutScreen() {
           exercise_id: proposed.exerciseId, weight_kg: proposed.weight, reps: proposed.reps,
           is_warmup: proposed.isWarmup, rir: proposed.rir,
         }) : pendingSetRef.current;
-        if (!request) throw new Error("No pending set to retry.");
+        if (!request) throw new Error(ui("No pending set to retry."));
         if (generation !== viewGeneration.current) return;
         pendingSetRef.current = request;
         setPendingSetRequest(request);
@@ -1199,7 +1206,7 @@ export default function ActiveWorkoutScreen() {
           if (generation !== viewGeneration.current) return;
           setWorkout(null);
         }
-        setError(err instanceof Error ? err.message : "Could not save the set");
+        setError(err instanceof Error ? err.message : ui("Could not save the set"));
         throw err;
       } finally {
         if (generation === viewGeneration.current) {
@@ -1208,21 +1215,21 @@ export default function ActiveWorkoutScreen() {
         }
       }
     },
-    [id, userId, finishing],
+    [ui, id, userId, finishing],
   );
 
   const handleEditSet = useCallback(
     async (setId: number, weight: number, reps: number, rir: number | null) => {
-      if (setSaveInFlight.current || pendingSetRef.current) throw new Error("Resolve the pending set first.");
+      if (setSaveInFlight.current || pendingSetRef.current) throw new Error(ui("Resolve the pending set first."));
       setError(null);
       try {
         setWorkout(await workoutsApi.updateSet(id, setId, { weight_kg: weight, reps, rir }));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not update the set");
+        setError(err instanceof Error ? err.message : ui("Could not update the set"));
         throw err;
       }
     },
-    [id],
+    [ui, id],
   );
 
   const handleDeleteSet = useCallback(
@@ -1231,10 +1238,10 @@ export default function ActiveWorkoutScreen() {
       try {
         setWorkout(await workoutsApi.deleteSet(id, setId));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Could not delete the set");
+        setError(err instanceof Error ? err.message : ui("Could not delete the set"));
       }
     },
-    [id],
+    [ui, id],
   );
 
   const handleFinish = useCallback(async () => {
@@ -1250,7 +1257,7 @@ export default function ActiveWorkoutScreen() {
     try {
       await workoutsApi.finishWorkout(id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not finish the workout");
+      setError(err instanceof Error ? err.message : ui("Could not finish the workout"));
       finishInFlight.current = false;
       setFinishing(false);
       return;
@@ -1265,19 +1272,19 @@ export default function ActiveWorkoutScreen() {
     // row there (History reloads whenever it gains focus), which is the confirmation.
     router.dismissAll();
     router.replace("/history");
-  }, [id, router, userId]);
+  }, [ui, id, router, userId]);
 
   const confirmFinish = () => {
     const empty = (workout?.sets.length ?? 0) === 0;
     Alert.alert(
-      "Finish workout?",
+      ui("Finish workout?"),
       empty
-        ? "This workout has no sets. It will stay in your history as an empty session."
+        ? ui("This workout has no sets. It will stay in your history as an empty session.")
         : undefined,
       [
-        { text: "Keep going", style: "cancel" },
-        { text: "Finish", style: "default", onPress: () => void handleFinish() },
-        { text: "Finish and save as template", onPress: () => setSaveAsTemplateVisible(true) },
+        { text: ui("Keep going"), style: "cancel" },
+        { text: ui("Finish"), style: "default", onPress: () => void handleFinish() },
+        { text: ui("Finish and save as template"), onPress: () => setSaveAsTemplateVisible(true) },
       ],
     );
   };
@@ -1295,21 +1302,21 @@ export default function ActiveWorkoutScreen() {
     return (
       <View style={styles.centered}>
         <Stack.Screen options={{ headerShown: false }} />
-        <Text accessibilityRole="alert" style={styles.error}>{error ?? "Workout not found"}</Text>
+        <Text accessibilityRole="alert" style={styles.error}>{ui(error ?? "Workout not found")}</Text>
         <Pressable
           accessibilityRole="button"
           style={({ pressed }) => [styles.centeredPrimary, pressed && styles.primaryPressed]}
           onPress={() => { setLoading(true); setError(null); setLoadAttempt(value => value + 1); }}
         >
-          <Text style={styles.primaryText}>Try again</Text>
+          <Text style={styles.primaryText}>{ui("Try again")}</Text>
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={ui("Back")}
           style={styles.centeredAction}
           onPress={() => router.back()}
         >
-          <Text style={styles.backText}>Go back</Text>
+          <Text style={styles.backText}>{ui("Go back")}</Text>
         </Pressable>
       </View>
     );
@@ -1336,7 +1343,7 @@ export default function ActiveWorkoutScreen() {
           <View style={styles.topBarRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Back"
+              accessibilityLabel={ui("Back")}
               style={styles.topBarBack}
               onPress={() => router.back()}
             >
@@ -1346,7 +1353,7 @@ export default function ActiveWorkoutScreen() {
             <View style={styles.topBarTitle}>
               {readOnly ? (
                 <Text accessibilityRole="header" numberOfLines={2} style={styles.titleReadOnly}>
-                  {workout.title ?? "Workout"}
+                  {workout.title ?? ui("Workout")}
                 </Text>
               ) : (
                 <TitleField
@@ -1361,27 +1368,27 @@ export default function ActiveWorkoutScreen() {
             {readOnly ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Edit workout"
+                accessibilityLabel={ui("Edit workout")}
                 style={styles.topBarGhost}
                 onPress={() => setEditing(true)}
               >
-                <Text style={styles.topBarGhostText}>Edit</Text>
+                <Text style={styles.topBarGhostText}>{ui("Edit")}</Text>
               </Pressable>
             ) : isFinished ? (
               // Editing an already-finished workout: exit just leaves edit
               // mode, it must not call finish again.
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Done editing"
+                accessibilityLabel={ui("Done editing")}
                 style={styles.topBarGhost}
                 onPress={() => setEditing(false)}
               >
-                <Text style={styles.topBarGhostText}>Done</Text>
+                <Text style={styles.topBarGhostText}>{ui("Done")}</Text>
               </Pressable>
             ) : (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Finish workout"
+                accessibilityLabel={ui("Finish workout")}
                 accessibilityState={{ busy: finishing, disabled: finishing || setSaveBlocked }}
                 style={({ pressed }) => [
                   styles.finishButton,
@@ -1394,7 +1401,7 @@ export default function ActiveWorkoutScreen() {
                 {finishing ? (
                   <ActivityIndicator size="small" color={light.onPrimary} />
                 ) : (
-                  <Text style={styles.finishText}>Finish</Text>
+                  <Text style={styles.finishText}>{ui("Finish")}</Text>
                 )}
               </Pressable>
             )}
@@ -1407,11 +1414,11 @@ export default function ActiveWorkoutScreen() {
           contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 32 }]}
           keyboardShouldPersistTaps="handled"
         >
-          {readOnly ? <Text style={styles.sessionDate}>{formatSessionDate(workout.performed_at)}</Text> : null}
+          {readOnly ? <Text style={styles.sessionDate}>{formatSessionDate(workout.performed_at, locale)}</Text> : null}
           {planDescription ? <Text style={styles.sessionDate}>{planDescription}</Text> : null}
 
           <View style={styles.summary}>
-            <SummaryCell value={String(workout.total_sets)} label="working sets" />
+            <SummaryCell value={String(workout.total_sets)} label={ui("working sets")} />
             <View style={styles.summaryDivider} />
             {isFinished && workout.finished_at ? (
               workout.finished_automatically === false ? (
@@ -1419,7 +1426,7 @@ export default function ActiveWorkoutScreen() {
               ) : (
                 <SummaryCell
                   value="—"
-                  label={workout.finished_automatically ? "auto-closed" : "duration unavailable"}
+                  label={workout.finished_automatically ? ui("auto-closed") : ui("duration unavailable")}
                 />
               )
             ) : (
@@ -1429,25 +1436,23 @@ export default function ActiveWorkoutScreen() {
 
           {readOnly ? null : <RestTimer workoutId={id} userId={userId} seconds={restSeconds} onChangeSeconds={handleChangeRest} />}
 
-          {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+          {error ? <Text accessibilityRole="alert" style={styles.error}>{ui(error)}</Text> : null}
           {pendingSetRequest ? (
             <View style={styles.planComparison}>
               <View style={styles.pendingHeader}>
                 <Ionicons name="alert-circle-outline" size={20} color={light.text} />
-                <Text style={styles.pendingTitle}>Set awaiting confirmation</Text>
+                <Text style={styles.pendingTitle}>{ui("Set awaiting confirmation")}</Text>
               </View>
               <Text style={styles.planDetail}>
                 {pendingSetRequest.exerciseName}: {formatWeight(pendingSetRequest.input.weight_kg, unit)} × {pendingSetRequest.input.reps}
                 {formatRecordedRir(pendingSetRequest.input.rir ?? null)}
-                {pendingSetRequest.input.is_warmup ? " · Warm-up" : " · Working set"}
+                {pendingSetRequest.input.is_warmup ? ui(" · Warm-up") : ui(" · Working set")}
               </Text>
-              <Text style={styles.planDetail}>
-                This set may already be saved. Retry to confirm it before adding another set or finishing.
-              </Text>
+              <Text style={styles.planDetail}>{ui("This set may already be saved. Retry to confirm it before adding another set or finishing.")}</Text>
               <Pressable disabled={busyExercise !== null}
                 onPress={() => { void handleSetSave().catch(() => undefined); }}
                 style={({ pressed }) => [styles.retryButton, pressed && styles.primaryPressed, busyExercise !== null && styles.disabledControl]}>
-                <Text style={styles.primaryText}>{busyExercise !== null ? "Confirming…" : "Retry pending set"}</Text>
+                <Text style={styles.primaryText}>{busyExercise !== null ? ui("Confirming…") : ui("Retry pending set")}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -1466,8 +1471,8 @@ export default function ActiveWorkoutScreen() {
                 {block.sets.length > 0 ? (
                   <View style={styles.columnHeader}>
                     <View style={styles.columnSet} />
-                    <Text style={[styles.columnLabel, styles.columnWeight]}>Weight</Text>
-                    <Text style={[styles.columnLabel, styles.columnReps]}>Reps</Text>
+                    <Text style={[styles.columnLabel, styles.columnWeight]}>{ui("Weight")}</Text>
+                    <Text style={[styles.columnLabel, styles.columnReps]}>{ui("Reps")}</Text>
                     <Text style={[styles.columnLabel, styles.columnRir]}>RIR</Text>
                   </View>
                 ) : null}
@@ -1513,19 +1518,19 @@ export default function ActiveWorkoutScreen() {
           {readOnly ? null : (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Add exercise"
+              accessibilityLabel={ui("Add exercise")}
               style={({ pressed }) => [styles.addExercise, pressed && styles.rowPressed]}
               onPress={openPicker}
             >
               <Ionicons name="add" size={20} color={light.text} />
-              <Text style={styles.addExerciseText}>Add exercise</Text>
+              <Text style={styles.addExerciseText}>{ui("Add exercise")}</Text>
             </Pressable>
           )}
 
           {readOnly ? null : blocks.length === 0 ? (
-            <Text style={styles.hint}>Add an exercise to start logging sets.</Text>
+            <Text style={styles.hint}>{ui("Add an exercise to start logging sets.")}</Text>
           ) : (
-            <Text style={styles.hint}>Tap a set to correct or delete it.</Text>
+            <Text style={styles.hint}>{ui("Tap a set to correct or delete it.")}</Text>
           )}
         </ScrollView>
       </KeyboardAvoidingView>

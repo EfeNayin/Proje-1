@@ -10,6 +10,7 @@
  * weight is tracked.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -65,9 +66,9 @@ function splitDate(iso: string | null): { day: string; month: string; year: stri
   return { day, month, year };
 }
 
-function formatDob(iso: string | null): string {
+function formatDob(iso: string | null, locale: string): string {
   if (!iso) return "—";
-  return new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString(locale, {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -94,11 +95,12 @@ function EditActions({
   onCancel: () => void;
   onSave: () => void;
 }) {
+  const { ui } = useI18n();
   return (
     <View style={styles.editActions}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Cancel"
+        accessibilityLabel={ui("Cancel")}
         onPress={onCancel}
         style={styles.editAction}
         disabled={saving}
@@ -107,7 +109,7 @@ function EditActions({
       </Pressable>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Save"
+        accessibilityLabel={ui("Save")}
         accessibilityState={{ busy: saving, disabled: saving }}
         onPress={onSave}
         style={styles.editAction}
@@ -141,6 +143,7 @@ function Row({
   children: React.ReactNode;
   last?: boolean;
 }) {
+  const { ui } = useI18n();
   if (editing) {
     return (
       <View style={[styles.row, styles.rowEditing, last && styles.rowNoBorder]}>
@@ -153,7 +156,7 @@ function Row({
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`${label}, ${value}`}
-      accessibilityHint="Edit"
+      accessibilityHint={ui("Edit")}
       style={({ pressed }) => [styles.row, last && styles.rowNoBorder, pressed && styles.pressed]}
       onPress={onPress}
     >
@@ -164,6 +167,7 @@ function Row({
 }
 
 export default function PersonalDetailsScreen() {
+  const { ui, locale } = useI18n();
   const { user, refreshProfile } = useAuth();
   const router = useRouter();
 
@@ -256,7 +260,7 @@ export default function PersonalDetailsScreen() {
       await refreshProfile();
       setEditing(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save changes");
+      setError(err instanceof Error ? err.message : ui("Could not save changes"));
     } finally {
       setSaving(false);
     }
@@ -265,7 +269,7 @@ export default function PersonalDetailsScreen() {
   const saveWeight = async () => {
     const parsedKg = parseWeightInput(weightDraft, unit);
     if (parsedKg === null || parsedKg < BODY_WEIGHT_MIN_KG || parsedKg > BODY_WEIGHT_MAX_KG) {
-      setError(`Enter a weight between ${bodyWeightRangeLabel(unit)}.`);
+      setError(ui("Enter a weight between {0}.", bodyWeightRangeLabel(unit)));
       return;
     }
     setSaving(true);
@@ -275,7 +279,7 @@ export default function PersonalDetailsScreen() {
       loadSummary();
       setEditing(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save weight");
+      setError(err instanceof Error ? err.message : ui("Could not save weight"));
     } finally {
       setSaving(false);
     }
@@ -284,7 +288,7 @@ export default function PersonalDetailsScreen() {
   const saveHeight = async () => {
     const parsed = Number(heightDraft.replace(",", "."));
     if (!Number.isFinite(parsed) || parsed < 50 || parsed > 300) {
-      setError("Enter a height between 50 and 300 cm.");
+      setError(ui("Enter a height between 50 and 300 cm."));
       return;
     }
     await savePatch({ height_cm: parsed });
@@ -293,7 +297,7 @@ export default function PersonalDetailsScreen() {
   const saveGoalWeight = async () => {
     const parsedKg = parseWeightInput(goalDraft, unit);
     if (parsedKg === null || parsedKg < BODY_WEIGHT_MIN_KG || parsedKg > BODY_WEIGHT_MAX_KG) {
-      setError(`Enter a weight between ${bodyWeightRangeLabel(unit)}.`);
+      setError(ui("Enter a weight between {0}.", bodyWeightRangeLabel(unit)));
       return;
     }
     await savePatch({ goal_weight_kg: parsedKg });
@@ -315,7 +319,7 @@ export default function PersonalDetailsScreen() {
   const saveDob = async () => {
     const iso = buildIsoDate(dobDay, dobMonth, dobYear);
     if (!iso) {
-      setError("Enter a valid date.");
+      setError(ui("Enter a valid date."));
       return;
     }
     await savePatch({ date_of_birth: iso });
@@ -333,14 +337,14 @@ export default function PersonalDetailsScreen() {
     >
       <View style={styles.goalCard}>
         <View style={styles.goalText}>
-          <Text style={styles.goalLabel}>Goal weight</Text>
+          <Text style={styles.goalLabel}>{ui("Goal weight")}</Text>
           {editing === "goal" ? (
             <View style={styles.inlineForm}>
               <TextInput
                 style={styles.inlineInput}
                 value={goalDraft}
                 onChangeText={setGoalDraft}
-                accessibilityLabel={`Goal weight in ${unit}`}
+                accessibilityLabel={ui("Goal weight in {0}", unit)}
                 keyboardType="decimal-pad"
                 autoFocus
                 selectTextOnFocus
@@ -358,29 +362,29 @@ export default function PersonalDetailsScreen() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Change goal weight"
+            accessibilityLabel={ui("Change goal weight")}
             onPress={() => startEditing("goal")}
             style={styles.changeButton}
           >
-            <Text style={styles.changeLink}>Change</Text>
+            <Text style={styles.changeLink}>{ui("Change")}</Text>
           </Pressable>
         )}
       </View>
 
       {error && editing !== "phone" ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.error}>
-          {error}
+          {ui(error)}
         </Text>
       ) : null}
 
       <View style={styles.card}>
         <Row
-          label="Current weight"
+          label={ui("Current weight")}
           value={
             loadingSummary
               ? "…"
               : summaryFailed && !summary
-                ? "Unavailable"
+                ? ui("Unavailable")
                 : summary?.current_weight_kg
                   ? formatWeight(Number(summary.current_weight_kg), unit)
                   : "—"
@@ -393,7 +397,7 @@ export default function PersonalDetailsScreen() {
               style={styles.inlineInput}
               value={weightDraft}
               onChangeText={setWeightDraft}
-              accessibilityLabel={`Current weight in ${unit}`}
+              accessibilityLabel={ui("Current weight in {0}", unit)}
               keyboardType="decimal-pad"
               autoFocus
               selectTextOnFocus
@@ -404,7 +408,7 @@ export default function PersonalDetailsScreen() {
         </Row>
 
         <Row
-          label="Height"
+          label={ui("Height")}
           value={user.height_cm ? `${user.height_cm} cm` : "—"}
           editing={editing === "height"}
           onPress={() => startEditing("height")}
@@ -414,7 +418,7 @@ export default function PersonalDetailsScreen() {
               style={styles.inlineInput}
               value={heightDraft}
               onChangeText={setHeightDraft}
-              accessibilityLabel="Height in centimetres"
+              accessibilityLabel={ui("Height in centimetres")}
               keyboardType="decimal-pad"
               autoFocus
               selectTextOnFocus
@@ -425,8 +429,8 @@ export default function PersonalDetailsScreen() {
         </Row>
 
         <Row
-          label="Date of birth"
-          value={formatDob(user.date_of_birth)}
+          label={ui("Date of birth")}
+          value={formatDob(user.date_of_birth, locale)}
           editing={editing === "dob"}
           onPress={() => startEditing("dob")}
         >
@@ -435,8 +439,8 @@ export default function PersonalDetailsScreen() {
               style={styles.dateInput}
               value={dobDay}
               onChangeText={setDobDay}
-              accessibilityLabel="Day of birth"
-              placeholder="DD"
+              accessibilityLabel={ui("Day of birth")}
+              placeholder={ui("DD")}
               placeholderTextColor={light.textSecondary}
               keyboardType="number-pad"
               maxLength={2}
@@ -446,8 +450,8 @@ export default function PersonalDetailsScreen() {
               style={styles.dateInput}
               value={dobMonth}
               onChangeText={setDobMonth}
-              accessibilityLabel="Month of birth"
-              placeholder="MM"
+              accessibilityLabel={ui("Month of birth")}
+              placeholder={ui("MM")}
               placeholderTextColor={light.textSecondary}
               keyboardType="number-pad"
               maxLength={2}
@@ -456,8 +460,8 @@ export default function PersonalDetailsScreen() {
               style={styles.dateInputYear}
               value={dobYear}
               onChangeText={setDobYear}
-              accessibilityLabel="Year of birth"
-              placeholder="YYYY"
+              accessibilityLabel={ui("Year of birth")}
+              placeholder={ui("YYYY")}
               placeholderTextColor={light.textSecondary}
               keyboardType="number-pad"
               maxLength={4}
@@ -467,8 +471,8 @@ export default function PersonalDetailsScreen() {
         </Row>
 
         <Row
-          label="Gender"
-          value={genderLabel(user.gender)}
+          label={ui("Gender")}
+          value={ui(genderLabel(user.gender))}
           editing={editing === "gender"}
           onPress={() => startEditing("gender")}
         >
@@ -477,7 +481,7 @@ export default function PersonalDetailsScreen() {
               <Pressable
                 key={option.value}
                 accessibilityRole="button"
-                accessibilityLabel={`Gender ${option.label}`}
+                accessibilityLabel={ui("Gender {0}", ui(option.label))}
                 accessibilityState={{ selected: user.gender === option.value, disabled: saving }}
                 style={[styles.genderChip, user.gender === option.value && styles.genderChipActive]}
                 onPress={() => void savePatch({ gender: option.value })}
@@ -489,13 +493,13 @@ export default function PersonalDetailsScreen() {
                     user.gender === option.value && styles.genderChipTextActive,
                   ]}
                 >
-                  {option.label}
+                  {ui(option.label)}
                 </Text>
               </Pressable>
             ))}
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Cancel"
+              accessibilityLabel={ui("Cancel")}
               onPress={cancelEditing}
               style={styles.genderCancel}
               disabled={saving}
@@ -506,7 +510,7 @@ export default function PersonalDetailsScreen() {
         </Row>
 
         <Row
-          label="Phone number"
+          label={ui("Phone number")}
           value={user.phone_number ?? "—"}
           editing={editing === "phone"}
           onPress={() => startEditing("phone")}
@@ -518,8 +522,8 @@ export default function PersonalDetailsScreen() {
               value={phoneDraft}
               onChangeText={setPhoneDraft}
               testID="personal-phone-input"
-              accessibilityLabel="Phone number"
-              accessibilityHint="Include the country code. Leave empty and save to remove it."
+              accessibilityLabel={ui("Phone number")}
+              accessibilityHint={ui("Include the country code. Leave empty and save to remove it.")}
               keyboardType="phone-pad"
               textContentType="telephoneNumber"
               autoComplete="tel"
@@ -530,17 +534,14 @@ export default function PersonalDetailsScreen() {
             />
             <EditActions saving={saving} onCancel={cancelEditing} onSave={() => void savePhone()} />
           </View>
-          <Text style={styles.fieldHint}>
-            Only you can see this. Include the country code, e.g. +90 532 123 45 67. Leave it empty
-            and save to remove it.
-          </Text>
+          <Text style={styles.fieldHint}>{ui("Only you can see this. Include the country code, e.g. +90 532 123 45 67. Leave it empty and save to remove it.")}</Text>
           {error ? (
             <Text
               accessibilityRole="alert"
               accessibilityLiveRegion="polite"
               style={[styles.error, styles.rowError]}
             >
-              {error}
+              {ui(error)}
             </Text>
           ) : null}
         </Row>
@@ -550,28 +551,28 @@ export default function PersonalDetailsScreen() {
         <View style={styles.summaryError}>
           <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.summaryErrorText}>
             {summary
-              ? "Could not refresh your current weight. Showing the last loaded value."
-              : "Could not load your current weight."}
+              ? ui("Could not refresh your current weight. Showing the last loaded value.")
+              : ui("Could not load your current weight.")}
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Try loading your current weight again"
+            accessibilityLabel={ui("Try loading your current weight again")}
             style={styles.retryButton}
             onPress={loadSummary}
           >
-            <Text style={styles.retryText}>Try again</Text>
+            <Text style={styles.retryText}>{ui("Try again")}</Text>
           </Pressable>
         </View>
       ) : null}
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="View weight history"
+        accessibilityLabel={ui("View weight history")}
         style={({ pressed }) => [styles.historyLink, pressed && styles.pressed]}
         onPress={() => router.push("/profile/weight-history")}
       >
         <Ionicons name="trending-up" size={22} color={light.textSecondary} />
-        <Text style={styles.historyLinkText}>View weight history</Text>
+        <Text style={styles.historyLinkText}>{ui("View weight history")}</Text>
         <Ionicons name="chevron-forward" size={18} color={light.textSecondary} />
       </Pressable>
     </ScrollView>

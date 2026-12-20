@@ -1,5 +1,5 @@
 /**
- * Profile's Language / Dil sheet (Türkçe, English, Device language). If a choice
+ * Profile's Language / Dil sheet (Türkçe, English). If a choice
  * cannot be saved, the sheet stays open and says so.
  */
 
@@ -7,17 +7,13 @@ import { Ionicons } from "@expo/vector-icons";
 import { useState, type ReactNode } from "react";
 import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 
-import { languageStore, useI18n, useLanguageState, type LanguagePreference } from "../i18n";
+import { languageStore, useI18n, useLanguageState, type Language } from "../i18n";
 import type { MessageKey } from "../i18n/messages";
 import { light } from "../lightTheme";
 
 const MIN_TOUCH = 44;
-const OPTIONS: { value: LanguagePreference; label: MessageKey }[] = [
-  { value: "tr", label: "language.turkish" },
-  { value: "en", label: "language.english" },
-  { value: "device", label: "language.device" },
-];
-const NAME: Record<"tr" | "en", MessageKey> = { tr: "language.turkish", en: "language.english" };
+const OPTIONS = ["tr", "en"] as const;
+const NAME: Record<Language, MessageKey> = { tr: "language.turkish", en: "language.english" };
 
 export function LanguageSetting({
   renderRow,
@@ -28,12 +24,9 @@ export function LanguageSetting({
   const state = useLanguageState();
   const [open, setOpen] = useState(false);
 
-  const current =
-    state.preference === "device"
-      ? `${t("language.device")} · ${t(NAME[state.language])}`
-      : t(NAME[state.preference]);
+  const current = t(NAME[state.language]);
 
-  const choose = (preference: LanguagePreference) => {
+  const choose = (preference: Language) => {
     void languageStore.setPreference(preference).then((saved) => {
       // Close only when this choice is the one on the device; a failed save keeps the sheet
       // open with the notice, and a superseded one leaves the newer choice to decide.
@@ -58,25 +51,18 @@ export function LanguageSetting({
             </Text>
             <View accessibilityRole="radiogroup">
               {OPTIONS.map((option) => {
-                const checked = state.preference === option.value;
-                const detail =
-                  option.value === "device"
-                    ? t("language.deviceDetail", { language: t(NAME[state.deviceLanguage]) })
-                    : null;
+                const checked = state.language === option;
                 return (
                   <Pressable
-                    key={option.value}
-                    testID={`language-option-${option.value}`}
+                    key={option}
+                    testID={`language-option-${option}`}
                     accessibilityRole="radio"
-                    accessibilityLabel={detail ? `${t(option.label)}, ${detail}` : t(option.label)}
+                    accessibilityLabel={t(NAME[option])}
                     accessibilityState={{ checked }}
-                    onPress={() => choose(option.value)}
+                    onPress={() => choose(option)}
                     style={({ pressed }) => [styles.option, pressed && styles.pressed]}
                   >
-                    <View style={styles.optionText}>
-                      <Text style={styles.optionLabel}>{t(option.label)}</Text>
-                      {detail ? <Text style={styles.optionDetail}>{detail}</Text> : null}
-                    </View>
+                    <Text style={styles.optionLabel}>{t(NAME[option])}</Text>
                     {checked ? <Ionicons name="checkmark" size={22} color={light.text} /> : null}
                   </Pressable>
                 );
@@ -120,9 +106,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     columnGap: 12,
   },
-  optionText: { flex: 1 },
-  optionLabel: { color: light.text, fontSize: 16, lineHeight: 22 },
-  optionDetail: { color: light.textSecondary, fontSize: 13, lineHeight: 18 },
+  optionLabel: { flex: 1, color: light.text, fontSize: 16, lineHeight: 22 },
   pressed: { opacity: 0.6 },
   error: { color: light.danger, fontSize: 14, lineHeight: 20, marginTop: 8 },
   cancel: { minHeight: MIN_TOUCH, alignItems: "center", justifyContent: "center", marginTop: 12 },

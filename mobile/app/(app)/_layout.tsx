@@ -6,6 +6,7 @@
  * cover the tab bar: mid-set is not the moment to offer navigation elsewhere.
  */
 
+import { useI18n } from "../../src/i18n";
 import { Redirect, Stack, useSegments } from "expo-router";
 import { StyleSheet, View } from "react-native";
 
@@ -28,6 +29,7 @@ export const unstable_settings = {
 };
 
 export default function AppLayout() {
+  const { ui } = useI18n();
   const { status } = useAuth();
   const segments: string[] = useSegments();
 
@@ -58,49 +60,51 @@ export default function AppLayout() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="diagnosis" options={{ title: "Diagnosis" }} />
-        <Stack.Screen name="daily-checkin" options={{ title: "Daily check-in" }} />
+        <Stack.Screen name="diagnosis" options={{ title: ui("Diagnosis") }} />
+        <Stack.Screen name="daily-checkin" options={{ title: ui("Daily check-in") }} />
         <Stack.Screen name="research/index" options={{ title: "Araştırma" }} />
         <Stack.Screen name="research/[id]" options={{ title: "Konu" }} />
         <Stack.Screen name="research/pubmed" options={{ title: "PubMed yayınları" }} />
-        <Stack.Screen name="coaching/athletes" options={{ title: "My Athletes" }} />
-        <Stack.Screen name="coaching/coaches" options={{ title: "My Coaches" }} />
-        <Stack.Screen name="coaching/athlete/[linkId]/index" options={{ title: "Athlete" }} />
-        <Stack.Screen name="coaching/athlete/[linkId]/workout/[workoutId]" options={{ title: "Workout" }} />
-        <Stack.Screen name="coaching/athlete/[linkId]/send-program" options={{ title: "Send program" }} />
-        <Stack.Screen name="coaching/athlete/[linkId]/programs/index" options={{ title: "Program management" }} />
-        <Stack.Screen name="coaching/athlete/[linkId]/programs/[lineageId]/index" options={{ title: "Prepared program" }} />
-        <Stack.Screen name="coaching/athlete/[linkId]/programs/[lineageId]/publish" options={{ title: "Review and publish" }} />
-        <Stack.Screen name="coaching/athlete/[linkId]/programs/[lineageId]/version/[version]" options={{ title: "Published version" }} />
-        <Stack.Screen name="coaching/programs-received" options={{ title: "Received programs" }} />
-        <Stack.Screen name="coaching/program-offer/[offerId]" options={{ title: "Program" }} />
-        <Stack.Screen name="workout/[id]" options={{ title: "Workout" }} />
+        <Stack.Screen name="coaching/athletes" options={{ title: ui("My Athletes") }} />
+        <Stack.Screen name="coaching/coaches" options={{ title: ui("My Coaches") }} />
+        <Stack.Screen name="coaching/athlete/[linkId]/index" options={{ title: ui("Athlete") }} />
+        <Stack.Screen name="coaching/athlete/[linkId]/workout/[workoutId]" options={{ title: ui("Workout") }} />
+        <Stack.Screen name="coaching/athlete/[linkId]/send-program" options={{ title: ui("Send program") }} />
+        <Stack.Screen name="coaching/athlete/[linkId]/programs/index" options={{ title: ui("Program management") }} />
+        <Stack.Screen name="coaching/athlete/[linkId]/programs/[lineageId]/index" options={{ title: ui("Prepared program") }} />
+        <Stack.Screen name="coaching/athlete/[linkId]/programs/[lineageId]/publish" options={{ title: ui("Review and publish") }} />
+        <Stack.Screen name="coaching/athlete/[linkId]/programs/[lineageId]/version/[version]" options={{ title: ui("Published version") }} />
+        <Stack.Screen name="coaching/programs-received" options={{ title: ui("Received programs") }} />
+        <Stack.Screen name="coaching/program-offer/[offerId]" options={{ title: ui("Program") }} />
+        <Stack.Screen name="workout/[id]" options={{ title: ui("Workout") }} />
         <Stack.Screen
           name="workout/exercise-picker"
-          options={{ title: "Add exercise", presentation: "modal" }}
+          options={{ title: ui("Add exercise"), presentation: "modal" }}
         />
         <Stack.Screen
           name="workout/checkin"
-          options={{ title: "Check-in", presentation: "modal" }}
+          options={{ title: ui("Check-in"), presentation: "modal" }}
         />
         {/* Draws its own bar (back arrow, delete, editable name); a native header too would show the name twice. */}
-        <Stack.Screen name="program/[id]" options={{ title: "Program", headerShown: false }} />
-        <Stack.Screen name="program/new" options={{ title: "New program" }} />
-        <Stack.Screen name="program/template/[id]" options={{ title: "Template" }} />
-        <Stack.Screen name="exercise/[id]" options={{ title: "Exercise" }} />
-        <Stack.Screen name="example-program/[id]" options={{ title: "Example program" }} />
-        {/* Optional first entry (opened once after account creation) and the program finder. */}
-        <Stack.Screen name="welcome" options={{ title: "Welcome" }} />
-        <Stack.Screen name="program-finder" options={{ title: "Find a program" }} />
+        <Stack.Screen name="program/[id]" options={{ title: ui("Program"), headerShown: false }} />
+        <Stack.Screen name="program/new" options={{ title: ui("New program") }} />
+        <Stack.Screen name="program/template/[id]" options={{ title: ui("Template") }} />
+        <Stack.Screen name="exercise/[id]" options={{ title: ui("Exercise") }} />
+        <Stack.Screen name="example-program/[id]" options={{ title: ui("Example program") }} />
+        {/* Optional first entry (maintenance steps open once after account creation) and the program finder. */}
+        <Stack.Screen name="program-finder" options={{ title: ui("Find a program") }} />
+        <Stack.Screen name="maintenance-body" options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="maintenance-activity" options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="maintenance-result" options={{ title: ui("Maintenance calories") }} />
         <Stack.Screen
           name="profile/edit"
-          options={{ title: "Edit Profile", presentation: "modal" }}
+          options={{ title: ui("Edit Profile"), presentation: "modal" }}
         />
-        <Stack.Screen name="profile/personal-details" options={{ title: "Personal Details" }} />
-        <Stack.Screen name="profile/weight-history" options={{ title: "Weight History" }} />
-        <Stack.Screen name="profile/preferences" options={{ title: "Preferences" }} />
-        <Stack.Screen name="profile/delete-account" options={{ title: "Delete account" }} />
-        <Stack.Screen name="profile/nutrition-goals" options={{ title: "Nutrition Goals" }} />
+        <Stack.Screen name="profile/personal-details" options={{ title: ui("Personal Details") }} />
+        <Stack.Screen name="profile/weight-history" options={{ title: ui("Weight History") }} />
+        <Stack.Screen name="profile/preferences" options={{ title: ui("Preferences") }} />
+        <Stack.Screen name="profile/delete-account" options={{ title: ui("Delete account") }} />
+        <Stack.Screen name="profile/nutrition-goals" options={{ title: ui("Nutrition Goals") }} />
       </Stack>
       {/* The rest countdown over a past workout's page; the tabs carry their own. */}
       <RestTimerOverlay />

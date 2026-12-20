@@ -16,21 +16,12 @@
  * screen is left.
  */
 
+import { signupUsername, usernameError } from "../account/username";
 import type { OnboardingOffer } from "../api/social";
 
 export type OnboardingState = { offer: OnboardingOffer | null };
 
-export const USERNAME_MIN = 3;
-
-/** The registration rules for a username, with the same wording. */
-export function usernameError(raw: string): string | null {
-  const username = raw.trim();
-  if (username.length < USERNAME_MIN) return `Username must be at least ${USERNAME_MIN} characters.`;
-  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
-    return "Username can only contain letters, numbers and underscores.";
-  }
-  return null;
-}
+export { USERNAME_MIN, usernameError } from "../account/username";
 
 export function createOnboardingStore(now: () => number = () => Date.now()) {
   let state: OnboardingState = { offer: null };
@@ -163,7 +154,7 @@ export function createOnboarding<Signed>(deps: OnboardingDeps<Signed>) {
       return run((token) =>
         deps.complete({
           onboarding_token: token,
-          username: fields.username.trim().toLowerCase(),
+          username: signupUsername(fields.username),
           ...(firstName ? { first_name: firstName } : {}),
           ...(!offer.email_is_usable ? { email } : {}),
           timezone: deps.timezone?.(),
