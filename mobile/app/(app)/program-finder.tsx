@@ -2,7 +2,8 @@
  * Program finder: lifting experience and training days per week on one screen, and at most
  * one example program suggested inline once both are chosen (src/programs/recommendation.ts).
  *
- * Reached from the welcome step or from the Workout tab's Example programs section. Read
+ * Reached from the Workout tab's Example programs section, or from the one-time invite
+ * Workout shows after the first-entry maintenance setup is finished. Read
  * only: the suggestion opens the existing preview on a deliberate tap, and copying stays
  * that screen's explicit action. The catalogue being unavailable (retry) is kept apart
  * from no plan fitting the choice (browse); Skip always returns to the Workout tab.

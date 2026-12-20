@@ -6,7 +6,7 @@
 // not depend on the environment running the tests. What this does not show: that the native
 // SDK starts in a real build, that an event arrives in the ironhero-mobile project, that native
 // crash reports are captured, or that source maps symbolicate. Those are device/account checks
-// (docs/ai/tasks/005-mobil-hata-raporlama.md).
+// (docs/archive/tasks/005-mobil-hata-raporlama.md).
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');

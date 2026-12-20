@@ -1,6 +1,6 @@
 /**
  * "This sign-in just created the account": the one fact that opens the optional
- * first-entry welcome (app/(app)/welcome.tsx) once.
+ * first-entry maintenance-calorie setup (app/(app)/maintenance-body.tsx) once.
  *
  * Set only by the session controller, after a sign-up or a Google/Apple account
  * creation has written its tokens and is still the current auth epoch. Every other
