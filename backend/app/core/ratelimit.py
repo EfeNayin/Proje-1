@@ -279,7 +279,8 @@ def requester_address(request: Request) -> str:
     are written by the caller, so reading them here would let anyone pick the
     bucket they are counted in. A reverse proxy is the one party that may speak
     for the caller, and uvicorn applies the header only for peers listed in
-    FORWARDED_ALLOW_IPS; see README.md ("Hız sınırları") for the supported model.
+    FORWARDED_ALLOW_IPS; see docs/ops/authentication.md ("Hız sınırları") for the
+    supported model.
 
     IPv6 callers are grouped by /64, the smallest block one subscriber
     controls, so rotating through addresses inside it does not mint new buckets.

@@ -8,7 +8,7 @@ FastAPI (async) tabanlı API. PostgreSQL (veri), Redis (cache/kuyruk).
 - **Alembic** — şema migration
 - **Pydantic v2** + **pydantic-settings** — doğrulama ve ayarlar
 - **python-jose** + **passlib[bcrypt]** — JWT ve şifre hash'leme
-- **Redis** — kayıt/giriş/yenileme/davet kodu hız sınırlarının paylaşılan sayaçları (bkz. kök README, "Hız sınırları"); cache/kuyruk için henüz kullanılmıyor
+- **Redis** — kayıt/giriş/yenileme/davet kodu hız sınırlarının paylaşılan sayaçları (bkz. [`docs/ops/authentication.md`](../docs/ops/authentication.md), "Hız sınırları"); cache/kuyruk için henüz kullanılmıyor
 
 ## Kurulum (Docker — önerilen)
 Kök dizinden:
@@ -50,7 +50,7 @@ Domain yapısının kaynağı `app/domains/` klasörüdür; en güncel durum iç
 bakın — bu liste değişiklik olduğunda elle güncellenmelidir.
 
 Parola kurtarma (kod ömrü/entropi/sınırlar, oturum geçersiz kılma, SMTP ayarları ve yayın
-öncesi gerekenler) kök README'deki "Parola kurtarma" bölümündedir. Yerel geliştirmede e-posta
+öncesi gerekenler) [`docs/ops/authentication.md`](../docs/ops/authentication.md) içindeki "Parola kurtarma" bölümündedir. Yerel geliştirmede e-posta
 için `SMTP_HOST` ayarlanmazsa kod hiç üretilmez; kodu görmek için yerel bir test SMTP kutusu
 (`SMTP_SECURITY=none`, yalnızca development) kullan: testler ve E2E bunun için
 `tests/support/smtp_sink.py` içindeki, yalnızca standart kütüphaneyle yazılmış küçük
@@ -64,7 +64,7 @@ alıcıyı kullanır. Gerçek SMTP bilgilerini `.env.example`'a ya da Git'e yazm
 kullanıcı, `--reload` yok, `tests/` ve `.env` yok); `base` ve `dev` hedefleri compose ve E2E içindir.
 `deploy/start.sh` (`RUN_MIGRATIONS`, `PORT`), `.dockerignore`, `deploy/local-staging/` (TLS'li yerel
 prova), ortam değişkenleri, ücretsiz plan sınırları, migration prosedürü ve barındırılan doğrulama
-adımları kök README'de: "Staging'e dağıtım". `docker compose exec backend ruff check .` bu klasörleri de
+adımları [`docs/ops/staging-deployment.md`](../docs/ops/staging-deployment.md) içindedir. `docker compose exec backend ruff check .` bu klasörleri de
 kapsar ve temiz olmalıdır.
 
 ## Geliştirme komutları

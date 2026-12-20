@@ -2,7 +2,7 @@
 
 The counters are real (Redis, see conftest.rate_limiter); only the limits are
 turned down per test so the thresholds can be reached quickly. The defaults are
-documented in README.md.
+documented in docs/ops/authentication.md.
 """
 
 import asyncio

@@ -5,7 +5,7 @@
 # It shares nothing with the development compose project or the E2E stack.
 #
 # This is a LOCAL compatibility rehearsal. It does not contact Render, Neon, Upstash or
-# Resend, and passing it does not verify a hosted deployment (README.md, "Staging'e dağıtım").
+# Resend, and passing it does not verify a hosted deployment (docs/ops/staging-deployment.md).
 name: bodytrack-staging-local
 
 x-labels: &labels

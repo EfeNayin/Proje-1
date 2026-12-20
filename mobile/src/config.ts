@@ -6,7 +6,7 @@
  * for a base URL, never for secrets.
  *
  * For the iOS Simulator use http://localhost:8000: the development backend is
- * published on 127.0.0.1 only (see README.md), so a physical phone, for which
+ * published on 127.0.0.1 only (see docs/ops/local-development.md), so a physical phone, for which
  * localhost is the phone itself, cannot reach it.
  */
 
