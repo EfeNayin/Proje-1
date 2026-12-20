@@ -191,7 +191,10 @@ function walk(dir) {
 }
 
 test('only src/monitoring/errorReporting.ts uses the SDK, and only the root layout starts it', () => {
-  const files = [...walk('app'), ...walk('src'), ...walk('components'), ...walk('hooks')];
+  // components/ and hooks/ held only unused Expo template code and were removed; a directory
+  // that is added back later is still scanned.
+  const dirs = ['app', 'src', 'components', 'hooks'].filter((dir) => fs.existsSync(path.join(root, dir)));
+  const files = dirs.flatMap((dir) => walk(dir));
   const sdkUsers = files.filter((file) => /from ["']@sentry\/react-native["']/.test(fs.readFileSync(path.join(root, file), 'utf8')));
   assert.deepEqual(sdkUsers, ['src/monitoring/errorReporting.ts']);
   const starters = files.filter((file) => /initErrorReporting\(\)/.test(fs.readFileSync(path.join(root, file), 'utf8')) && file !== 'src/monitoring/errorReporting.ts');
