@@ -41,15 +41,16 @@ test('stacks: the (app) stack sets the light header and page colour once; routes
   }
 });
 
-test('no application screen or component uses the dark or Roman palettes any more', () => {
-  const allowed = new Set(['src/theme.ts', 'src/romanTheme.ts', 'src/lightTheme.ts']);
-  for (const file of sources.filter((f) => !allowed.has(f))) {
+test('the light palette is the only one: the dark and Roman palettes are gone and nothing refers to them', () => {
+  // src/theme.ts (dark) and src/romanTheme.ts (Roman, with its Cinzel / Plus Jakarta Sans
+  // fonts) were removed as unused; lightTheme.ts is the single palette module.
+  const modules = sources.filter((f) => /(^|\/)(\w*[tT]heme)\.tsx?$/.test(f));
+  assert.deepEqual(modules, ['src/lightTheme.ts']);
+  for (const file of sources) {
     const source = read(file);
     assert.doesNotMatch(source, /romanTheme|romanFont|useRomanFonts/, file);
-    // `spacing`/`radius` layout tokens may still come from theme.ts; its colours may not.
-    for (const [, names] of source.matchAll(/import \{([^}]*)\} from "[./]*(?:src\/)?theme";/g)) {
-      assert.doesNotMatch(names, /\b(colors|statusColors|findingSeverityColors|statusLabels)\b/, file);
-    }
+    // A bare `theme` module (the removed dark palette) must not come back unnoticed.
+    assert.doesNotMatch(source, /from "[./@a-z]*\/theme";/, file);
   }
 });
 

@@ -65,13 +65,3 @@ test('picker still delivers each deposited exercise only once', () => {
   assert.deepEqual(seen, ['1']);
   assert.deepEqual(routes, ['/workout/exercise-picker']);
 });
-
-test('web server rendering starts in light mode even when the device reports dark', () => {
-  const React = dependency('react');
-  const { renderToString } = dependency('react-dom/server');
-  const { useColorScheme } = load('hooks/use-color-scheme.web.ts', {
-    react: React, 'react-native': { useColorScheme: () => 'dark' },
-  });
-  function Theme() { return React.createElement('span', null, useColorScheme()); }
-  assert.equal(renderToString(React.createElement(Theme)), '<span>light</span>');
-});

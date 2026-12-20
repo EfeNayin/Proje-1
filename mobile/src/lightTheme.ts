@@ -1,10 +1,7 @@
 /**
- * Light palette for redesigned screens (Training home first).
- *
- * Deliberately separate from theme.ts and romanTheme.ts, the same way
- * romanTheme.ts is separate from theme.ts: screens that have not been
- * redesigned keep their own colours, and a screen opts in by importing from
- * here. Text uses the platform system font, so there is nothing to load.
+ * The app's light palette (the only one: the app is light-only, see
+ * app.json userInterfaceStyle). Screens import their colours from here. Text
+ * uses the platform system font, so there is nothing to load.
  *
  * Contrast (WCAG), checked when the values were chosen:
  * text on background 17.3:1, textSecondary on background 5.5:1 and on surface
@@ -31,9 +28,9 @@ export const light = {
 } as const;
 
 /**
- * Weekly-volume status colours for light surfaces. The app-wide statusColors in
- * theme.ts are tuned for dark backgrounds (the amber and green are about 2:1 on
- * white), so light screens use these. `text` is for labels (>= 4.5:1 on white:
+ * Weekly-volume status colours for light surfaces. Colours tuned for a dark
+ * background (amber and green are about 2:1 on white) do not work here, so
+ * these are chosen for white. `text` is for labels (>= 4.5:1 on white:
  * 5.9, 5.1, 5.7, 6.5, 6.0), `fill` for bars (>= 3:1 on white: 3.5, 5.1, 5.7,
  * 6.5). The status label always accompanies the colour; it never carries the
  * meaning alone.
