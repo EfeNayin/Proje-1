@@ -208,7 +208,8 @@ class NutrientFields(_NutrientBase):
     None is "unknown" and is different from 0: a label that omits fibre is not a
     food with no fibre. Saturated fat cannot exceed fat, sugars cannot exceed
     carbohydrate. kcal_source is 'computed' only for the app's own 4/4/9
-    estimate (all three macros known, calories agreeing with them); a figure the
+    estimate (at least one macro known, calories agreeing with the macros, an unknown
+    macro counting as 0 in that arithmetic only); a figure the
     user typed or read off a label is 'manual', and an unknown figure has no
     source.
     """
@@ -234,9 +235,11 @@ def nutrient_problem(values: dict[str, Any]) -> str | None:
     if calories is None:
         return "kcal_source needs calories" if source is not None else None
     if source == "computed":
-        protein, carbs_g, fat_g = (values.get(field) for field in MACRO_FIELDS)
-        if protein is None or carbs_g is None or fat_g is None:
-            return "computed calories need protein_g, carbs_g and fat_g"
+        known = [values.get(field) for field in MACRO_FIELDS]
+        if all(m is None for m in known):
+            return "computed calories need at least one of protein_g, carbs_g, fat_g"
+        # An unknown macro counts as 0 in the estimate only; it stays unknown in storage.
+        protein, carbs_g, fat_g = (m or 0 for m in known)
         if abs(calories - computed_calories(protein, carbs_g, fat_g)) > COMPUTED_KCAL_TOLERANCE:
             return "computed calories do not match the macros (4/4/9)"
     return None

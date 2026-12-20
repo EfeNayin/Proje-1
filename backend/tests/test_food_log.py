@@ -365,7 +365,9 @@ class TestCreateEntry:
             {"unit": "g"},  # unit without amount
             {"amount": 0, "unit": "g"},
             {"kcal_source": "computed", "calories": 300},  # not what 4/4/9 gives
-            {"kcal_source": "computed", "fat_g": None, "calories": 320},
+            # With fat unknown the estimate is 320, so 410 is not a computed figure.
+            {"kcal_source": "computed", "fat_g": None, "calories": 410},
+            {"kcal_source": "computed", "protein_g": None, "carbs_g": None, "fat_g": None},
             {"name": "two\nlines"},
             {"name": "x" * 81},
             {"meal": "brunch"},
@@ -387,6 +389,14 @@ class TestCreateEntry:
         entry = await log(client, auth_headers, calories=520, kcal_source="manual")
 
         assert entry["calories"] == 520 and entry["kcal_source"] == "manual"
+
+    async def test_an_estimate_from_some_macros_keeps_the_others_unknown(
+        self, client: AsyncClient, auth_headers: Headers
+    ) -> None:
+        entry = await log(client, auth_headers, fat_g=None, calories=320)
+
+        assert entry["kcal_source"] == "computed" and entry["calories"] == 320
+        assert entry["fat_g"] is None and entry["protein_g"] == 30
 
     async def test_saves_the_food_in_the_same_request(
         self, client: AsyncClient, auth_headers: Headers
