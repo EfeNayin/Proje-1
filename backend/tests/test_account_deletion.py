@@ -589,6 +589,25 @@ async def _populate(
     )
     assert eaten.status_code == 201, eaten.text
 
+    # An entry transferred from an older device journal (leaves a receipt behind).
+    transferred = await client.post(
+        "/nutrition/import",
+        headers=who.headers,
+        json={
+            "entries": [
+                {
+                    "source_ref": "device:old-1",
+                    "log_date": "2026-12-01",
+                    "meal": "breakfast",
+                    "name": "Oats",
+                    "calories": 300,
+                    "protein_g": 10,
+                }
+            ]
+        },
+    )
+    assert transferred.status_code == 200, transferred.text
+
     # A coach's own, never-used invite code.
     assert (await client.post("/coaching/enable", headers=who.headers)).status_code == 200
     assert (await client.post("/coaching/invites", headers=who.headers)).status_code == 201
@@ -620,6 +639,7 @@ class TestEverythingTheAccountOwnsIsDeleted:
             "food_log_entries",
             "food_log_requests",
             "food_day_goals",
+            "food_import_receipts",
         ):
             assert populated[table] > 0, f"the fixture must exercise {table}"
         snapshots = await db.execute(
@@ -1129,6 +1149,7 @@ class TestEveryReferenceToAUserHasADecision:
         # Food the account saved or logged, its idempotency receipts and its daily goal snapshots
         # are personal data and go with it.
         ("food_day_goals", "user_id", "CASCADE"),
+        ("food_import_receipts", "user_id", "CASCADE"),
         ("food_log_entries", "user_id", "CASCADE"),
         ("food_log_requests", "user_id", "CASCADE"),
         ("password_reset_challenges", "user_id", "CASCADE"),

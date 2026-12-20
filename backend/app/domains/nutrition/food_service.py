@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import ColumnElement, delete, func, literal, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, GoneError, NotFoundError, ValidationAppError
@@ -41,7 +42,10 @@ from app.domains.nutrition.schemas import (
     FoodLogEntryPatch,
     FoodLogEntryRead,
     FoodRepeatRequest,
+    ImportArchive,
+    ImportArchiveItem,
     ImportDayGoals,
+    ImportEntry,
     ImportRequest,
     ImportResult,
     MealGroup,
@@ -53,7 +57,14 @@ from app.domains.nutrition.schemas import (
     is_eligible_new_entry,
     nutrient_problem,
 )
-from app.models import FoodDayGoals, FoodLogEntry, FoodLogRequest, User, UserFood
+from app.models import (
+    FoodDayGoals,
+    FoodImportReceipt,
+    FoodLogEntry,
+    FoodLogRequest,
+    User,
+    UserFood,
+)
 
 MEAL_ORDER = ("breakfast", "lunch", "dinner", "snack")
 _TWO_PLACES = Decimal("0.01")
@@ -817,15 +828,30 @@ def _legacy_eaten_at(user: User, day: date, clock: str | None) -> datetime | Non
 async def import_chunk(db: AsyncSession, user: User, payload: ImportRequest) -> ImportResult:
     """Store one chunk of an older device journal. Idempotent; all of it or none of it.
 
+    Two chunks that race on the same source_ref (a retry that overlaps the original) collide
+    on the receipt's primary key; the loser starts over once and then finds the receipt.
+    """
+    try:
+        return await _import_chunk_once(db, user, payload)
+    except IntegrityError:
+        await db.rollback()
+        return await _import_chunk_once(db, user, payload)
+
+
+async def _import_chunk_once(db: AsyncSession, user: User, payload: ImportRequest) -> ImportResult:
+    """The work of import_chunk, in one transaction.
+
     * Foods are matched by content (name, unit, reference amount, nutrients): a food that
       is already saved is reused, favourites are merged (a favourite stays a favourite).
-    * Entries are matched by source_ref, the id they had on the phone. Same content: left
-      alone. Different content: the server keeps what it has (it was edited since an
-      earlier transfer) and the id is reported back.
+    * Entries are matched by source_ref, the id they had on the phone, through a RECEIPT that
+      outlives the entry. Same content: left alone. Different content: the server keeps what
+      it has (it was edited since an earlier transfer) and the id is reported back. A
+      source_ref that has a receipt but no entry was deleted by the user: it is not created
+      again, however often the transfer is retried.
     * Old entries are accepted as they were: a zero-calorie entry is not refused. The two
       "part within whole" rules and the 4/4/9 claim were never checked on the phone, so a
       violating figure is cleared to unknown (counted in entries_adjusted) rather than
-      losing the whole entry.
+      losing the whole entry. The receipt keeps what the phone sent, uncleared.
     * Day goals fill gaps only; a snapshot the server already has is never replaced.
     """
     foods_created = foods_matched = 0
@@ -857,8 +883,19 @@ async def import_chunk(db: AsyncSession, user: User, payload: ImportRequest) -> 
             )
         ).all()
     }
-    created_n = unchanged = adjusted = 0
+    receipts = {
+        row.source_ref: row
+        for row in (
+            await db.scalars(
+                select(FoodImportReceipt).where(
+                    FoodImportReceipt.user_id == user.id, FoodImportReceipt.source_ref.in_(refs)
+                )
+            )
+        ).all()
+    }
+    created_n = unchanged = adjusted = deleted = 0
     conflicts: list[str] = []
+    handled: set[str] = set()
     base = datetime.now(UTC)
     ordered = sorted(
         enumerate(payload.entries),
@@ -891,7 +928,12 @@ async def import_chunk(db: AsyncSession, user: User, payload: ImportRequest) -> 
         signature = _import_signature(
             item.log_date, item.meal, item.name, amount, item.unit, nutrients, values["kcal_source"]
         )
+        if item.source_ref in handled:
+            unchanged += 1
+            continue
+        handled.add(item.source_ref)
         previous = existing.get(item.source_ref)
+        receipt = receipts.get(item.source_ref)
         if previous is not None:
             same = (
                 _import_signature(
@@ -905,16 +947,30 @@ async def import_chunk(db: AsyncSession, user: User, payload: ImportRequest) -> 
                 )
                 == signature
             )
+            if receipt is None:
+                # An entry transferred before receipts existed (see the c7d2a9f4e1b6 backfill).
+                receipt = _receipt_for(user, item, previous.id, adjusted=fixed)
+                db.add(receipt)
+            adjusted += receipt.adjusted
             if same:
                 unchanged += 1
             else:
                 conflicts.append(item.source_ref)
+                receipt.conflicted = True
+            continue
+        if receipt is not None:
+            # Transferred before and deleted since: respect the deletion.
+            deleted += 1
+            adjusted += receipt.adjusted
             continue
         adjusted += fixed
+        entry_id = uuid4()
+        db.add(_receipt_for(user, item, entry_id, adjusted=fixed))
         db.add(
             _entry_from(
                 user,
                 item.log_date,
+                id=entry_id,
                 name=item.name,
                 meal=item.meal,
                 eaten_at=_legacy_eaten_at(user, item.log_date, item.time),
@@ -951,12 +1007,66 @@ async def import_chunk(db: AsyncSession, user: User, payload: ImportRequest) -> 
         persisted=True,
         entries_created=created_n,
         entries_unchanged=unchanged,
+        entries_deleted=deleted,
         entries_conflicting=conflicts,
         entries_adjusted=adjusted,
         foods_created=foods_created,
         foods_matched=foods_matched,
         day_goals_created=goals_created,
         day_goals_kept=goals_kept,
+    )
+
+
+def _receipt_for(
+    user: User, item: ImportEntry, entry_id: UUID, *, adjusted: bool
+) -> FoodImportReceipt:
+    return FoodImportReceipt(
+        user_id=user.id,
+        source_ref=item.source_ref,
+        entry_id=entry_id,
+        adjusted=adjusted,
+        conflicted=False,
+        original=item.model_dump(mode="json"),
+    )
+
+
+async def get_import_archive(db: AsyncSession, user: User) -> ImportArchive:
+    """The transferred entries that differ from the phone's copy, with the phone's values.
+
+    Where the user can find what a conflict or a cleared figure replaced. Entries that were
+    transferred without any difference are not listed.
+    """
+    receipts = (
+        await db.scalars(
+            select(FoodImportReceipt)
+            .where(
+                FoodImportReceipt.user_id == user.id,
+                FoodImportReceipt.adjusted | FoodImportReceipt.conflicted,
+            )
+            .order_by(FoodImportReceipt.created_at, FoodImportReceipt.source_ref)
+        )
+    ).all()
+    alive = set(
+        (
+            await db.scalars(
+                select(FoodLogEntry.id).where(
+                    FoodLogEntry.user_id == user.id,
+                    FoodLogEntry.id.in_([r.entry_id for r in receipts if r.entry_id]),
+                )
+            )
+        ).all()
+    )
+    return ImportArchive(
+        items=[
+            ImportArchiveItem(
+                source_ref=r.source_ref,
+                entry_id=r.entry_id if r.entry_id in alive else None,
+                adjusted=r.adjusted,
+                conflicted=r.conflicted,
+                original=r.original,
+            )
+            for r in receipts
+        ]
     )
 
 
@@ -977,6 +1087,7 @@ __all__ = [
     "delete_food",
     "get_day",
     "get_history",
+    "get_import_archive",
     "import_chunk",
     "list_foods",
     "recent_foods",
