@@ -43,8 +43,10 @@ PASSWORD = "supersecret123"
 URL = "/users/me/delete-account"
 LOCK = "app.domains.users.deletion.lock_active_program"
 
-# Seeded reference data, which no account owns.
-CATALOGUE = ("exercises", "muscle_groups", "exercise_muscle_groups")
+# Seeded reference data, which no account owns. `catalog_foods` is the shared USDA food
+# catalogue; account deletion must leave it exactly as it was (a saved copy or a logged meal
+# only references it, with ON DELETE SET NULL, never the other way round).
+CATALOGUE = ("exercises", "muscle_groups", "exercise_muscle_groups", "catalog_foods")
 
 
 @dataclass

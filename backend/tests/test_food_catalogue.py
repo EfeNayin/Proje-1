@@ -836,6 +836,21 @@ class TestPersonalFoods:
         assert recent["Tavuk göğsü, derisiz, fırında pişmiş"]["catalog_food_id"] is None
 
 
+class TestAccountDeletion:
+    async def test_deleting_an_account_removes_its_copies_and_meals_and_leaves_the_catalogue(
+        self, client: AsyncClient, auth_headers: Headers, db: AsyncSession
+    ) -> None:
+        await log_catalogue(client, auth_headers, 171077)
+        await client.post(f"/nutrition/catalogue/{fdc(173944)}/save", headers=auth_headers, json={})
+        response = await client.post(
+            "/users/me/delete-account", headers=auth_headers, json={"password": "supersecret123"}
+        )
+        assert response.status_code == 204, response.text
+        assert await db.scalar(select(func.count()).select_from(CatalogFood)) == 50
+        assert await db.scalar(select(func.count()).select_from(FoodLogEntry)) == 0
+        assert await db.scalar(select(func.count()).select_from(UserFood)) == 0
+
+
 class TestDeviceTransferUnchanged:
     async def test_the_device_namespace_and_import_still_work_and_carry_no_catalogue_data(
         self, client: AsyncClient, auth_headers: Headers
