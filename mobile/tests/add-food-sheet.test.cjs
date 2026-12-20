@@ -11,6 +11,7 @@ const week = loadTs('src/nutrition/dietWeek.ts');
 const display = loadTs('src/nutrition/dietDisplay.ts');
 const journalMath = loadTs('src/nutrition/dietJournal.ts');
 const math = loadTs('src/nutrition/foodMath.ts');
+const catalogueMath = loadTs('src/nutrition/catalogue.ts');
 const { createFoodStore } = loadTs('src/nutrition/foodStore.ts');
 const { light, lightMacro } = loadTs('src/lightTheme.ts');
 
@@ -50,6 +51,8 @@ function sheetWorld({ entries = [], date = TODAY, user = 'Europe/Istanbul', now 
       './dietJournal': journalMath,
       './dietWeek': week,
       './foodMath': math,
+      './catalogue': catalogueMath,
+      './CatalogPortion': { CatalogPortion: 'CatalogPortion' },
       './FoodForm': { FoodForm: 'FoodForm', MealChoices: 'MealChoices' },
       './FoodHub': { FoodHub: 'FoodHub' },
     },
@@ -441,4 +444,135 @@ test('an older zero-calorie entry can be renamed and moved, but not saved again 
   w.type('Calories (kcal)', '');
   w.tree();
   assert.equal(w.button('Save changes').props.disabled, true);
+});
+
+// ------------------------------------------------------------------ basic (USDA) foods
+
+const { chicken: usdaChicken } = require('./support/catalogue-fixtures.cjs');
+
+async function openPortion(w, food = usdaChicken()) {
+  w.tree();
+  w.hub().onOpenCatalogue(food);
+  return w.tree();
+}
+const portion = (w) => w.find('CatalogPortion').props;
+const typeAmount = (w, text) => { portion(w).onAmountChange(text); w.tree(); };
+
+test('choosing a basic food opens its portion at the reference amount and logs nothing yet', async () => {
+  const w = sheetWorld({ now: `${TODAY}T09:30:00Z` });
+  await openPortion(w);
+  assert.equal(w.server.rows().length, 0);
+  assert.equal(portion(w).amountText, '100');
+  assert.equal(portion(w).food.id, 'c-chicken');
+  assert.deepEqual({ ...portion(w).portion.values }, { calories: 120, protein_g: 22.5, carbs_g: 0, fat_g: 2.62, fiber_g: 0 });
+  assert.ok(w.button('Add to Lunch · 120 kcal'), h.texts(w.tree()).join(' | '));
+});
+
+test('a decimal amount with a comma scales every figure, and confirming sends one request with the id and the amount only', async () => {
+  const w = sheetWorld({ now: `${TODAY}T09:30:00Z` });
+  await openPortion(w);
+  typeAmount(w, '37,5');
+  assert.equal(portion(w).portion.values.calories, 45);
+  assert.equal(portion(w).portion.values.protein_g, 8.44);
+  await tap(h.byLabel(w.tree(), w.submitLabel()));
+  assert.equal(w.creates().length, 1);
+  const body = w.creates()[0][2];
+  assert.equal(body.catalog_food_id, 'c-chicken');
+  assert.equal(body.amount, 37.5);
+  assert.equal(body.unit, 'g');
+  assert.equal(body.meal, 'lunch');
+  assert.equal(body.log_date, TODAY);
+  assert.equal('calories' in body, false, 'the server applies its own scaling');
+  assert.equal(w.added.length, 1);
+  assert.match(w.added[0].message, /Added/);
+});
+
+test('an invalid or zero amount cannot be submitted and says why', async () => {
+  const w = sheetWorld();
+  await openPortion(w);
+  for (const bad of ['', '0', 'abc', '-3']) {
+    typeAmount(w, bad);
+    assert.equal(portion(w).portion.problem, 'amount', bad);
+    assert.equal(h.byLabel(w.tree(), w.submitLabel()).props.disabled, true, bad);
+  }
+  await tap(h.byLabel(w.tree(), w.submitLabel()));
+  assert.equal(w.creates().length, 0);
+});
+
+test('a retry after a lost answer reuses the request id and time; a different amount is a new request', async () => {
+  const w = sheetWorld();
+  await openPortion(w);
+  typeAmount(w, '150');
+  w.server.loseAnswer = true;
+  await tap(h.byLabel(w.tree(), w.submitLabel()));
+  assert.equal(w.added.length, 0);
+  await tap(h.byLabel(w.tree(), w.submitLabel()));
+  const [first, second] = w.creates();
+  assert.equal(first[1], second[1], 'same request id');
+  assert.equal(first[2].eaten_at, second[2].eaten_at);
+  assert.equal(w.server.rows().length, 1, 'the retry got the original entry back');
+  assert.equal(w.added.length, 1);
+
+  const other = sheetWorld();
+  await openPortion(other);
+  typeAmount(other, '150');
+  other.server.fail = new Error('offline');
+  await tap(h.byLabel(other.tree(), other.submitLabel()));
+  typeAmount(other, '160');
+  await tap(h.byLabel(other.tree(), other.submitLabel()));
+  const [a, b] = other.creates();
+  assert.notEqual(a[1], b[1], 'the old id would be refused as a different body');
+});
+
+test('a double tap sends one request', async () => {
+  const w = sheetWorld();
+  await openPortion(w);
+  const button = h.byLabel(w.tree(), w.submitLabel());
+  button.props.onPress();
+  button.props.onPress();
+  await h.settle();
+  assert.equal(w.creates().length, 1);
+});
+
+test('the user can replace the figures: the request then carries them, and a new amount discards the edit', async () => {
+  const w = sheetWorld();
+  await openPortion(w);
+  portion(w).onEdit();
+  w.tree();
+  assert.equal(portion(w).override.calories, '120');
+  portion(w).onOverrideChange('calories', '125,5');
+  w.tree();
+  assert.equal(portion(w).portion.edited, true);
+  await tap(h.byLabel(w.tree(), w.submitLabel()));
+  const body = w.creates()[0][2];
+  assert.equal(body.catalog_food_id, 'c-chicken');
+  assert.equal(body.calories, 125.5);
+  assert.equal(body.protein_g, 22.5);
+  assert.equal(body.kcal_source, 'manual');
+
+  const again = sheetWorld();
+  await openPortion(again);
+  portion(again).onEdit();
+  again.tree();
+  portion(again).onOverrideChange('calories', '999');
+  again.tree();
+  typeAmount(again, '200');
+  assert.equal(portion(again).override, null, 'the edit belonged to the old amount');
+  assert.equal(portion(again).portion.values.calories, 240);
+  assert.equal(portion(again).portion.edited, false);
+});
+
+test('Back from the portion returns to the hub, and the catalogue food is not logged', async () => {
+  const w = sheetWorld();
+  await openPortion(w);
+  w.button('Back').props.onPress();
+  assert.ok(w.find('FoodHub') && !w.find('CatalogPortion'));
+  assert.equal(w.server.rows().length, 0);
+});
+
+test('manual entry and quick add are unchanged and never send a catalogue id', async () => {
+  const w = sheetWorld();
+  w.tree();
+  await w.addFood(savedFood());
+  assert.equal('catalog_food_id' in w.creates()[0][2], false);
 });

@@ -8,6 +8,7 @@ const h = require('./support/screen-harness.cjs');
 const display = loadTs('src/nutrition/dietDisplay.ts');
 const journalMath = loadTs('src/nutrition/dietJournal.ts');
 const math = loadTs('src/nutrition/foodMath.ts');
+const catalogueMath = loadTs('src/nutrition/catalogue.ts');
 const { light, lightMacro, lightStatus } = loadTs('src/lightTheme.ts');
 
 const food = (over = {}) => ({
@@ -25,7 +26,8 @@ function hubWorld({ lib = {}, repeat = null } = {}) {
   const hooks = h.createHooks();
   const calls = [];
   const library = {
-    recent: [], foods: [], loading: false, error: null, actionError: null, searching: false,
+    recent: [], foods: [], catalogue: [], catalogueError: false, savedIds: new Set(), loading: false, error: null,
+    actionError: null, searching: false, saveCatalogueFood: async (id) => { calls.push(['saveCatalogue', id]); return true; },
     reload: () => calls.push(['reload']), setFavorite: async (id, value) => { calls.push(['favorite', id, value]); return true; },
     removeFood: async (id) => { calls.push(['remove', id]); return true; }, ...lib,
   };
@@ -40,6 +42,7 @@ function hubWorld({ lib = {}, repeat = null } = {}) {
       './dietDisplay': display,
       './dietJournal': journalMath,
       './foodMath': math,
+      './catalogue': catalogueMath,
       './useFoodLibrary': { useFoodLibrary: (tab, query) => { seen.push([tab, query]); return { ...library, searching: query.trim() !== '' }; } },
     },
   }).FoodHub;
@@ -74,11 +77,11 @@ test('the hub has exactly three tiles: Manual works, Barcode and AI are disabled
   assert.deepEqual(h.plain(w.calls), [['manual']]);
 });
 
-test('Recent, Favorites and My foods are tabs; a saved food can be starred and removed, an unsaved recent one cannot', () => {
+test('Recent, Favorites, My foods and Basic foods are tabs; a saved food can be starred and removed, an unsaved recent one cannot', () => {
   const w = hubWorld({ lib: { recent: [recent(), recent({ user_food_id: 'f1', name: 'Yoghurt', is_favorite: true })] } });
   let tree = w.tree();
   const tabs = h.nodes(tree).filter((n) => n.props?.accessibilityRole === 'tab');
-  assert.deepEqual(h.plain(tabs.map((t) => t.props.accessibilityLabel)), ['Recent', 'Favorites', 'My foods']);
+  assert.deepEqual(h.plain(tabs.map((t) => t.props.accessibilityLabel)), ['Recent', 'Favorites', 'My foods', 'Basic foods']);
   assert.equal(tabs[0].props.accessibilityState.selected, true);
   assert.equal(h.nodes(tree).filter((n) => /^Favorite · /.test(n.props?.accessibilityLabel ?? '')).length, 1, 'only the saved food can be starred');
   const star = h.byLabel(tree, 'Favorite · Yoghurt');
@@ -309,4 +312,80 @@ test('a toast with no action has no button; an error toast is announced', () => 
   const tree = w.tree();
   assert.ok(!h.nodes(tree).some((n) => n.type === 'Pressable'));
   assert.equal(h.nodes(tree).find((n) => n.type === 'Text').props.accessibilityLiveRegion, 'polite');
+});
+
+// ------------------------------------------------------------------ basic (USDA) foods
+
+const { chicken, rice } = require('./support/catalogue-fixtures.cjs');
+
+test('Basic foods is its own tab: it lists catalogue foods with a USDA badge, preparation and per-100 g figures', () => {
+  const w = hubWorld({ lib: { catalogue: [chicken(), rice()] } });
+  let tree = w.tree();
+  h.nodes(tree).filter((n) => n.props?.accessibilityRole === 'tab')[3].props.onPress();
+  tree = w.tree();
+  assert.deepEqual(h.plain(w.seen.at(-1)), ['basic', '']);
+  const texts = h.texts(tree);
+  assert.ok(texts.includes('Tavuk göğsü, derisiz ve kemiksiz, çiğ'));
+  assert.ok(texts.includes('Raw · 120 kcal · 23P  0C  3F · per 100 g'), texts.join(' | '));
+  assert.ok(texts.includes('Cooked · 130 kcal · 3P  28C  0F · per 100 g'));
+  assert.equal(texts.filter((t) => t === 'USDA').length, 2, 'every row says where it comes from');
+  assert.ok(texts.some((t) => /Generic reference foods from USDA/.test(t)), 'the tab says these are not brands or recipes');
+});
+
+test('choosing a basic food opens its portion; the plus does not add it in one tap', () => {
+  const w = hubWorld({ lib: { catalogue: [chicken()] } });
+  w.props.onOpenCatalogue = (f) => w.calls.push(['openCatalogue', f.id]);
+  h.nodes(w.tree()).filter((n) => n.props?.accessibilityRole === 'tab')[3].props.onPress();
+  const tree = w.tree();
+  const opens = h.nodes(tree).filter((n) => n.props?.accessibilityLabel === 'Choose a portion of Tavuk göğsü, derisiz ve kemiksiz, çiğ');
+  assert.equal(opens.length, 2, 'the row and its plus both lead to the portion');
+  opens.forEach((n) => n.props.onPress());
+  assert.deepEqual(h.plain(w.calls), [['openCatalogue', 'c-chicken'], ['openCatalogue', 'c-chicken']]);
+  assert.equal(w.calls.some((c) => c[0] === 'addFood' || c[0] === 'addRecent'), false);
+});
+
+test('a search shows personal results first and a labelled Basic foods (USDA) section below, never mixed', () => {
+  const w = hubWorld({ lib: { foods: [food()], catalogue: [chicken()] } });
+  w.props.onOpenCatalogue = (f) => w.calls.push(['openCatalogue', f.id]);
+  const search = h.nodes(w.tree()).find((n) => n.props?.placeholder === 'Search my foods');
+  search.props.onChangeText('tavuk');
+  const tree = w.tree();
+  const texts = h.texts(tree);
+  const personal = texts.indexOf('Yoghurt');
+  const heading = texts.indexOf('Basic foods (USDA)');
+  const shared = texts.indexOf('Tavuk göğsü, derisiz ve kemiksiz, çiğ');
+  assert.ok(personal >= 0 && heading > personal && shared > heading, texts.join(' | '));
+  assert.equal(texts.filter((t) => t === 'USDA').length, 1, 'only the shared row carries the badge');
+  // The personal row keeps its own controls; the shared row has no remove (it is not the user's).
+  assert.ok(h.byLabel(tree, 'Remove Yoghurt from My foods'));
+  assert.equal(h.nodes(tree).some((n) => n.props?.accessibilityLabel === 'Remove Tavuk göğsü, derisiz ve kemiksiz, çiğ from My foods'), false);
+});
+
+test('starring a basic food saves it to My foods through the personal-food route and shows the star as set', () => {
+  const w = hubWorld({ lib: { catalogue: [chicken(), rice()], savedIds: new Set(['c-rice']) } });
+  h.nodes(w.tree()).filter((n) => n.props?.accessibilityRole === 'tab')[3].props.onPress();
+  const tree = w.tree();
+  const star = h.byLabel(tree, 'Favorite · Tavuk göğsü, derisiz ve kemiksiz, çiğ');
+  assert.equal(star.props.accessibilityState.selected, false);
+  star.props.onPress();
+  assert.deepEqual(h.plain(w.calls.pop()), ['saveCatalogue', 'c-chicken']);
+  assert.equal(h.byLabel(tree, 'Favorite · Beyaz pirinç, uzun taneli, yağsız ve tuzsuz pişmiş').props.accessibilityState.selected, true);
+});
+
+test('when only the catalogue part of a search fails, the personal results stay and the failure is stated', () => {
+  const w = hubWorld({ lib: { foods: [food()], catalogue: [], catalogueError: true } });
+  h.nodes(w.tree()).find((n) => n.props?.placeholder === 'Search my foods').props.onChangeText('yog');
+  const texts = h.texts(w.tree());
+  assert.ok(texts.includes('Yoghurt'));
+  assert.ok(texts.includes('Could not load basic foods.'));
+});
+
+test('a saved copy of a basic food is marked USDA in My foods, and says edited once its figures are the user\'s own', () => {
+  const source = (edited) => ({ edited, provider: 'usda_fdc', provider_record_id: '171077' });
+  const w = hubWorld({ lib: { foods: [food({ id: 'f1', name: 'Tavuk', source: source(false) }), food({ id: 'f2', name: 'Pirinç', source: source(true) }), food({ id: 'f3', name: 'Mine', source: null })] } });
+  h.nodes(w.tree()).filter((n) => n.props?.accessibilityRole === 'tab')[2].props.onPress();
+  const details = h.texts(w.tree()).filter((t) => / kcal /.test(t));
+  assert.ok(details[0].endsWith('· USDA'), details[0]);
+  assert.ok(details[1].endsWith('· USDA, edited'), details[1]);
+  assert.equal(/USDA/.test(details[2]), false);
 });

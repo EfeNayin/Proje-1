@@ -23,6 +23,73 @@ export type NutrientField =
   | "salt_g";
 export type NutrientValues = Record<NutrientField, number | null>;
 
+export type CatalogPreparation = "raw" | "dry" | "cooked" | "canned" | "as_sold";
+export type CatalogCategory =
+  | "protein"
+  | "dairy"
+  | "grains"
+  | "legumes"
+  | "vegetables"
+  | "fruit"
+  | "nuts_oils";
+
+/**
+ * Where a catalogue-derived food's numbers came from, copied when it was saved or logged.
+ * `provider` (who published the figures) is not `capture` (how they reached this account).
+ * `edited` is true once the stored figures differ from `reference` scaled to the amount; the
+ * reference always keeps the provider's own values.
+ */
+export type FoodSource = {
+  provider: string;
+  provider_record_id: string;
+  dataset: string;
+  dataset_release: string;
+  published_on: string | null;
+  verified_on: string;
+  source_url: string;
+  license: string;
+  /** The provider's own (English) description. */
+  description: string;
+  name_tr: string;
+  preparation: CatalogPreparation;
+  category: CatalogCategory;
+  capture: string;
+  reference: {
+    amount: number;
+    unit: FoodUnit;
+    carb_basis: "total" | "available";
+    nutrients: Record<string, number | null>;
+  };
+  edited: boolean;
+};
+
+/** A generic reference food of the shared, read-only catalogue; figures are per ref_amount. */
+export type CatalogFood = {
+  id: string;
+  provider: string;
+  provider_record_id: string;
+  dataset: string;
+  dataset_release: string;
+  published_on: string | null;
+  verified_on: string;
+  source_url: string;
+  source_license: string;
+  name_tr: string;
+  name_en: string;
+  category: CatalogCategory;
+  category_tr: string;
+  preparation: CatalogPreparation;
+  ref_amount: number;
+  ref_unit: "g" | "ml";
+  carb_basis: "total" | "available";
+  calories: number | null;
+  protein_g: number | null;
+  carbs_g: number | null;
+  fat_g: number | null;
+  fiber_g: number | null;
+  note: string | null;
+};
+
 export type FoodEntry = NutrientValues & {
   id: string;
   /** Null only for entries that came from an older device journal without a meal. */
@@ -37,6 +104,9 @@ export type FoodEntry = NutrientValues & {
   kcal_source: KcalSource | null;
   user_food_id: string | null;
   created_at: string;
+  /** Set when the food came from the shared catalogue. */
+  catalog_food_id?: string | null;
+  source?: FoodSource | null;
 };
 
 export type DayTotals = {
@@ -77,6 +147,8 @@ export type UserFood = NutrientValues & {
   is_favorite: boolean;
   last_amount: number | null;
   created_at: string;
+  catalog_food_id?: string | null;
+  source?: FoodSource | null;
 };
 
 export type UserFoodInput = Partial<NutrientValues> & {
@@ -96,6 +168,7 @@ export type RecentFood = NutrientValues & {
   kcal_source: KcalSource | null;
   is_favorite: boolean;
   last_logged_on: string;
+  catalog_food_id?: string | null;
 };
 
 export type NewEntry = Partial<NutrientValues> & {
@@ -111,6 +184,12 @@ export type NewEntry = Partial<NutrientValues> & {
   kcal_source?: KcalSource | null;
   user_food_id?: string | null;
   save_food?: UserFoodInput | null;
+  /**
+   * A food of the shared catalogue, in its reference unit. With no nutrient fields the server
+   * scales the catalogue's own figures; with them they are the user's edit and the entry is
+   * marked edited. Never sent together with user_food_id or save_food.
+   */
+  catalog_food_id?: string | null;
 };
 
 export type EntryPatch = Partial<NutrientValues> & {
@@ -195,6 +274,17 @@ export const foodApi = {
     apiRequest<UserFood>(`/nutrition/foods/${id}`, { method: "PATCH", body: patch }),
   deleteFood: (id: string) =>
     apiRequest<void>(`/nutrition/foods/${id}`, { method: "DELETE" }),
+
+  /** Read-only: the same rows for every account. Matching ignores case, accents and Turkish ı/İ. */
+  searchCatalogue: (
+    params: { q?: string; category?: CatalogCategory; limit?: number; offset?: number } = {},
+  ) => apiRequest<CatalogFood[]>(`/nutrition/catalogue${q(params)}`),
+  /** Copies a catalogue food into My foods (optionally starred); the copy is the user's own. */
+  saveCatalogueFood: (id: string, isFavorite: boolean) =>
+    apiRequest<UserFood>(`/nutrition/catalogue/${id}/save`, {
+      method: "POST",
+      body: { is_favorite: isFavorite },
+    }),
 
   importChunk: (body: ImportRequest) =>
     apiRequest<ImportResult>("/nutrition/import", { method: "POST", body }),

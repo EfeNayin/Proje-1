@@ -168,6 +168,51 @@ function libraryWorld(api) {
   return w;
 }
 
+test('a search also reads the shared catalogue; if only that part fails the personal results stay; Basic foods lists it; saving marks it', async () => {
+  const calls = [];
+  let catalogueFails = false;
+  const api = {
+    recentFoods: async () => [],
+    listFoods: async (params) => { calls.push(['foods', params.q ?? null]); return [{ id: 'mine' }]; },
+    searchCatalogue: async (params) => {
+      calls.push(['catalogue', params.q ?? null, params.limit]);
+      if (catalogueFails) throw new Error('catalogue down');
+      return [{ id: 'usda-1' }];
+    },
+    saveCatalogueFood: async (id, favorite) => { calls.push(['save', id, favorite]); return {}; },
+    updateFood: async () => ({}), deleteFood: async () => {},
+  };
+  const w = libraryWorld(api);
+  w.args.query = 'tavuk';
+  w.render();
+  let state = await w.flush();
+  assert.equal(state.foods[0].id, 'mine');
+  assert.equal(state.catalogue[0].id, 'usda-1');
+  assert.equal(state.catalogueError, false);
+  assert.deepEqual(calls.slice(0, 2).map((c) => c[0]).sort(), ['catalogue', 'foods']);
+
+  catalogueFails = true;
+  w.args.query = 'tavuk c';
+  w.render();
+  state = await w.flush();
+  assert.equal(state.foods[0].id, 'mine', 'the personal results are not lost');
+  assert.equal(state.catalogue.length, 0);
+  assert.equal(state.catalogueError, true);
+  assert.equal(state.error, null, 'a catalogue failure is not a failure of the whole list');
+
+  catalogueFails = false;
+  w.args.query = '';
+  w.args.tab = 'basic';
+  w.render();
+  state = await w.flush();
+  assert.equal(state.catalogue[0].id, 'usda-1');
+  assert.deepEqual(calls.at(-1), ['catalogue', null, 100], 'the whole catalogue, not a search');
+
+  assert.equal(await state.saveCatalogueFood('usda-1'), true);
+  assert.deepEqual(calls.at(-1), ['save', 'usda-1', true]);
+  assert.equal(w.render().savedIds.has('usda-1'), true);
+});
+
 test('the library loads recent foods, favorites and My foods; a search replaces the tab; only the newest answer counts', async () => {
   const calls = [];
   const slow = h.deferred();
@@ -178,6 +223,7 @@ test('the library loads recent foods, favorites and My foods; a search replaces 
       if (params.q === 'sl') await slow.promise;
       return [{ id: params.q ?? (params.favorite ? 'fav' : 'all') }];
     },
+    searchCatalogue: async () => [],
     updateFood: async () => ({}), deleteFood: async () => {},
   };
   const w = libraryWorld(api);
