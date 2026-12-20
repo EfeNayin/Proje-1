@@ -48,11 +48,11 @@ Hücreler PR gövdelerindeki yazar/controller beyanlarını aktarır. GitHub API
 
 ## Bekleyen takipler (bu PR'da uygulanmadı)
 
-1. `backend/tests/test_weekly_volume.py` içindeki UTC hafta karşılaştırmasını açıkça UTC yapmak ve UTC ile Europe/Istanbul veritabanı oturumlarında doğrulamak. Kaynak: bağımsız incelemede İstanbul oturumunda bildirilen tek zamana duyarlı test başarısızlığı. Statik okumada `utc_week` sorgusu oturum saat dilimini kullanıyor; testin adı kayda geçmedi ve yeniden üretilmedi.
+1. `backend/tests/test_weekly_volume.py` içindeki UTC hafta karşılaştırmasını açıkça UTC yapmak ve UTC ile Europe/Istanbul veritabanı oturumlarında doğrulamak. Kaynak: bağımsız incelemede İstanbul oturumunda bildirilen tek zamana duyarlı test başarısızlığı. Bağımsız incelemede bildirilen test: `test_weekly_volume.py::test_early_monday_in_istanbul_stays_in_that_week`. Statik okumada `utc_week` sorgusu oturum saat dilimini kullanıyor; bu belge güncellemesi kapsamında test yeniden çalıştırılmadı.
 2. Kullanılmayan temaları, şablon dosyalarını, fontları ve kullanılmayan Hercules görselini doğrulayıp silmek.
 3. Dağıtım ve Maestro rehberlerini (kök `README.md`) odaklı operasyon belgelerine bölmek.
 4. Yaklaşan iş: ortak besin kataloğu araması. Plan: Open Food Facts, USDA ve doğrulanmış yerel ürün/tarifler; FatSecret fiyat yanıtı sonrası değerlendirmede. Plan, Efe'nin 2026-12-20 görev bildirimine dayanır; kod, lisans veya fiyat kaydı depoda yoktur (`DECISIONS.md`).
 
 ## Önerilen sıra: Efe onayına tabi
 
-Fiziksel cihaz kabulleri (özellikle 012 aktarımı) → ortak besin kataloğu → yukarıdaki takipler. Hiçbiri onaylanmış başlangıç değildir; her biri ayrı görev ve ayrı başlangıç onayı gerektirir.
+Son görüşülen bakım sırası: belge ve durum kayıtları → UTC karşılaştırması regresyon testinin düzeltilmesi → kullanılmayan dosyaların doğrulanıp temizlenmesi. README rehberlerinin bölünmesi ayrı belge işidir. Fiziksel cihaz kabulleri (özellikle 012 aktarımı) ayrıca beklenir; ortak besin kataloğu için kaynak araştırması sürüyor.
