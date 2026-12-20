@@ -9,6 +9,7 @@
  */
 
 import { phoneNumberError, phoneNumberForRequest } from "../account/phoneNumber";
+import { signupUsername, usernameError } from "../account/username";
 import type { RegisterInput } from "../api/auth";
 
 export type RegisterFields = {
@@ -35,12 +36,9 @@ export function validateRegister(
   fields: Pick<RegisterFields, "email" | "username" | "password"> &
     Partial<Pick<RegisterFields, "phoneNumber">>,
 ): string | null {
-  const username = fields.username.trim();
   if (!fields.email.trim().includes("@")) return "Enter a valid email address.";
-  if (username.length < 3) return "Username must be at least 3 characters.";
-  if (!/^[a-zA-Z0-9_]+$/.test(username)) {
-    return "Username can only contain letters, numbers and underscores.";
-  }
+  const nameProblem = usernameError(fields.username);
+  if (nameProblem) return nameProblem;
   // Blank is valid. Checked before the password so the field above the button that is
   // wrong is the one named, in the order they appear on screen.
   const phoneProblem = phoneNumberError(fields.phoneNumber ?? "");
@@ -52,7 +50,7 @@ export function validateRegister(
 export function buildRegisterInput(fields: RegisterFields): RegisterInput {
   return {
     email: fields.email.trim(),
-    username: fields.username.trim().toLowerCase(),
+    username: signupUsername(fields.username),
     password: fields.password,
     first_name: fields.firstName.trim() || undefined,
     // Only when typed, and as the normalized E.164 value the server would store.

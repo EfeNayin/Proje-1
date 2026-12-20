@@ -8,6 +8,7 @@
  * button; in neither does looking at an exercise select it.
  */
 
+import { useI18n } from "../i18n";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 
@@ -30,6 +31,8 @@ export function ExerciseDetailBody({
   /** Called with the exercise's name once it is known (the detail screen titles its header with it). */
   onTitle?: (title: string) => void;
 }) {
+  const i18n = useI18n();
+  const { ui } = i18n;
   const [exercise, setExercise] = useState<ExerciseDetail | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -57,7 +60,7 @@ export function ExerciseDetailBody({
   }, [id, attempt]);
 
   // An answer for a previous id must not be shown for this one.
-  const view = exercise && exercise.id === id ? describeExercise(exercise) : null;
+  const view = exercise && exercise.id === id ? describeExercise(exercise, i18n) : null;
 
   if (view) {
     return (
@@ -68,22 +71,20 @@ export function ExerciseDetailBody({
         {view.summary ? <Text style={styles.summary}>{view.summary}</Text> : null}
 
         <MuscleSection
-          title="Primary muscles"
-          note="These count towards your weekly set totals."
+          title={ui("Primary muscles")}
+          note={ui("These count towards your weekly set totals.")}
           muscles={view.primary}
         />
         <MuscleSection
-          title="Secondary muscles"
-          note="Helped by this exercise, but not counted as direct sets."
+          title={ui("Secondary muscles")}
+          note={ui("Helped by this exercise, but not counted as direct sets.")}
           muscles={view.secondary}
         />
 
-        <Text style={styles.footnote}>
-          Effectiveness is a 1–5 rating of how well the movement suits that muscle. It is a judgement, not a
-          measurement.{" "}
+        <Text style={styles.footnote}>{ui("Effectiveness is a 1–5 rating of how well the movement suits that muscle. It is a judgement, not a measurement.")}{" "}
           {selecting
-            ? "To add this exercise, go back to the list and tap its row."
-            : "To add this exercise to a workout, use Add exercise while you train."}
+            ? ui("To add this exercise, go back to the list and tap its row.")
+            : ui("To add this exercise to a workout, use Add exercise while you train.")}
         </Text>
       </ScrollView>
     );
@@ -92,19 +93,17 @@ export function ExerciseDetailBody({
   if (failed) {
     return (
       <View style={styles.centered}>
-        <Text accessibilityRole="alert" style={styles.errorText}>
-          Could not load this exercise.
-        </Text>
+        <Text accessibilityRole="alert" style={styles.errorText}>{ui("Could not load this exercise.")}</Text>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Try loading the exercise again"
+          accessibilityLabel={ui("Try loading the exercise again")}
           style={styles.retry}
           onPress={() => {
             setFailed(false);
             setAttempt((value) => value + 1);
           }}
         >
-          <Text style={styles.retryText}>Try again</Text>
+          <Text style={styles.retryText}>{ui("Try again")}</Text>
         </Pressable>
       </View>
     );
@@ -112,7 +111,7 @@ export function ExerciseDetailBody({
 
   return (
     <View style={styles.centered}>
-      <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading exercise" />
+      <ActivityIndicator color={light.textSecondary} accessibilityLabel={ui("Loading exercise")} />
     </View>
   );
 }

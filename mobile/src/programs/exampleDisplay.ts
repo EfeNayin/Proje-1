@@ -4,6 +4,7 @@
  * (days, targets, sources) comes from the server.
  */
 
+import type { Translator } from "../i18n/core";
 import type { ExampleDay, ExampleExercise, ExampleSummary } from "../api/examplePrograms";
 
 const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
@@ -14,7 +15,8 @@ export function frequencyLabel(example: Pick<ExampleSummary, "sessions_per_week"
 }
 
 /** The card's second line: level and weekly frequency are always both visible. */
-export function cardMeta(example: ExampleSummary): string {
+export function cardMeta(example: ExampleSummary, i18n?: Translator): string {
+  if (i18n?.language === "tr") return i18n.ui("{0} · {1} sessions per week", i18n.ui(example.level), example.sessions_per_week);
   return `${example.level} · ${frequencyLabel(example)}`;
 }
 
@@ -40,12 +42,14 @@ export function repsLabel(exercise: Pick<ExampleExercise, "target_reps_min" | "t
 }
 
 /** "3 sets × 6–10 reps · RIR 2" */
-export function targetLabel(exercise: ExampleExercise): string {
+export function targetLabel(exercise: ExampleExercise, i18n?: Translator): string {
+  if (i18n?.language === "tr") return i18n.ui("{0} sets × {1} reps · RIR {2}", exercise.target_sets, repsLabel(exercise), exercise.target_rir);
   const sets = plural(exercise.target_sets, "set", "sets");
   return `${sets} × ${repsLabel(exercise)} reps · RIR ${exercise.target_rir}`;
 }
 
-export function targetAccessibilityLabel(exercise: ExampleExercise): string {
+export function targetAccessibilityLabel(exercise: ExampleExercise, i18n?: Translator): string {
+  if (i18n?.language === "tr") return i18n.ui("{0}, {1} sets, {2} reps, reps in reserve {3}", exercise.exercise_name, exercise.target_sets, repsLabel(exercise), exercise.target_rir);
   const sets = plural(exercise.target_sets, "set", "sets");
   return (
     `${exercise.exercise_name}, ${sets}, ${repsLabel(exercise)} reps, ` +
@@ -54,13 +58,15 @@ export function targetAccessibilityLabel(exercise: ExampleExercise): string {
 }
 
 /** "7 exercises · 21 sets" for a day header. */
-export function dayTotals(day: ExampleDay): string {
+export function dayTotals(day: ExampleDay, i18n?: Translator): string {
   const sets = day.exercises.reduce((sum, exercise) => sum + exercise.target_sets, 0);
+  if (i18n?.language === "tr") return i18n.ui("{0} exercises · {1} sets", day.exercises.length, sets);
   return `${plural(day.exercises.length, "exercise", "exercises")} · ${plural(sets, "set", "sets")}`;
 }
 
 /** The approximate weekly total, always worded as approximate. */
-export function weeklySetsLabel(example: Pick<ExampleSummary, "weekly_working_sets">): string {
+export function weeklySetsLabel(example: Pick<ExampleSummary, "weekly_working_sets">, i18n?: Translator): string {
+  if (i18n?.language === "tr") return i18n.ui("About {0} working sets per week", example.weekly_working_sets);
   return `About ${example.weekly_working_sets} working sets per week`;
 }
 

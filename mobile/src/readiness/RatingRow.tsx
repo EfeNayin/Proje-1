@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { light } from "../lightTheme";
@@ -14,6 +15,7 @@ export function RatingRow({
   onChange: (value: number | null) => void;
   disabled?: boolean;
 }) {
+  const { ui } = useI18n();
   return (
     <View style={styles.ratingRow}>
       <Text style={styles.ratingLabel}>{label}</Text>
@@ -22,7 +24,7 @@ export function RatingRow({
           <Pressable
             key={n}
             accessibilityRole="button"
-            accessibilityLabel={`${label}, ${n} of 5`}
+            accessibilityLabel={ui("{0}, {1} of 5", label, n)}
             accessibilityState={{ selected: value === n, disabled }}
             disabled={disabled}
             style={[styles.ratingDot, value === n && styles.ratingDotActive]}

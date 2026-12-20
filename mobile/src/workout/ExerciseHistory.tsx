@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -34,6 +35,7 @@ const empty: HistoryState = { items: [], nextCursor: null, status: "loading" };
 export function ExerciseHistory({ workoutId, exerciseId, exerciseName, unit }: {
   workoutId: string; exerciseId: string; exerciseName: string; unit: WeightUnit;
 }) {
+  const { ui, locale } = useI18n();
   const [visible, setVisible] = useState(false);
   const [cursor, setCursor] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -100,7 +102,7 @@ export function ExerciseHistory({ workoutId, exerciseId, exerciseName, unit }: {
   return (
     <View style={styles.container}>
       <Pressable accessibilityRole="button" style={styles.footerButton} onPress={open}>
-        <Text style={styles.link}>All earlier sessions</Text>
+        <Text style={styles.link}>{ui("All earlier sessions")}</Text>
       </Pressable>
       {visible ? (
         <Modal visible transparent animationType="slide" statusBarTranslucent onRequestClose={close}>
@@ -115,13 +117,13 @@ export function ExerciseHistory({ workoutId, exerciseId, exerciseName, unit }: {
               <SafeAreaView edges={["bottom", "left", "right"]} style={styles.panel}>
                 <View style={styles.header}>
                   <View style={styles.headerText}>
-                    <Text accessibilityRole="header" style={styles.headerTitle}>Exercise history</Text>
+                    <Text accessibilityRole="header" style={styles.headerTitle}>{ui("Exercise history")}</Text>
                     <Text style={styles.headerSubtitle} numberOfLines={2}>{exerciseName}</Text>
                   </View>
                   <RestCountdownChip />
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Close exercise history"
+                    accessibilityLabel={ui("Close exercise history")}
                     hitSlop={8}
                     style={styles.closeButton}
                     onPress={close}
@@ -136,25 +138,22 @@ export function ExerciseHistory({ workoutId, exerciseId, exerciseName, unit }: {
                   keyExtractor={item => item.workout_id}
                   renderItem={({ item }) => (
                     <View style={styles.session}>
-                      <Text style={styles.title}>{item.title || "Workout"}</Text>
-                      <Text style={styles.detail}>{new Date(item.performed_at).toLocaleString()}</Text>
+                      <Text style={styles.title}>{item.title || ui("Workout")}</Text>
+                      <Text style={styles.detail}>{new Date(item.performed_at).toLocaleString(locale)}</Text>
                       {item.finished_automatically !== false ? (
                         <Text style={styles.detail}>{item.finished_automatically === true
-                          ? "Automatically closed session" : "Session closure method not recorded"}</Text>
+                          ? ui("Automatically closed session") : ui("Session closure method not recorded")}</Text>
                       ) : null}
                       {item.sets.map(set => (
                         <Text key={set.id} style={styles.detail}>
                           {set.set_number}. {formatWeight(Number(set.weight_kg), unit)} × {set.reps}
-                          {set.rir === null ? " · RIR not recorded" : ` · RIR ${set.rir}`}
+                          {set.rir === null ? ui(" · RIR not recorded") : ` · RIR ${set.rir}`}
                         </Text>
                       ))}
                     </View>
                   )}
                   ListHeaderComponent={
-                    <Text style={styles.detail}>
-                      Earlier closed sessions, newest first. Working sets only; warm-ups and zero-rep
-                      entries excluded.
-                    </Text>
+                    <Text style={styles.detail}>{ui("Earlier closed sessions, newest first. Working sets only; warm-ups and zero-rep entries excluded.")}</Text>
                   }
                   ListFooterComponent={
                     <View style={styles.footer}>
@@ -163,23 +162,23 @@ export function ExerciseHistory({ workoutId, exerciseId, exerciseName, unit }: {
                         <View>
                           <Text style={styles.detail}>
                             {history.items.length === 0
-                              ? "Could not load exercise history."
-                              : "Could not load older sessions. Loaded sessions are kept."}
+                              ? ui("Could not load exercise history.")
+                              : ui("Could not load older sessions. Loaded sessions are kept.")}
                           </Text>
                           <Pressable accessibilityRole="button" style={styles.footerButton} onPress={retry}>
-                            <Text style={styles.link}>Retry history</Text>
+                            <Text style={styles.link}>{ui("Retry history")}</Text>
                           </Pressable>
                         </View>
                       ) : null}
                       {history.status === "ready" ? (
                         history.nextCursor !== null ? (
                           <Pressable accessibilityRole="button" style={styles.footerButton} onPress={loadMore}>
-                            <Text style={styles.link}>Load older sessions</Text>
+                            <Text style={styles.link}>{ui("Load older sessions")}</Text>
                           </Pressable>
                         ) : (
                           <Text style={styles.detail}>{history.items.length === 0
-                            ? "No earlier closed session with working sets for this exercise."
-                            : "All earlier sessions loaded."}</Text>
+                            ? ui("No earlier closed session with working sets for this exercise.")
+                            : ui("All earlier sessions loaded.")}</Text>
                         )
                       ) : null}
                     </View>

@@ -72,7 +72,7 @@ export function DietSummaryCard({
   const calories = valueOf("calories");
   const targetCalories = targets?.calories ?? null;
   const progress =
-    totals !== null && targetCalories !== null && targetCalories > 0
+    totals !== null && totals.calories !== null && targetCalories !== null && targetCalories > 0
       ? Math.min(1, Math.max(0, totals.calories / targetCalories))
       : null;
 
@@ -112,7 +112,9 @@ export function DietSummaryCard({
                 {formatAmount(value)}
                 {value !== null ? <Text style={styles.macroUnit}> g</Text> : null}
               </Text>
-              {caption !== null ? <Text style={styles.caption}>{caption}</Text> : null}
+              {totals !== null ? (
+                <Text style={styles.caption}>{totals[key] === null ? t("diet.incomplete") : caption}</Text>
+              ) : null}
             </View>
           );
         })}
@@ -141,7 +143,8 @@ export function DietSummaryCard({
   const word = t(MODE_LABEL[mode]).toLocaleLowerCase(i18n.locale);
   const next = t(MODE_LABEL[mode === "left" ? "eaten" : "left"]).toLocaleLowerCase(i18n.locale);
   const target = pending ?? spokenAmount(i18n, targetCalories, "diet.kilocalories");
-  const amount = (key: NutrientKey, unit: MessageKey) => spokenAmount(i18n, valueOf(key), unit);
+  const amount = (key: NutrientKey, unit: MessageKey) =>
+    totals[key] === null ? t("diet.incomplete") : spokenAmount(i18n, valueOf(key), unit);
   return (
     <Pressable
       accessibilityRole="button"

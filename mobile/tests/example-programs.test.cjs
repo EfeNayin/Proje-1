@@ -273,6 +273,7 @@ function hubWorld({ examples = SUMMARIES, examplesFail = false, programs = [{ id
   const screen = h.loadFile('app/(app)/(tabs)/index.tsx', {
     globals: { React: { createElement: h.createElement } },
     modules: {
+      '../../../src/nutrition/maintenance': { maintenanceDraft: { takeProgramInvite: () => false } },
       '@expo/vector-icons': { Ionicons: 'Ionicons' },
       'expo-router': { useFocusEffect: hooks.hooks.useFocusEffect, useRouter: () => ({ push: (href) => pushes.push(h.plain(href)) }) },
       react: hooks.hooks,

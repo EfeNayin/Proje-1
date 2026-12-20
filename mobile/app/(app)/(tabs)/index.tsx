@@ -42,6 +42,7 @@ import * as readinessApi from "../../../src/api/readiness";
 import * as workoutsApi from "../../../src/api/workouts";
 import { useI18n } from "../../../src/i18n";
 import { light } from "../../../src/lightTheme";
+import { maintenanceDraft } from "../../../src/nutrition/maintenance";
 import { TabTopBar } from "../../../src/navigation/TabTopBar";
 import { cardTitle } from "../../../src/programs/exampleDisplay";
 import { createExampleLibrary } from "../../../src/programs/exampleLibrary";
@@ -56,7 +57,7 @@ const EXAMPLE_GRID_GAP = 12;
 const EXAMPLE_CARD_PADDING = 14;
 
 export default function StartWorkoutScreen() {
-  const { t } = useI18n();
+  const { t, ui } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [hub] = useState(() =>
@@ -84,6 +85,7 @@ export default function StartWorkoutScreen() {
     }),
   );
   const [activeId, setActiveId] = useState<string | null>(null);
+  const [showInvite, setShowInvite] = useState(false);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
@@ -103,6 +105,7 @@ export default function StartWorkoutScreen() {
   useFocusEffect(
     useCallback(() => {
       navigatingRef.current = false;
+      if (maintenanceDraft.takeProgramInvite()) setShowInvite(true);
       let cancelled = false;
       void hub.refresh();
       void library.refresh();
@@ -161,6 +164,21 @@ export default function StartWorkoutScreen() {
 
   const listHeader = (
     <View>
+      {showInvite && (
+        <View style={styles.invite}>
+          <Pressable style={styles.inviteAction} accessibilityRole="button"
+            onPress={() => go(() => {
+              setShowInvite(false);
+              router.push("/program-finder");
+            })}>
+            <Text style={styles.retryText}>{t("maintenance.programInvite")} →</Text>
+          </Pressable>
+          <Pressable style={styles.inviteClose} accessibilityRole="button"
+            accessibilityLabel={t("common.close")} onPress={() => setShowInvite(false)}>
+            <Ionicons name="close" size={20} color={light.textSecondary} />
+          </Pressable>
+        </View>
+      )}
       {activeId ? (
         <View>
           <View style={styles.progressRow}>
@@ -200,7 +218,7 @@ export default function StartWorkoutScreen() {
 
       {startError ? (
         <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>
-          {startError}
+          {ui(startError)}
         </Text>
       ) : null}
 
@@ -533,6 +551,9 @@ function ProgramRow({
 }
 
 const styles = StyleSheet.create({
+  invite: { backgroundColor: light.surface, borderRadius: 16, marginBottom: 12, flexDirection: "row", alignItems: "center" },
+  inviteAction: { padding: 16, flex: 1, minHeight: MIN_TOUCH },
+  inviteClose: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: "center", justifyContent: "center" },
   screen: { flex: 1, backgroundColor: light.background },
   list: { flex: 1 },
   content: { paddingHorizontal: 16, paddingBottom: 32 },

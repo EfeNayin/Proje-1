@@ -31,6 +31,7 @@ from app.domains.body.router import router as body_router
 from app.domains.coaching.router import router as coaching_router
 from app.domains.example_programs.router import router as example_programs_router
 from app.domains.exercises.router import router as exercises_router
+from app.domains.nutrition.food_router import router as food_router
 from app.domains.nutrition.router import router as nutrition_router
 from app.domains.programs.router import router as programs_router
 from app.domains.readiness.router import router as readiness_router
@@ -130,6 +131,7 @@ app.include_router(coaching_router, prefix=API_PREFIX)
 app.include_router(example_programs_router, prefix=API_PREFIX)
 app.include_router(exercises_router, prefix=API_PREFIX)
 app.include_router(nutrition_router, prefix=API_PREFIX)
+app.include_router(food_router, prefix=API_PREFIX)
 app.include_router(programs_router, prefix=API_PREFIX)
 app.include_router(readiness_router, prefix=API_PREFIX)
 app.include_router(research_router, prefix=API_PREFIX)

@@ -57,7 +57,8 @@ function extractFunctions(file, names) {
     .filter((node) => ts.isFunctionDeclaration(node) && names.includes(node.name?.text))
     .map((node) => node.getText(parsed).replace(/^export\s+(default\s+)?/, ''))
     .join('\n');
-  return `${code}\nexport { ${names.join(', ')} };`;
+  const imports = code.includes('useI18n()') ? 'import { useI18n } from "src/i18n";\n' : '';
+  return `${imports}${code}\nexport { ${names.join(', ')} };`;
 }
 
 const createElement = (type, props, ...children) => ({ type, props: { ...props, children } });

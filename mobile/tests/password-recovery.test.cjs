@@ -451,7 +451,7 @@ test('the different-email link keeps the address and nothing else', async () => 
 
 test('sign-in links to recovery, carries the address (never the password) and shows the notice', () => {
   const source = read('app/(auth)/login.tsx');
-  assert.match(source, /accessibilityLabel="Forgot password\?"/);
+  assert.match(source, /accessibilityLabel=\{ui\("Forgot password\?"\)\}/);
   assert.match(source, /router\.push\("\/forgot-password"\)/);
   assert.match(source, /recoveryStore\.setEmail\(email\.trim\(\)\)/);
   assert.doesNotMatch(source, /forgot-password\?|forgot-password[^"]*password/);
@@ -464,8 +464,8 @@ test('recovery screen: autofill, keyboard, visibility, confirmation and accessib
     'textContentType="oneTimeCode"', 'keyboardType="number-pad"', 'textContentType="newPassword"',
     'autoComplete="new-password"', 'secureTextEntry={!showPasswords}', 'returnKeyType="go"',
     'keyboardShouldPersistTaps="handled"', 'KeyboardAvoidingView', 'accessibilityLiveRegion="polite"',
-    '"Hide passwords" : "Show passwords"', 'accessibilityLabel="Confirm new password"',
-    'accessibilityLabel="Reset code"',
+    'ui("Hide passwords") : ui("Show passwords")', 'accessibilityLabel={ui("Confirm new password")}',
+    'accessibilityLabel={ui("Reset code")}',
   ]) assert.ok(source.includes(prop), prop);
   for (const id of ['recovery-email', 'recovery-send', 'recovery-code', 'recovery-password',
     'recovery-confirm', 'recovery-submit', 'recovery-resend', 'recovery-done']) {

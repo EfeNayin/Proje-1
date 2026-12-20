@@ -14,6 +14,7 @@
  * answer that did not settle the matter says so instead.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { Stack, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -65,6 +66,7 @@ const KEPT = [
 ] as const;
 
 function Bullets({ items }: { items: readonly string[] }) {
+  const { ui } = useI18n();
   return (
     <View style={styles.bullets}>
       {items.map((item) => (
@@ -72,7 +74,7 @@ function Bullets({ items }: { items: readonly string[] }) {
           <Text style={styles.bullet} accessible={false}>
             •
           </Text>
-          <Text style={styles.bulletText}>{item}</Text>
+          <Text style={styles.bulletText}>{ui(item)}</Text>
         </View>
       ))}
     </View>
@@ -80,6 +82,7 @@ function Bullets({ items }: { items: readonly string[] }) {
 }
 
 export default function DeleteAccountScreen() {
+  const { ui } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const state = useAccountDeletion();
@@ -139,8 +142,8 @@ export default function DeleteAccountScreen() {
       if (provider === null) {
         setEntryError(
           providerLoad === "loading"
-            ? "One moment, checking how you sign in."
-            : "We cannot confirm it is you right now: sign-in with your provider is unavailable. Try again later.",
+            ? ui("One moment, checking how you sign in.")
+            : ui("We cannot confirm it is you right now: sign-in with your provider is unavailable. Try again later."),
         );
         return;
       }
@@ -149,7 +152,7 @@ export default function DeleteAccountScreen() {
       return;
     }
     if (password.length === 0) {
-      setEntryError("Enter your current password to continue.");
+      setEntryError(ui("Enter your current password to continue."));
       passwordRef.current?.focus();
       return;
     }
@@ -183,7 +186,7 @@ export default function DeleteAccountScreen() {
     >
       <Stack.Screen
         options={{
-          title: "Delete account",
+          title: ui("Delete account"),
           headerBackVisible: !deleting,
           gestureEnabled: !deleting,
         }}
@@ -195,36 +198,30 @@ export default function DeleteAccountScreen() {
       >
         <View style={styles.warning}>
           <Ionicons name="warning-outline" size={22} color={light.danger} accessible={false} />
-          <Text style={styles.warningText}>
-            This permanently deletes your account. It cannot be undone.
-          </Text>
+          <Text style={styles.warningText}>{ui("This permanently deletes your account. It cannot be undone.")}</Text>
         </View>
 
-        <Text accessibilityRole="header" style={styles.sectionLabel}>
-          What will be deleted
-        </Text>
+        <Text accessibilityRole="header" style={styles.sectionLabel}>{ui("What will be deleted")}</Text>
         <View style={styles.card}>
           <Bullets items={DELETED} />
         </View>
 
-        <Text accessibilityRole="header" style={styles.sectionLabel}>
-          What stays with other people
-        </Text>
+        <Text accessibilityRole="header" style={styles.sectionLabel}>{ui("What stays with other people")}</Text>
         <View style={styles.card}>
           <Bullets items={KEPT} />
         </View>
 
         <Text accessibilityRole="header" style={styles.sectionLabel}>
-          {passwordless ? "Confirm it is you" : "Confirm with your password"}
+          {passwordless ? ui("Confirm it is you") : ui("Confirm with your password")}
         </Text>
         {passwordless ? (
           <View style={styles.card}>
             <Text style={styles.confirmText} testID="delete-account-provider-note">
               {provider !== null
-                ? `Your account has no password. When you confirm, you will be asked to sign in with ${PROVIDER_NAME[provider]} again.`
+                ? ui("Your account has no password. When you confirm, you will be asked to sign in with {0} again.", PROVIDER_NAME[provider])
                 : providerLoad === "loading"
-                  ? "Checking how you sign in…"
-                  : "Your account has no password and signing in with your provider is unavailable right now, so we cannot confirm it is you. Try again later."}
+                  ? ui("Checking how you sign in…")
+                  : ui("Your account has no password and signing in with your provider is unavailable right now, so we cannot confirm it is you. Try again later.")}
             </Text>
           </View>
         ) : (
@@ -232,9 +229,9 @@ export default function DeleteAccountScreen() {
           <TextInput
             ref={passwordRef}
             style={[styles.input, styles.passwordInput]}
-            accessibilityLabel="Current password"
+            accessibilityLabel={ui("Current password")}
             testID="delete-account-password"
-            placeholder="Current password"
+            placeholder={ui("Current password")}
             placeholderTextColor={light.textSecondary}
             value={password}
             onChangeText={(value) => {
@@ -254,7 +251,7 @@ export default function DeleteAccountScreen() {
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={showPassword ? "Hide password" : "Show password"}
+            accessibilityLabel={showPassword ? ui("Hide password") : ui("Show password")}
             onPress={() => setShowPassword((visible) => !visible)}
             style={styles.eyeButton}
           >
@@ -271,24 +268,19 @@ export default function DeleteAccountScreen() {
           <View style={styles.errorRow}>
             <Ionicons name="alert-circle-outline" size={18} color={light.danger} accessible={false} />
             <Text accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.errorText}>
-              {error}
+              {ui(error)}
             </Text>
           </View>
         ) : null}
 
         {confirming || deleting ? (
           <View style={styles.confirm} accessibilityViewIsModal={false}>
-            <Text accessibilityRole="header" style={styles.confirmTitle}>
-              Delete your account for good?
-            </Text>
-            <Text style={styles.confirmText}>
-              This cannot be undone. You will be signed out on this device and nobody, including us,
-              can bring the account back.
-            </Text>
+            <Text accessibilityRole="header" style={styles.confirmTitle}>{ui("Delete your account for good?")}</Text>
+            <Text style={styles.confirmText}>{ui("This cannot be undone. You will be signed out on this device and nobody, including us, can bring the account back.")}</Text>
             <Pressable
               accessibilityRole="button"
               testID="delete-account-confirm"
-              accessibilityLabel={deleting ? "Deleting your account" : "Yes, delete my account"}
+              accessibilityLabel={deleting ? ui("Deleting your account") : ui("Yes, delete my account")}
               accessibilityState={{ busy: deleting, disabled: deleting }}
               disabled={deleting}
               style={({ pressed }) => [
@@ -301,22 +293,22 @@ export default function DeleteAccountScreen() {
               {deleting ? (
                 <View style={styles.busyRow}>
                   <ActivityIndicator color={light.onPrimary} />
-                  <Text style={styles.dangerText}>Deleting your account…</Text>
+                  <Text style={styles.dangerText}>{ui("Deleting your account…")}</Text>
                 </View>
               ) : (
-                <Text style={styles.dangerText}>Yes, delete my account</Text>
+                <Text style={styles.dangerText}>{ui("Yes, delete my account")}</Text>
               )}
             </Pressable>
             <Pressable
               accessibilityRole="button"
               testID="delete-account-keep"
-              accessibilityLabel="Keep my account"
+              accessibilityLabel={ui("Keep my account")}
               accessibilityState={{ disabled: deleting }}
               disabled={deleting}
               style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed, deleting && styles.busy]}
               onPress={() => setConfirming(false)}
             >
-              <Text style={styles.secondaryText}>Keep my account</Text>
+              <Text style={styles.secondaryText}>{ui("Keep my account")}</Text>
             </Pressable>
           </View>
         ) : (
@@ -324,20 +316,20 @@ export default function DeleteAccountScreen() {
             <Pressable
               accessibilityRole="button"
               testID="delete-account-open"
-              accessibilityLabel="Delete account"
+              accessibilityLabel={ui("Delete account")}
               style={({ pressed }) => [styles.dangerButton, pressed && styles.dangerPressed]}
               onPress={askToConfirm}
             >
-              <Text style={styles.dangerText}>Delete account</Text>
+              <Text style={styles.dangerText}>{ui("Delete account")}</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               testID="delete-account-cancel"
-              accessibilityLabel="Cancel"
+              accessibilityLabel={ui("Cancel")}
               style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]}
               onPress={() => router.back()}
             >
-              <Text style={styles.secondaryText}>Cancel</Text>
+              <Text style={styles.secondaryText}>{ui("Cancel")}</Text>
             </Pressable>
           </>
         )}

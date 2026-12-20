@@ -11,7 +11,9 @@ const h = require('./support/screen-harness.cjs');
 const week = loadTs('src/nutrition/dietWeek.ts');
 const dietGoals = loadTs('src/nutrition/dietGoals.ts');
 const journalMath = loadTs('src/nutrition/dietJournal.ts');
-const { createDietJournal } = loadTs('src/nutrition/dietJournalStore.ts');
+const { foodServer, entry } = require('./support/food-server.cjs');
+const { createFoodStore } = loadTs('src/nutrition/foodStore.ts');
+const display = loadTs('src/nutrition/dietDisplay.ts');
 const { light, lightMacro } = loadTs('src/lightTheme.ts');
 
 // ------------------------------------------------------------------ calendar arithmetic
@@ -87,12 +89,16 @@ test('meal context names the day without claiming records exist (History > Diet 
 
 // ------------------------------------------------------------------------ the screen
 
-/** A food record: `base` values are for `basePortion` of `unit`, `portion` is what was eaten. */
-const food = (id, date, name, base, { portion = 100, basePortion = 100, unit = 'g', time = '08:30' } = {}) =>
-  ({ id, date, name, time, unit, basePortion, portion, base });
-const OATS = (date, extra) => food('oats', date, 'Oatmeal', { calories: 380, protein: 20, carbs: 60, fat: 10 }, extra);
-const CHICKEN = (date, extra) => food('chicken', date, 'Chicken breast', { calories: 165, protein: 31, carbs: 0, fat: 3.6 }, { portion: 200, time: '13:10', ...extra });
-const seeded = () => [OATS('2026-11-23'), CHICKEN('2026-11-23'), food('other', '2026-11-24', 'Rice', { calories: 130, protein: 2.7, carbs: 28, fat: 0.3 })];
+/** A logged food, as the server returns it: the numbers are totals for what was eaten. */
+const food = (id, date, name, values, { amount = 100, unit = 'g', eaten = '08:30', meal = 'lunch' } = {}) =>
+  entry(id, date, name, values, {
+    amount, unit, meal,
+    // "08:30" in Istanbul (UTC+3, no daylight saving in 2026) is 05:30Z.
+    eaten_at: eaten === null ? null : `${date}T${String(Number(eaten.slice(0, 2)) - 3).padStart(2, '0')}:${eaten.slice(3)}:00Z`,
+  });
+const OATS = (date, extra) => food('oats', date, 'Oatmeal', { calories: 380, protein_g: 20, carbs_g: 60, fat_g: 10 }, extra);
+const CHICKEN = (date, extra) => food('chicken', date, 'Chicken breast', { calories: 330, protein_g: 62, carbs_g: 0, fat_g: 7.2 }, { amount: 200, eaten: '13:10', ...extra });
+const seeded = () => [OATS('2026-11-23'), CHICKEN('2026-11-23'), food('other', '2026-11-24', 'Rice', { calories: 130, protein_g: 2.7, carbs_g: 28, fat_g: 0.3 })];
 
 function summaryCardModule(state, i18n) {
   return h.loadFile('src/nutrition/DietSummaryCard.tsx', {
@@ -137,8 +143,10 @@ function dietWorld({ user = { id: 'u1', timezone: 'Europe/Istanbul' }, now = '20
   const pushes = [];
   const alerts = [];
   const state = { user, fetches: 0, fetchGoals, fontScale };
-  const journal = createDietJournal();
-  journal.hydrate({ entries });
+  const server = foodServer(entries);
+  let ids = 0;
+  const store = createFoodStore(server.api, () => `req-${++ids}`);
+  const transfer = { state: { phase: 'idle' }, listeners: new Set(), starts: [] };
   // Fake timers and AppState: the clock only moves when a test says so.
   const timers = new Map();
   let nextTimer = 1;
@@ -177,12 +185,23 @@ function dietWorld({ user = { id: 'u1', timezone: 'Europe/Istanbul' }, now = '20
       '../../../src/nutrition/DietSummaryCard': summaryCardModule(state, i18n),
       '../../../src/nutrition/dietGoals': dietGoals,
       '../../../src/nutrition/dietJournal': journalMath,
-      '../../../src/nutrition/dietJournalStore': { dietJournalFor: () => journal },
+      '../../../src/components/Toast': { Toast: 'Toast' },
+      '../../../src/nutrition/AddFoodSheet': { AddFoodSheet: 'AddFoodSheet' },
+      '../../../src/nutrition/EntrySheet': { EntrySheet: 'EntrySheet' },
+      '../../../src/nutrition/dietDisplay': display,
+      '../../../src/nutrition/foodSession': { foodStoreFor: () => store },
+      '../../../src/nutrition/deviceTransferSession': {
+        deviceTransfer: {
+          getSnapshot: () => transfer.state,
+          subscribe: (listener) => { transfer.listeners.add(listener); return () => transfer.listeners.delete(listener); },
+          start: async (owner) => { transfer.starts.push(owner); },
+        },
+      },
       '../../../src/nutrition/dietWeek': week,
     },
   }).default;
   const world = {
-    hooks, pushes, alerts, state, clock, timers, appState, journal, i18n,
+    hooks, pushes, alerts, state, clock, timers, appState, server, store, transfer, i18n,
     /** Moves the clock to `to` and fires every timer that has come due, in order (each may schedule the next). */
     advanceTo(to) {
       const target = new RealDate(to).getTime();
@@ -206,10 +225,14 @@ function dietWorld({ user = { id: 'u1', timezone: 'Europe/Istanbul' }, now = '20
     action: (tree) => h.nodes(world.header(tree).props.trailing).find((n) => n.type === 'Pressable'),
     /** The toggle: the one Pressable that switches Left and Eaten. */
     toggles: (tree) => h.nodes(tree).filter((n) => n.type === 'Pressable' && /^Switches /.test(n.props.accessibilityHint ?? '')),
-    foodRows: (tree) => h.nodes(tree).filter((n) => n.type === 'Pressable' && n.props.accessibilityHint === 'Edit portion or delete'),
+    foodRows: (tree) => h.nodes(tree).filter((n) => n.type === 'Pressable' && n.props.accessibilityHint === 'Edit, copy or delete food'),
     button: (tree, label) => h.byLabel(tree, label),
     input: (tree) => h.nodes(tree).find((n) => n.type === 'TextInput'),
     cardTexts: (tree) => h.texts(world.toggles(tree)[0]),
+    /** Presses a button, lets the screen start the read that follows, and returns the settled tree. */
+    async press(node) { node.props.onPress(); world.render(); await h.settle(); return world.render(); },
+    sheet: (type) => h.nodes(world.render()).find((n) => n.type === type),
+    setTransfer(next) { transfer.state = next; transfer.listeners.forEach((listener) => listener()); },
   };
   return world;
 }
@@ -268,8 +291,7 @@ test('switching EN -> TR -> EN keeps the picked day, the Left/Eaten mode and the
   const card = (t) => h.texts(h.nodes(t).find((n) => n.type === 'Pressable' && /^(Switches|Kalori, protein)/.test(n.props.accessibilityHint ?? '')));
   const journalLabel = (t) => h.nodes(t).find((n) => /^(Meal journal|Öğün günlüğü), /.test(n.props?.accessibilityLabel ?? '')).props.accessibilityLabel;
   assert.equal(days(tree).length, 7);
-  days(tree)[1].props.onPress(); // Tuesday 24 Nov
-  tree = world.render();
+  tree = await world.press(days(tree)[1]); // Tuesday 24 Nov
   world.toggles(tree)[0].props.onPress(); // Left -> Eaten
   tree = world.render();
   assert.equal(selectedIndex(tree), 1);
@@ -299,10 +321,11 @@ test('switching EN -> TR -> EN keeps the picked day, the Left/Eaten mode and the
   assert.equal(world.state.fetches, fetches, 'a language switch does not reload the goals');
 });
 
-test('there is no separate Today / date caption under the week selector, no counter, no streak', async () => {
+test('the date appears once, in the day heading between previous / next; no counter, no streak', async () => {
   const world = dietWorld();
   const tree = await world.show();
-  assert.doesNotMatch(h.texts(tree).join(' | '), /Today ·|Yesterday ·|Tomorrow ·|Daily nutrition|Energy logged|streak|entries/i);
+  assert.equal(h.texts(tree).filter((text) => /Today ·/.test(text)).length, 1);
+  assert.doesNotMatch(h.texts(tree).join(' | '), /Daily nutrition|Energy logged|streak|entries/i);
   assert.ok(!h.nodes(tree).some((n) => n.props?.testID === 'meal-context'));
 });
 
@@ -543,33 +566,53 @@ test('Targets / Set goals sits in the header and opens the existing nutrition go
 
 // ----------------------------------------------- the meal journal and Add food
 
-test('the meal journal starts empty: no meal categories, no sample foods, and Add food is a full-width button BELOW it', async () => {
+test('the journal shows what the server has: an empty day has no meal categories, and Add food is a full-width button BELOW it', async () => {
   const world = dietWorld();
   const tree = await world.show();
   assert.ok(h.texts(tree).includes('Meal journal'));
-  assert.doesNotMatch(h.texts(tree).join(' | '), /Breakfast|Lunch|Dinner|Snacks/);
+  assert.doesNotMatch(h.texts(tree).join(' | '), /Breakfast|Lunch|Dinner|Snack/);
   assert.equal(world.foodRows(tree).length, 0);
+  assert.ok(h.texts(tree).includes('Foods you add will appear here.'));
   const order = h.nodes(tree);
   const journal = order.findIndex((n) => /^Meal journal, /.test(n.props?.accessibilityLabel ?? ''));
   const add = order.findIndex((n) => n.props?.accessibilityLabel === 'Add food');
   assert.ok(journal >= 0 && add > journal, 'Add food comes after the journal area');
-  // It is not inside the Meal journal heading or the journal area itself.
   assert.ok(!h.nodes(order[journal]).some((n) => n.props?.accessibilityLabel === 'Add food'));
-  assert.ok(!h.nodes(order.find((n) => n.props?.accessibilityRole === 'header' && h.texts(n).includes('Meal journal'))).some((n) => n.props?.accessibilityLabel === 'Add food'));
-  // Seven days and Add food in the body; Targets in the header.
-  assert.equal(order.filter((n) => n.type === 'Pressable').length, 8);
+  // Seven days, previous / next day and Add food in the body; Targets in the header.
+  assert.equal(order.filter((n) => n.type === 'Pressable').length, 10);
 });
 
-test('Add food only says food logging is not ready: it adds nothing and fakes no search', async () => {
-  const world = dietWorld();
+test('Add food opens the sheet on the selected day with the store, the goals and the previous day; closing adds nothing', async () => {
+  const world = dietWorld({ entries: seeded() });
   let tree = await world.show();
-  world.button(tree, 'Add food').props.onPress();
-  assert.equal(world.alerts.length, 1);
-  assert.match(world.alerts[0][0], /isn't ready yet/);
-  assert.match(world.alerts[0][1], /Nothing was added/);
-  tree = world.render();
-  assert.equal(world.foodRows(tree).length, 0);
-  assert.equal(world.journal.getSnapshot().entries.length, 0);
+  tree = await world.press(world.days(tree)[1]); // Tuesday 24: the rice, and Monday's oatmeal and chicken the day before
+  await world.press(world.button(tree, 'Add food'));
+  const sheet = world.sheet('AddFoodSheet');
+  assert.equal(sheet.props.date, '2026-11-24');
+  assert.equal(sheet.props.today, '2026-11-23');
+  assert.equal(sheet.props.timeZone, 'Europe/Istanbul');
+  assert.equal(sheet.props.store, world.store);
+  assert.equal(sheet.props.day.entry_count, 1);
+  assert.equal(sheet.props.previousDay.entry_count, 2);
+  assert.equal(sheet.props.goals.calories, 2400);
+  const before = world.server.rows().length;
+  sheet.props.onClose();
+  assert.equal(world.sheet('AddFoodSheet'), undefined);
+  assert.equal(world.server.rows().length, before);
+});
+
+test('when the day cannot be read there is a real retry, and Add food stays off rather than showing an empty day', async () => {
+  const world = dietWorld({ entries: seeded() });
+  world.server.failReads = true;
+  let tree = await world.show();
+  assert.match(h.texts(tree).join(' '), /Could not load this day\.\s+Try again/);
+  assert.equal(world.button(tree, 'Add food').props.disabled, true);
+  assert.ok(!h.texts(tree).includes('Foods you add will appear here.'), 'a failed read is not an empty day');
+  world.server.failReads = false;
+  const retry = h.nodes(tree).find((n) => n.type === 'Pressable' && h.texts(n).join(' ').startsWith('Could not load this day'));
+  tree = await world.press(retry);
+  assert.equal(world.foodRows(tree).length, 2);
+  assert.equal(world.button(tree, 'Add food').props.disabled, false);
 });
 
 // -------------------------------------------- Left / Eaten with real records
@@ -577,7 +620,7 @@ test('Add food only says food logging is not ready: it adds nothing and fakes no
 test('with records the whole summary card is ONE button that flips all four numbers together, Left first', async () => {
   const world = dietWorld({ entries: seeded() });
   let tree = await world.show();
-  // Oatmeal 380 kcal + chicken 165 kcal x2 = 710 eaten; protein 20+62=82; carbs 60; fat 10+7.2=17.2.
+  // Oatmeal 380 kcal + chicken 330 = 710 eaten; protein 20+62=82; carbs 60; fat 17.2.
   assert.equal(world.toggles(tree).length, 1);
   let texts = world.cardTexts(tree);
   assert.deepEqual(['1690', '98', '200', '53'].map((v) => texts.includes(v)), [true, true, true, true]);
@@ -587,48 +630,89 @@ test('with records the whole summary card is ONE button that flips all four numb
   assert.ok(texts.includes('2400 kcal'), 'the denominator keeps its meaning next to that label');
   assert.match(world.toggles(tree)[0].props.accessibilityLabel, /^Calories left: 1690 kilocalories\. Protein left: 98 grams\./);
   assert.equal(world.toggles(tree)[0].props.accessibilityHint, 'Switches calories, protein, carbs and fat to eaten');
-  // The card is a single Pressable, with no nested button that could toggle a second time.
   assert.equal(h.nodes(world.toggles(tree)[0]).filter((n) => n.type === 'Pressable').length, 1);
 
-  world.toggles(tree)[0].props.onPress(); // one activation = one change
+  world.toggles(tree)[0].props.onPress();
   tree = world.render();
   texts = world.cardTexts(tree);
   assert.deepEqual(['710', '82', '60', '17'].map((v) => texts.includes(v)), [true, true, true, true]);
   assert.equal(texts.filter((t) => t === 'Eaten').length, 4);
   assert.ok(!texts.includes('Left'));
-  assert.equal(texts.filter((t) => t === 'Daily target').length, 1);
-  assert.ok(texts.includes('2400 kcal'));
   assert.match(world.toggles(tree)[0].props.accessibilityLabel, /^Calories eaten: 710 kilocalories\./);
-  assert.equal(world.toggles(tree)[0].props.accessibilityHint, 'Switches calories, protein, carbs and fat to left');
 
-  world.toggles(tree)[0].props.onPress(); // back to the previous mode; records unchanged
-  tree = world.render();
-  assert.ok(world.cardTexts(tree).includes('1690'));
-  assert.equal(world.journal.getSnapshot().entries.length, 3);
+  world.toggles(tree)[0].props.onPress();
+  assert.ok(world.cardTexts(world.render()).includes('1690'));
+  assert.equal(world.server.rows().length, 3, 'toggling reads and writes nothing');
 });
 
-test("a food row's kcal is that food's own and does not follow Left / Eaten; goals keep their meaning", async () => {
+test("a food row shows the amount, its recorded time in the account timezone and its macros; its kcal is its own and does not follow Left / Eaten", async () => {
   const world = dietWorld({ entries: seeded() });
   const tree = await world.show();
   const rows = () => world.foodRows(world.render()).map((r) => h.texts(r).join('|'));
   const before = rows();
-  assert.deepEqual(h.plain(before), ['Oatmeal|100 g · 08:30|380 kcal', 'Chicken breast|200 g · 13:10|330 kcal']);
+  assert.deepEqual(h.plain(before), [
+    'Oatmeal|100 g · 08:30 · 20P  60C  10F|380 kcal',
+    'Chicken breast|200 g · 13:10 · 62P  0C  7F|330 kcal',
+  ]);
   world.toggles(tree)[0].props.onPress();
   assert.deepEqual(h.plain(rows()), h.plain(before));
   assert.equal(world.state.fetches, 1);
+
+  const utc = dietWorld({ entries: seeded(), user: { id: 'u1', timezone: 'UTC' } });
+  const utcTree = await utc.show();
+  assert.match(h.texts(utc.foodRows(utcTree)[0]).join('|'), /100 g · 05:30 · /, 'the same instant, shown on the UTC clock');
+});
+
+test('an entry without a recorded time shows none, and an estimate is marked as one; unknown macros are dashes', async () => {
+  const world = dietWorld({
+    entries: [
+      entry('a', '2026-11-23', 'Backfilled', { calories: 200, protein_g: 10, carbs_g: null, fat_g: null }, { kcal_source: 'computed', amount: 1, unit: 'serving' }),
+      entry('b', '2026-11-23', null, { calories: 90 }, { kcal_source: 'manual' }),
+    ],
+  });
+  const tree = await world.show();
+  const rows = world.foodRows(tree).map((r) => h.texts(r));
+  assert.deepEqual(h.plain(rows[0]), ['Backfilled', 'Estimate', '1 serving · 10P  —C  —F', '200 kcal']);
+  assert.deepEqual(h.plain(rows[1]), ['Manual entry', '—P  —C  —F', '90 kcal']);
+  // Protein is unknown for one entry, so the day's protein total is incomplete, not 10.
+  assert.ok(world.cardTexts(tree).includes('Incomplete'));
+});
+
+test('only populated meals render, in meal order, with their own calories and protein', async () => {
+  const world = dietWorld({
+    entries: [
+      food('d', '2026-11-23', 'Soup', { calories: 100, protein_g: 5, carbs_g: 10, fat_g: 4 }, { meal: 'dinner' }),
+      food('b', '2026-11-23', 'Egg', { calories: 70, protein_g: 6, carbs_g: 1, fat_g: 5 }, { meal: 'breakfast' }),
+    ],
+  });
+  const tree = await world.show();
+  const texts = h.texts(tree);
+  assert.ok(texts.indexOf('Breakfast') >= 0 && texts.indexOf('Breakfast') < texts.indexOf('Dinner'));
+  assert.ok(!texts.includes('Lunch') && !texts.includes('Snack'));
+  assert.ok(texts.includes('70 kcal · 6P') && texts.includes('100 kcal · 5P'));
 });
 
 test('only the selected day counts; selecting a day without records returns the card to targets only', async () => {
   const world = dietWorld({ entries: seeded() });
   let tree = await world.show();
-  world.days(tree)[1].props.onPress(); // Tuesday: only the rice
-  tree = world.render();
+  tree = await world.press(world.days(tree)[1]);
   assert.equal(world.foodRows(tree).length, 1);
-  assert.ok(world.cardTexts(tree).includes('2270')); // 2400 - 130
-  world.days(tree)[2].props.onPress(); // Wednesday: nothing eaten
-  tree = world.render();
+  assert.ok(world.cardTexts(tree).includes('2270'));
+  tree = await world.press(world.days(tree)[2]);
   assert.equal(world.toggles(tree).length, 0);
   assert.equal(world.foodRows(tree).length, 0);
+});
+
+test('a day is read when it is selected, and a day recorded with its own goals keeps them', async () => {
+  const goals = { calorie_goal: 3000, protein_goal_g: 200, carb_goal_g: null, fat_goal_g: null, source: 'snapshot' };
+  const world = dietWorld({ entries: seeded() });
+  world.server.snapshot = goals; // the server answers every day with this recorded snapshot
+  const original = world.server.api.fetchDay;
+  world.server.api.fetchDay = async (date) => ({ ...(await original(date)), goals });
+  const tree = await world.show();
+  const texts = world.cardTexts(tree);
+  assert.ok(texts.includes('3000 kcal'), 'the recorded goal, not the one saved now (2400)');
+  assert.ok(texts.includes('2290'));
 });
 
 test('Left is unknown (a dash), not zero, when the target is missing; Eaten still works; overshoot is plain arithmetic', async () => {
@@ -639,70 +723,127 @@ test('Left is unknown (a dash), not zero, when the target is missing; Eaten stil
   let tree = await world.show();
   let texts = world.cardTexts(tree);
   assert.equal(texts.filter((t) => t === '—').length, 1);
-  assert.equal(texts.filter((t) => t === 'Daily target').length, 1);
   assert.ok(texts.includes('Not set'));
-  assert.ok(texts.includes('−32'), 'protein 50 - 82 is a real negative'); // no badge, no "over" wording
+  assert.ok(texts.includes('−32'), 'protein 50 - 82 is a real negative');
   assert.doesNotMatch(texts.join(' '), /\bover\b/i);
   assert.match(world.toggles(tree)[0].props.accessibilityLabel, /Calories left: not set\./);
   world.toggles(tree)[0].props.onPress();
-  tree = world.render();
-  texts = world.cardTexts(tree);
+  texts = world.cardTexts(world.render());
   assert.ok(texts.includes('710'));
   assert.ok(!texts.includes('—'));
 });
 
-test('tapping a food opens portion editing; a valid portion scales that record and the shared totals, source kcal is not re-derived', async () => {
-  const world = dietWorld({ entries: seeded() });
-  let tree = await world.show();
-  assert.equal(world.button(tree, 'Save portion'), undefined);
-  world.foodRows(tree)[0].props.onPress();
-  tree = world.render();
-  assert.ok(world.button(tree, 'Save portion') && world.button(tree, 'Delete'));
-  assert.equal(world.input(tree).props.value, '100');
+// ------------------------------------------------- editing, previous / next day
 
-  world.input(tree).props.onChangeText('50');
-  world.button(world.render(), 'Save portion').props.onPress();
-  tree = world.render();
-  assert.equal(world.button(tree, 'Save portion'), undefined, 'the editor closes after saving');
-  // Provider kcal 380 per 100 g -> 190 at 50 g (the macros would suggest 205): scaled, not re-derived.
-  assert.equal(h.plain(world.foodRows(tree).map((r) => h.texts(r).join('|')))[0], 'Oatmeal|50 g · 08:30|190 kcal');
-  assert.ok(world.cardTexts(tree).includes('1880')); // 2400 - (190 + 330)
+test('tapping a food opens the edit sheet for that entry; closing it changes nothing', async () => {
+  const world = dietWorld({ entries: seeded() });
+  const tree = await world.show();
+  assert.equal(world.sheet('EntrySheet'), undefined);
+  world.foodRows(tree)[1].props.onPress();
+  const sheet = world.sheet('EntrySheet');
+  assert.equal(sheet.props.entry.id, 'chicken');
+  assert.equal(sheet.props.store, world.store);
+  assert.equal(sheet.props.today, '2026-11-23');
+  sheet.props.onClose();
+  assert.equal(world.sheet('EntrySheet'), undefined);
+  assert.equal(world.server.rows().length, 3);
 });
 
-test('invalid, zero or negative portions are refused and change nothing; Close discards the draft', async () => {
+test('previous and next day move one day at a time, past the edge of the week, and the week strip follows', async () => {
+  const world = dietWorld({ entries: seeded() });
+  let tree = await world.show();
+  const heading = (t) => h.nodes(t).find((n) => n.props?.accessibilityRole === 'header' && /·|Nov|Dec/.test(h.texts(n).join('')) && /^(Today|Yesterday|Tomorrow|\w{3}, )/.test(h.texts(n).join(''))) ;
+  assert.equal(h.texts(heading(tree)).join(''), 'Today · Mon, Nov 23');
+  tree = await world.press(world.button(tree, 'Next day'));
+  assert.equal(h.texts(heading(tree)).join(''), 'Tomorrow · Tue, Nov 24');
+  assert.equal(world.foodRows(tree).length, 1, "Tuesday's rice");
+  tree = await world.press(world.button(tree, 'Previous day'));
+  tree = await world.press(world.button(tree, 'Previous day')); // Sunday 22: the previous week
+  assert.equal(world.journalDate(tree), 'Sunday, November 22, 2026');
+  assert.deepEqual(h.plain(world.days(tree).map((d) => h.texts(d)[1])), ['16', '17', '18', '19', '20', '21', '22']);
+  assert.equal(world.days(tree)[6].props.accessibilityState.selected, true);
+  assert.equal(world.foodRows(tree).length, 0);
+  assert.equal(h.texts(heading(tree)).join(''), 'Yesterday · Sun, Nov 22');
+});
+
+// ------------------------------------------------------- notices, undo, transfer
+
+test('after a change the sheet closes and a toast offers Undo; Undo that works dismisses it, one that fails keeps it and says so', async () => {
   const world = dietWorld({ entries: seeded() });
   await world.show();
-  const before = world.journal.getSnapshot().entries;
-  world.foodRows(world.render())[0].props.onPress();
-  for (const bad of ['0', '-5', '', 'abc', '1e3', '0,0', '999999']) {
-    world.input(world.render()).props.onChangeText(bad);
-    world.button(world.render(), 'Save portion').props.onPress();
-    assert.ok(h.texts(world.render()).includes('Enter a portion greater than zero.'), `"${bad}" is refused`);
-    assert.equal(world.journal.getSnapshot().entries, before);
-  }
-  world.input(world.render()).props.onChangeText('75');
-  world.button(world.render(), 'Close').props.onPress();
-  assert.equal(world.button(world.render(), 'Save portion'), undefined);
-  assert.equal(world.journal.getSnapshot().entries, before, 'closing never saves');
+  world.button(world.render(), 'Add food').props.onPress();
+  let undone = 0;
+  let works = false;
+  world.sheet('AddFoodSheet').props.onAdded({
+    id: 'n1', message: 'Added · Lunch', highlight: 'chicken',
+    undo: async () => { undone++; return works; },
+  });
+  let tree = world.render();
+  assert.equal(world.sheet('AddFoodSheet'), undefined);
+  const toast = h.nodes(tree).find((n) => n.type === 'Toast');
+  assert.equal(toast.props.message, 'Added · Lunch');
+  assert.equal(toast.props.actionLabel, 'Undo');
+  assert.equal(toast.props.id, 'n1');
+  const row = h.nodes(tree).find((n) => Array.isArray(n.props?.style) && n.props.style.some((s) => s?.backgroundColor === light.foodHighlight));
+  assert.ok(row, 'the new entry is highlighted');
+
+  assert.equal(await toast.props.onAction(), false);
+  assert.deepEqual(h.plain(world.alerts.map((alert) => alert[0])), ['Could not undo. Try again.']);
+  assert.ok(h.nodes(world.render()).some((n) => n.type === 'Toast'), 'still there to try again');
+  works = true;
+  assert.equal(await h.nodes(world.render()).find((n) => n.type === 'Toast').props.onAction(), true);
+  assert.equal(undone, 2);
+  h.nodes(world.render()).find((n) => n.type === 'Toast').props.onDismiss();
+  assert.ok(!h.nodes(world.render()).some((n) => n.type === 'Toast'));
 });
 
-test('Delete removes only the tapped record of that day; other records, other days and the goals stay', async () => {
+test("another account never sees the previous account's toast or sheet", async () => {
+  const world = dietWorld({ entries: seeded() });
+  const tree = await world.show();
+  world.foodRows(tree)[0].props.onPress();
+  world.state.user = { id: 'u2', timezone: 'Europe/Istanbul' };
+  assert.equal(world.sheet('EntrySheet'), undefined);
+  world.state.user = { id: 'u1', timezone: 'Europe/Istanbul' };
+  world.sheet('EntrySheet').props.onChanged({ id: 'x', message: 'Changes saved', undo: async () => true });
+  world.state.user = { id: 'u2', timezone: 'Europe/Istanbul' };
+  assert.ok(!h.nodes(world.render()).some((n) => n.type === 'Toast'));
+});
+
+test('the older on-device journal is moved once per sign-in, and the banner says what happened', async () => {
   const world = dietWorld({ entries: seeded() });
   let tree = await world.show();
-  world.foodRows(tree)[1].props.onPress(); // the chicken
-  world.button(world.render(), 'Delete').props.onPress();
-  tree = world.render();
-  assert.deepEqual(h.plain(world.foodRows(tree).map((r) => h.texts(r)[0])), ['Oatmeal']);
-  assert.deepEqual(h.plain(world.journal.getSnapshot().entries.map((e) => e.id)), ['oats', 'other']);
-  assert.ok(world.cardTexts(tree).includes('2020')); // 2400 - 380
-  assert.equal(world.state.fetches, 1);
+  assert.deepEqual(h.plain(world.transfer.starts), ['u1']);
+  const text = (t) => h.texts(t).join(' | ');
+  assert.doesNotMatch(text(tree), /earlier entries/);
 
-  // Deleting the last record of the day returns the card to targets only (nothing is "eaten").
-  world.foodRows(tree)[0].props.onPress();
-  world.button(world.render(), 'Delete').props.onPress();
+  world.setTransfer({ phase: 'running' });
+  assert.match(text(world.render()), /Moving your earlier entries to your account…/);
+
+  const logsBefore = world.server.log.filter((l) => l[0] === 'fetchDay').length;
+  world.setTransfer({
+    phase: 'done',
+    totals: { entriesCreated: 4, entriesUnchanged: 0, entriesConflicting: 1, entriesAdjusted: 2, foodsCreated: 1, foodsMatched: 0 },
+  });
+  await h.settle();
   tree = world.render();
-  assert.equal(world.toggles(tree).length, 0);
-  assert.equal(world.journal.getSnapshot().entries.length, 1);
+  assert.match(text(tree), /4 earlier entries are now saved to your account\. 1 had already been changed in your account, so those versions were kept\. 2 had impossible fat or sugar details, which were cleared\./);
+  assert.ok(world.server.log.filter((l) => l[0] === 'fetchDay').length > logsBefore, 'the day is re-read after the transfer');
+  h.byLabel(tree, 'Dismiss').props.onPress();
+  assert.doesNotMatch(text(world.render()), /earlier entries/);
+
+  world.setTransfer({ phase: 'failed', error: 'offline' });
+  tree = world.render();
+  assert.match(text(tree), /not been moved yet\. They are still safe on this phone\./);
+  const retry = h.nodes(tree).find((n) => n.type === 'Pressable' && h.texts(n).includes('Try again') && !n.props.accessibilityLabel);
+  retry.props.onPress();
+  assert.deepEqual(h.plain(world.transfer.starts), ['u1', 'u1']);
+});
+
+test('nothing moved means no banner at all', async () => {
+  const world = dietWorld();
+  await world.show();
+  world.setTransfer({ phase: 'done', totals: { entriesCreated: 0, entriesUnchanged: 0, entriesConflicting: 0, entriesAdjusted: 0, foodsCreated: 0, foodsMatched: 0 } });
+  assert.doesNotMatch(h.texts(world.render()).join(' | '), /earlier entries/);
 });
 
 test('large text: the macros stack inside the card instead of being squeezed', async () => {
@@ -717,16 +858,21 @@ test('large text: the macros stack inside the card instead of being squeezed', a
 
 // ------------------------------------------------------------------ source-level guards
 
-test('Diet uses the light tokens and the existing icon library only, with no new dependency or backend', () => {
+test('Diet and the food screens use the light tokens and the existing icon library only, with no new dependency', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  for (const file of ['app/(app)/(tabs)/diet.tsx', 'src/nutrition/DietSummaryCard.tsx', 'src/nutrition/DietHistory.tsx']) {
+  const files = [
+    'app/(app)/(tabs)/diet.tsx', 'src/nutrition/DietSummaryCard.tsx', 'src/nutrition/DietHistory.tsx',
+    'src/nutrition/FoodHub.tsx', 'src/nutrition/FoodForm.tsx', 'src/nutrition/AddFoodSheet.tsx',
+    'src/nutrition/EntrySheet.tsx', 'src/components/Toast.tsx',
+  ];
+  for (const file of files) {
     const source = h.read(file);
-    assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b/);
-    assert.doesNotMatch(source, /romanTheme|\.\.\/theme"|useColorScheme|Cal AI|AsyncStorage|SecureStore/i);
-    assert.doesNotMatch(source, /fatsecret|camera|barcode|barkod|WebView/i);
+    assert.doesNotMatch(source, /#[0-9a-fA-F]{3,8}\b/, file);
+    assert.doesNotMatch(source, /romanTheme|\.\.\/theme"|useColorScheme|Cal AI|AsyncStorage|SecureStore|expo-camera|WebView/i, file);
   }
   assert.match(h.read('app/(app)/(tabs)/diet.tsx'), /from "@expo\/vector-icons"/);
+  assert.match(h.read('src/nutrition/FoodHub.tsx'), /from "@expo\/vector-icons"/);
   const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8'));
   assert.ok(!Object.keys(pkg.dependencies).some((name) => /fatsecret|camera|barcode|svg/i.test(name)));
   assert.deepEqual(Object.keys(lightMacro), ['protein', 'carbs', 'fat']);

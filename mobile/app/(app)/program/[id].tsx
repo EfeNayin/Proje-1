@@ -10,6 +10,7 @@
  * the editable title below it, so the name is never shown twice.
  */
 
+import { useI18n } from "../../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -42,6 +43,7 @@ function NameField({
   value: string;
   onSave: (name: string) => void;
 }) {
+  const { ui } = useI18n();
   const [draft, setDraft] = useState(value);
 
   const commit = () => {
@@ -60,7 +62,7 @@ function NameField({
     <View style={styles.nameRow}>
       <TextInput
         style={styles.nameInput}
-        accessibilityLabel="Program name"
+        accessibilityLabel={ui("Program name")}
         value={draft}
         onChangeText={setDraft}
         onBlur={commit}
@@ -87,13 +89,14 @@ function TopBar({
   onDelete?: () => void;
   deleting?: boolean;
 }) {
+  const { ui } = useI18n();
   const router = useRouter();
   return (
     <View style={[styles.topBar, { paddingTop: topInset }]}>
       <View style={styles.topBarRow}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={ui("Back")}
           hitSlop={4}
           style={styles.iconButton}
           onPress={() => router.back()}
@@ -103,7 +106,7 @@ function TopBar({
         {onDelete ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Delete program"
+            accessibilityLabel={ui("Delete program")}
             accessibilityState={{ busy: !!deleting, disabled: !!deleting }}
             disabled={deleting}
             hitSlop={4}
@@ -123,6 +126,7 @@ function TopBar({
 }
 
 export default function ProgramScreen() {
+  const { ui } = useI18n();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -154,10 +158,10 @@ export default function ProgramScreen() {
         setLoadError(null);
       } catch (err) {
         if (isCancelled() || mine !== latestLoad.current) return;
-        setLoadError(err instanceof Error ? err.message : "Could not load program");
+        setLoadError(err instanceof Error ? err.message : ui("Could not load program"));
       }
     },
-    [id],
+    [ui, id],
   );
 
   // Re-run on every focus, not just on mount: returning from the template
@@ -212,9 +216,9 @@ export default function ProgramScreen() {
 
   const handleDelete = () => {
     if (deleting) return;
-    Alert.alert("Delete program?", "Its templates will be deleted too.", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: () => void runDelete() },
+    Alert.alert(ui("Delete program?"), ui("Its templates will be deleted too."), [
+      { text: ui("Cancel"), style: "cancel" },
+      { text: ui("Delete"), style: "destructive", onPress: () => void runDelete() },
     ]);
   };
 
@@ -247,11 +251,11 @@ export default function ProgramScreen() {
                 accessibilityLiveRegion="polite"
                 style={styles.errorText}
               >
-                {loadError}
+                {ui(loadError)}
               </Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Try loading the program again"
+                accessibilityLabel={ui("Try loading the program again")}
                 disabled={refreshing}
                 style={styles.retryButton}
                 onPress={() => void retry()}
@@ -259,7 +263,7 @@ export default function ProgramScreen() {
                 {refreshing ? (
                   <ActivityIndicator color={light.text} size="small" />
                 ) : (
-                  <Text style={styles.retryText}>Try again</Text>
+                  <Text style={styles.retryText}>{ui("Try again")}</Text>
                 )}
               </Pressable>
             </View>
@@ -296,18 +300,15 @@ export default function ProgramScreen() {
       >
         {preparedFor && COACHING_ENABLED ? (
           <View style={styles.preparedBlock}>
-            <RecipientBanner athlete={preparedFor.athlete} label="Draft prepared for" />
-            <Text style={styles.preparedText}>
-              Only you can see this draft. It is not part of your own programs and does not change
-              your active program. Publish it from Program management when it is ready.
-            </Text>
+            <RecipientBanner athlete={preparedFor.athlete} label={ui("Draft prepared for")} />
+            <Text style={styles.preparedText}>{ui("Only you can see this draft. It is not part of your own programs and does not change your active program. Publish it from Program management when it is ready.")}</Text>
           </View>
         ) : null}
 
         {program.is_active ? (
           <View style={styles.activeRow}>
             <View style={styles.activeDot} />
-            <Text style={styles.activeText}>Active program</Text>
+            <Text style={styles.activeText}>{ui("Active program")}</Text>
           </View>
         ) : null}
 
@@ -320,7 +321,7 @@ export default function ProgramScreen() {
         {!program.is_active && !preparedFor ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Make this the active program"
+            accessibilityLabel={ui("Make this the active program")}
             accessibilityState={{ busy: activating, disabled: activating }}
             disabled={activating}
             style={({ pressed }) => [
@@ -335,9 +336,7 @@ export default function ProgramScreen() {
             ) : (
               <>
                 <Ionicons name="checkmark-circle-outline" size={18} color={light.onPrimary} />
-                <Text style={styles.activateButtonText}>
-                  Make this the active program
-                </Text>
+                <Text style={styles.activateButtonText}>{ui("Make this the active program")}</Text>
               </>
             )}
           </Pressable>
@@ -350,11 +349,11 @@ export default function ProgramScreen() {
               accessibilityLiveRegion="polite"
               style={styles.errorText}
             >
-              {`Could not refresh: ${loadError}`}
+              {ui("Could not refresh: {0}", loadError)}
             </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Try loading the program again"
+              accessibilityLabel={ui("Try loading the program again")}
               disabled={refreshing}
               style={styles.retryButton}
               onPress={() => void retry()}
@@ -362,7 +361,7 @@ export default function ProgramScreen() {
               {refreshing ? (
                 <ActivityIndicator color={light.text} size="small" />
               ) : (
-                <Text style={styles.retryText}>Try again</Text>
+                <Text style={styles.retryText}>{ui("Try again")}</Text>
               )}
             </Pressable>
           </View>
@@ -374,28 +373,26 @@ export default function ProgramScreen() {
             accessibilityLiveRegion="polite"
             style={[styles.errorText, styles.actionError]}
           >
-            {error}
+            {ui(error)}
           </Text>
         ) : null}
 
         <View style={styles.sectionRow}>
-          <Text accessibilityRole="header" style={styles.sectionTitle}>
-            Templates
-          </Text>
+          <Text accessibilityRole="header" style={styles.sectionTitle}>{ui("Templates")}</Text>
           <Text style={styles.sectionCount}>
-            {count} template{count === 1 ? "" : "s"}
+            {ui(count === 1 ? "{0} template" : "{0} templates", count)}
           </Text>
         </View>
 
         {program.templates.map((template, index) => {
           const exercises = template.exercises.length;
-          const meta = `${exercises} exercise${exercises === 1 ? "" : "s"}`;
+          const meta = ui(exercises === 1 ? "{0} exercise" : "{0} exercises", exercises);
           return (
             <Pressable
               key={template.id}
               accessibilityRole="button"
               accessibilityLabel={`${template.name}, ${meta}`}
-              accessibilityHint="Opens the template"
+              accessibilityHint={ui("Opens the template")}
               style={({ pressed }) => [
                 styles.templateRow,
                 index === 0 && styles.templateFirst,
@@ -418,17 +415,17 @@ export default function ProgramScreen() {
         })}
 
         {count === 0 ? (
-          <Text style={styles.empty}>No templates yet. Add a training day below.</Text>
+          <Text style={styles.empty}>{ui("No templates yet. Add a training day below.")}</Text>
         ) : null}
 
         <View style={styles.formCard}>
-          <Text style={styles.formLabel}>New template</Text>
+          <Text style={styles.formLabel}>{ui("New template")}</Text>
           <TextInput
             style={styles.input}
-            accessibilityLabel="New template name"
+            accessibilityLabel={ui("New template name")}
             value={newTemplateName}
             onChangeText={setNewTemplateName}
-            placeholder="e.g. Push A"
+            placeholder={ui("e.g. Push A")}
             placeholderTextColor={light.textSecondary}
             selectionColor={light.text}
             returnKeyType="done"
@@ -437,7 +434,7 @@ export default function ProgramScreen() {
           />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Add template"
+            accessibilityLabel={ui("Add template")}
             accessibilityState={{ busy: addingTemplate, disabled: addingTemplate }}
             disabled={addingTemplate}
             style={({ pressed }) => [
@@ -452,7 +449,7 @@ export default function ProgramScreen() {
             ) : (
               <>
                 <Ionicons name="add" size={18} color={light.onPrimary} />
-                <Text style={styles.addButtonText}>Add template</Text>
+                <Text style={styles.addButtonText}>{ui("Add template")}</Text>
               </>
             )}
           </Pressable>

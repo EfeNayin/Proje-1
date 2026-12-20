@@ -1,18 +1,3 @@
-/**
- * Diet: the fifth tab, a meal journal in the app's light layout.
- *
- * What is real: the week selector (seven actual days, Monday to Sunday, in the user's timezone)
- * and the daily targets, which are the calorie/macro numbers the user already saved under
- * Profile > Nutrition Goals, read from the existing API.
- *
- * What is NOT here, on purpose: food logging does not exist yet, so the journal starts empty,
- * Add food only says so, and no consumption is invented. While there are no records for the
- * selected day the summary shows targets only. Once records exist (src/nutrition/
- * dietJournalStore.ts is where a future logging flow puts them) the same summary becomes a
- * Left / Eaten button and tapping a food opens portion editing and delete. The goals are the
- * current ones whichever day is picked.
- */
-
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -24,37 +9,43 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 
+import type { FoodEntry } from "../../../src/api/food";
 import { fetchNutritionGoals } from "../../../src/api/nutrition";
 import { useAuth } from "../../../src/auth/AuthContext";
+import { Toast } from "../../../src/components/Toast";
 import { useI18n } from "../../../src/i18n";
 import { light } from "../../../src/lightTheme";
 import { TabTopBar } from "../../../src/navigation/TabTopBar";
+import { AddFoodSheet } from "../../../src/nutrition/AddFoodSheet";
+import { deviceTransfer } from "../../../src/nutrition/deviceTransferSession";
+import {
+  entryDetail,
+  entryTitle,
+  goalsOf,
+  totalsToNutrients,
+  transferNotice,
+} from "../../../src/nutrition/dietDisplay";
 import { DietSummaryCard } from "../../../src/nutrition/DietSummaryCard";
 import {
   createDietGoalsLoader,
   hasAnyGoal,
   type DietGoals,
 } from "../../../src/nutrition/dietGoals";
+import { formatAmount, type SummaryMode } from "../../../src/nutrition/dietJournal";
 import {
-  dayTotals,
-  entriesOn,
-  entryNutrients,
-  formatAmount,
-  formatPortion,
-  type DietEntry,
-  type SummaryMode,
-} from "../../../src/nutrition/dietJournal";
-import { dietJournalFor } from "../../../src/nutrition/dietJournalStore";
-import {
+  addDays,
   calendarDateIn,
   formatLong,
+  formatMealContext,
   weekContaining,
   type CalendarDate,
 } from "../../../src/nutrition/dietWeek";
+import { EntrySheet } from "../../../src/nutrition/EntrySheet";
+import type { FoodNotice } from "../../../src/nutrition/foodNotice";
+import { foodStoreFor } from "../../../src/nutrition/foodSession";
 
 const MIN_TOUCH = 44;
 const MINUTE_MS = 60_000;
@@ -74,23 +65,36 @@ export default function DietScreen() {
     [userId],
   );
   const { goals, loading, error } = useSyncExternalStore(loader.subscribe, loader.getSnapshot);
-  // The food records, shared with History > Diet. There is no logging flow yet, so it is empty.
-  const journal = dietJournalFor(userId);
-  const { entries } = useSyncExternalStore(journal.subscribe, journal.getSnapshot);
+
+  // The food log lives on the server; one store per account holds what was read.
+  const store = foodStoreFor(userId);
+  const { days, saving } = useSyncExternalStore(store.subscribe, store.getSnapshot);
+  const transfer = useSyncExternalStore(deviceTransfer.subscribe, deviceTransfer.getSnapshot);
+
+  const [adding, setAdding] = useState<{ owner: string; date: CalendarDate } | null>(null);
+  const [editing, setEditing] = useState<{ owner: string; entry: FoodEntry } | null>(null);
+  const [notice, setNotice] = useState<(FoodNotice & { owner: string }) | null>(null);
+  const [transferDismissed, setTransferDismissed] = useState(false);
 
   const [now, setNow] = useState(() => new Date());
   const today = calendarDateIn(now, timeZone);
-  const week = weekContaining(today, i18n);
-  const [picked, setPicked] = useState<CalendarDate | null>(null);
-  // A day picked in a week that has since ended (the app stayed open past Sunday) is dropped.
-  const selected = picked !== null && week.some((day) => day.date === picked) ? picked : today;
+  // A picked day remembers the day it was picked on. Previous / next day can walk to any date,
+  // and that stays for the rest of that day; once the calendar day rolls over, a pick that is
+  // not in the new week (the app stayed open past Sunday) is dropped and today is selected.
+  const [picked, setPicked] = useState<{ date: CalendarDate; madeOn: CalendarDate } | null>(null);
+  const pick = (date: CalendarDate) => setPicked({ date, madeOn: today });
+  const thisWeek = weekContaining(today, i18n);
+  const selected =
+    picked !== null && (picked.madeOn === today || thisWeek.some((entry) => entry.date === picked.date))
+      ? picked.date
+      : today;
+  const week = weekContaining(today, i18n, selected);
+
+  const dayState = days[selected];
+  const day = dayState?.day ?? null;
 
   // Left is the default. One value for all four numbers; not remembered anywhere.
   const [mode, setMode] = useState<SummaryMode>("left");
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  const [draftInvalid, setDraftInvalid] = useState(false);
-
   const navigatingRef = useRef(false);
 
   // The signed-in account's zone, read by the clock checks below without restarting them.
@@ -99,12 +103,30 @@ export default function DietScreen() {
     timeZoneRef.current = timeZone;
   }, [timeZone]);
 
-  // While focused: re-read the day (midnight may have passed) and the goals (an edit made on
-  // the Nutrition Goals screen shows up on return). The day is re-checked at every minute
-  // boundary and whenever the app returns to the foreground, because Diet can stay focused
-  // across midnight or in the background without any tab switch. `now` only changes when the
-  // calendar day (in the account's zone) really did, so a quiet minute re-renders nothing and
-  // a deliberately picked day is kept.
+  // Move the older on-device journal into the account, once per sign-in; then re-read the day.
+  useEffect(() => {
+    if (userId) void deviceTransfer.start(userId);
+  }, [userId]);
+  useEffect(() => {
+    if (transfer.phase === "done") void store.loadDay(selected);
+    // The day is re-read once when the transfer finishes; moving between days loads them below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [transfer.phase, store]);
+
+  useEffect(() => {
+    if (userId) void store.loadDay(selected);
+  }, [store, selected, userId]);
+
+  // While focused: re-read the day (midnight may have passed), the goals (an edit made on the
+  // Nutrition Goals screen shows up on return) and the selected day (another device may have
+  // logged something). The day is re-checked at every minute boundary and whenever the app
+  // returns to the foreground, because Diet can stay focused across midnight or in the
+  // background without any tab switch. `now` only changes when the calendar day (in the
+  // account's zone) really did, so a quiet minute re-renders nothing and a picked day is kept.
+  const selectedRef = useRef(selected);
+  useEffect(() => {
+    selectedRef.current = selected;
+  }, [selected]);
   useFocusEffect(
     useCallback(() => {
       navigatingRef.current = false;
@@ -118,6 +140,7 @@ export default function DietScreen() {
         });
       syncDay();
       void loader.load();
+      if (userId) void store.loadDay(selectedRef.current);
 
       let timer: ReturnType<typeof setTimeout> | null = null;
       const scheduleNextMinute = () => {
@@ -136,7 +159,7 @@ export default function DietScreen() {
         subscription.remove();
         loader.invalidate();
       };
-    }, [loader]),
+    }, [loader, store, userId]),
   );
 
   const openGoals = () => {
@@ -150,32 +173,24 @@ export default function DietScreen() {
     goals === null ? t(error ? "diet.pendingUnavailable" : "diet.pendingLoading") : null;
   const goalsAction = goals !== null && !hasAnyGoal(goals) ? t("diet.setGoals") : t("diet.targets");
 
-  const dayEntries = entriesOn(entries, selected);
-  const editing = dayEntries.find((entry) => entry.id === editingId) ?? null;
+  // A day recorded with its own goals keeps them; otherwise the saved goals apply.
+  const dayGoals: DietGoals | null =
+    day && day.goals.source === "snapshot" ? goalsOf(day.goals) : goals;
+  const entryCount = day?.entry_count ?? 0;
+  const ready = userId !== null && dayState?.status === "ready";
 
-  const openEntry = (entry: DietEntry) => {
-    if (editing?.id === entry.id) {
-      setEditingId(null);
-      return;
-    }
-    setEditingId(entry.id);
-    setDraft(formatPortion(entry.portion));
-    setDraftInvalid(false);
+  const openAdd = () => {
+    if (!userId || !ready || saving) return;
+    setNotice(null);
+    void store.loadDay(addDays(selected, -1));
+    setAdding({ owner: userId, date: selected });
   };
-  const savePortion = () => {
-    if (editing === null) return;
-    if (journal.updatePortion(editing.id, draft)) setEditingId(null);
-    else setDraftInvalid(true);
+  const openEntry = (entry: FoodEntry) => {
+    if (!userId || saving) return;
+    setNotice(null);
+    setEditing({ owner: userId, entry });
   };
-  const deleteEntry = () => {
-    if (editing === null) return;
-    journal.remove(editing.id);
-    setEditingId(null);
-  };
-  const addFood = () => {
-    // No food logging exists yet: say so instead of pretending to search or save.
-    Alert.alert(t("diet.foodNotReadyTitle"), t("diet.foodNotReadyBody"));
-  };
+  const shown = transferNotice(transfer, i18n);
 
   return (
     <View style={styles.screen}>
@@ -197,9 +212,44 @@ export default function DietScreen() {
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
       >
-        <WeekSelector days={week} selected={selected} onSelect={setPicked} />
+        {shown && !(transferDismissed && !shown.busy && !shown.retry) ? (
+          <View style={styles.transfer}>
+            {shown.busy ? <ActivityIndicator color={light.textSecondary} /> : null}
+            <Text accessibilityLiveRegion="polite" style={styles.transferText}>
+              {shown.text}
+            </Text>
+            {shown.retry && userId ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void deviceTransfer.start(userId)}
+                style={styles.retry}
+              >
+                <Text style={styles.actionText}>{t("common.tryAgain")}</Text>
+              </Pressable>
+            ) : null}
+            {!shown.busy && !shown.retry ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("diet.dismiss")}
+                onPress={() => setTransferDismissed(true)}
+                style={styles.retry}
+              >
+                <Ionicons name="close" size={18} color={light.text} />
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        <DayHeader
+          date={selected}
+          today={today}
+          onPrevious={() => pick(addDays(selected, -1))}
+          onNext={() => pick(addDays(selected, 1))}
+        />
+        <WeekSelector days={week} selected={selected} onSelect={pick} />
 
         <GoalsStatus
           loading={loading}
@@ -209,8 +259,8 @@ export default function DietScreen() {
         />
 
         <DietSummaryCard
-          targets={goals}
-          totals={dayEntries.length > 0 ? dayTotals(dayEntries) : null}
+          targets={dayGoals}
+          totals={day && entryCount > 0 ? totalsToNutrients(day.totals) : null}
           mode={mode}
           onToggle={() => setMode((previous) => (previous === "left" ? "eaten" : "left"))}
           pending={pending}
@@ -223,44 +273,144 @@ export default function DietScreen() {
           accessibilityLabel={t("diet.mealJournalA11y", { date: formatLong(selected, i18n) })}
           style={styles.journal}
         >
-          {dayEntries.length === 0 ? (
+          {dayState?.status === "failed" ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void store.loadDay(selected)}
+              style={styles.retry}
+            >
+              <Text style={styles.statusError}>
+                {t("diet.dayLoadFailed")} {t("common.tryAgain")}
+              </Text>
+            </Pressable>
+          ) : !dayState || (dayState.status === "loading" && !day) ? (
+            <ActivityIndicator color={light.textSecondary} style={styles.retry} />
+          ) : !day || entryCount === 0 ? (
             <Text style={styles.journalEmpty}>{t("diet.journalEmpty")}</Text>
           ) : (
-            dayEntries.map((entry, index) => (
-              <View key={entry.id} style={index > 0 && styles.entryDivider}>
-                <JournalEntry
-                  entry={entry}
-                  open={editing?.id === entry.id}
-                  onPress={() => openEntry(entry)}
-                />
-                {editing?.id === entry.id ? (
-                  <PortionEditor
-                    entry={entry}
-                    draft={draft}
-                    invalid={draftInvalid}
-                    onChange={(text) => {
-                      setDraft(text);
-                      setDraftInvalid(false);
-                    }}
-                    onSave={savePortion}
-                    onDelete={deleteEntry}
-                    onClose={() => setEditingId(null)}
-                  />
+            day.meals.map((group) => (
+              <View key={group.meal ?? "unassigned"}>
+                {group.meal ? (
+                  <View style={styles.group}>
+                    <Text style={styles.groupName}>{t(`diet.${group.meal}`)}</Text>
+                    <Text style={styles.caption}>
+                      {formatAmount(group.totals.calories)} kcal · {formatAmount(group.totals.protein_g)}P
+                    </Text>
+                  </View>
                 ) : null}
+                {group.entries.map((entry, index) => (
+                  <View
+                    key={entry.id}
+                    style={[
+                      index > 0 && styles.entryDivider,
+                      notice?.owner === userId && notice?.highlight === entry.id && styles.highlight,
+                    ]}
+                  >
+                    <JournalEntry entry={entry} timeZone={timeZone} onPress={() => openEntry(entry)} />
+                  </View>
+                ))}
               </View>
             ))
           )}
         </View>
+        {dayState?.error && day ? (
+          <Text accessibilityRole="alert" style={styles.statusError}>
+            {t("diet.dayLoadFailed")} {dayState.error}
+          </Text>
+        ) : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t("diet.addFood")}
-          onPress={addFood}
-          style={({ pressed }) => [styles.addFood, pressed && styles.addFoodPressed]}
+          disabled={!ready || saving}
+          onPress={openAdd}
+          style={({ pressed }) => [styles.addFood, pressed && styles.addFoodPressed, (!ready || saving) && styles.addFoodOff]}
         >
           <Ionicons name="add" size={20} color={light.onPrimary} />
           <Text style={styles.addFoodText}>{t("diet.addFood")}</Text>
         </Pressable>
       </ScrollView>
+
+      {notice && notice.owner === userId ? (
+        <Toast
+          id={notice.id}
+          message={notice.message}
+          actionLabel={t("diet.undo")}
+          onAction={async () => {
+            const ok = await notice.undo();
+            if (!ok) Alert.alert(t("diet.undoFailed"));
+            return ok;
+          }}
+          onDismiss={() => setNotice(null)}
+        />
+      ) : null}
+
+      {adding && adding.owner === userId ? (
+        <AddFoodSheet
+          date={adding.date}
+          today={today}
+          timeZone={timeZone}
+          store={store}
+          day={days[adding.date]?.day ?? null}
+          previousDay={days[addDays(adding.date, -1)]?.day ?? null}
+          goals={error ? null : goals}
+          onClose={() => setAdding(null)}
+          onAdded={(result) => {
+            setAdding(null);
+            setNotice({ ...result, owner: adding.owner });
+          }}
+        />
+      ) : null}
+      {editing && editing.owner === userId ? (
+        <EntrySheet
+          entry={editing.entry}
+          today={today}
+          store={store}
+          onClose={() => setEditing(null)}
+          onChanged={(result) => {
+            setEditing(null);
+            setNotice({ ...result, owner: editing.owner });
+          }}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/** "Today · Mon, Dec 20" with previous / next day buttons either side. */
+function DayHeader({
+  date,
+  today,
+  onPrevious,
+  onNext,
+}: {
+  date: CalendarDate;
+  today: CalendarDate;
+  onPrevious: () => void;
+  onNext: () => void;
+}) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  return (
+    <View style={styles.dayHeader}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("diet.dayPrev")}
+        onPress={onPrevious}
+        style={styles.step}
+      >
+        <Ionicons name="chevron-back" size={22} color={light.text} />
+      </Pressable>
+      <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.dayTitle}>
+        {formatMealContext(date, today, i18n)}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={t("diet.dayNext")}
+        onPress={onNext}
+        style={styles.step}
+      >
+        <Ionicons name="chevron-forward" size={22} color={light.text} />
+      </Pressable>
     </View>
   );
 }
@@ -357,99 +507,38 @@ function GoalsStatus({
   return hasAnyGoal(goals) ? null : <Text style={styles.caption}>{t("diet.noGoals")}</Text>;
 }
 
-/** One food: its name, portion and time, and its OWN kcal (never the day's remainder). */
+/** One food: its name, amount, time and macros, and its OWN kcal (never the day's remainder). */
 function JournalEntry({
   entry,
-  open,
+  timeZone,
   onPress,
 }: {
-  entry: DietEntry;
-  open: boolean;
+  entry: FoodEntry;
+  timeZone: string | null;
   onPress: () => void;
 }) {
-  const { t } = useI18n();
-  const portion = `${formatPortion(entry.portion)} ${entry.unit}`;
-  const detail = entry.time === null ? portion : `${portion} · ${entry.time}`;
-  const kcal = formatAmount(entryNutrients(entry).calories);
+  const i18n = useI18n();
+  const { t } = i18n;
+  const name = entryTitle(entry, i18n);
+  const kcal = formatAmount(entry.calories);
+  const subtitle = entryDetail(entry, i18n, timeZone);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("diet.entryA11y", { name: entry.name, detail, kcal })}
+      accessibilityLabel={t("diet.entryA11y", { name, detail: subtitle, kcal })}
       accessibilityHint={t("diet.entryHint")}
-      accessibilityState={{ expanded: open }}
       onPress={onPress}
       style={({ pressed }) => [styles.entry, pressed && styles.actionPressed]}
     >
       <View style={styles.entryMain}>
-        <Text style={styles.entryName}>{entry.name}</Text>
-        <Text style={styles.caption}>{detail}</Text>
+        <View style={styles.nameRow}>
+          <Text style={styles.entryName}>{name}</Text>
+          {entry.kcal_source === "computed" ? <Text style={styles.badge}>{t("diet.estimatedTag")}</Text> : null}
+        </View>
+        <Text style={styles.caption}>{subtitle}</Text>
       </View>
       <Text style={styles.entryKcal}>{kcal} kcal</Text>
     </Pressable>
-  );
-}
-
-function PortionEditor({
-  entry,
-  draft,
-  invalid,
-  onChange,
-  onSave,
-  onDelete,
-  onClose,
-}: {
-  entry: DietEntry;
-  draft: string;
-  invalid: boolean;
-  onChange: (text: string) => void;
-  onSave: () => void;
-  onDelete: () => void;
-  onClose: () => void;
-}) {
-  const { t } = useI18n();
-  return (
-    <View style={styles.editor}>
-      <Text style={styles.editorLabel}>{t("diet.portionLabel", { unit: entry.unit })}</Text>
-      <TextInput
-        accessibilityLabel={t("diet.portionA11y", { unit: entry.unit })}
-        value={draft}
-        onChangeText={onChange}
-        keyboardType="decimal-pad"
-        selectTextOnFocus
-        style={[styles.input, invalid && styles.inputInvalid]}
-      />
-      {invalid ? (
-        <Text accessibilityRole="alert" style={styles.statusError}>
-          {t("diet.portionInvalid")}
-        </Text>
-      ) : null}
-      <View style={styles.editorActions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("diet.savePortion")}
-          onPress={onSave}
-          style={({ pressed }) => [styles.save, pressed && styles.addFoodPressed]}
-        >
-          <Text style={styles.saveText}>{t("diet.savePortion")}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("diet.delete")}
-          onPress={onDelete}
-          style={({ pressed }) => [styles.secondary, pressed && styles.actionPressed]}
-        >
-          <Text style={styles.deleteText}>{t("diet.delete")}</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={t("common.close")}
-          onPress={onClose}
-          style={({ pressed }) => [styles.secondary, pressed && styles.actionPressed]}
-        >
-          <Text style={styles.actionText}>{t("common.close")}</Text>
-        </Pressable>
-      </View>
-    </View>
   );
 }
 
@@ -503,7 +592,7 @@ const styles = StyleSheet.create({
   statusError: { color: light.danger, fontSize: 13, flexShrink: 1 },
   retry: { minHeight: MIN_TOUCH, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12 },
 
-  // The journal: an empty white area that foods pile up in as a flat list.
+  // Only populated meals have a header. Older, unassigned rows remain editable.
   journal: { backgroundColor: light.surface, borderRadius: 28, minHeight: 140, overflow: "hidden" },
   journalEmpty: { color: light.textSecondary, fontSize: 14, padding: 20 },
   entryDivider: { borderTopColor: light.separator, borderTopWidth: StyleSheet.hairlineWidth },
@@ -516,32 +605,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
   },
   entryMain: { flex: 1, rowGap: 2 },
-  entryName: { color: light.text, fontSize: 16, fontWeight: "600" },
+  entryName: { flexShrink: 1, color: light.text, fontSize: 16, fontWeight: "600" },
   entryKcal: { color: light.text, fontSize: 15, fontWeight: "600" },
-  editor: { paddingHorizontal: 20, paddingBottom: 16, rowGap: 8 },
-  editorLabel: { color: light.textSecondary, fontSize: 13, fontWeight: "500" },
-  input: {
-    minHeight: MIN_TOUCH,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: light.separator,
-    backgroundColor: light.background,
-    paddingHorizontal: 12,
-    color: light.text,
-    fontSize: 16,
+  group: { flexDirection: "row", justifyContent: "space-between", flexWrap: "wrap", gap: 6, alignItems: "center",
+    paddingHorizontal: 20, paddingTop: 16, paddingBottom: 6 },
+  groupName: { color: light.textSecondary, fontWeight: "600", fontSize: 14 },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
+  badge: { fontSize: 11, color: light.textSecondary, borderRadius: 6, overflow: "hidden", backgroundColor: light.background, paddingHorizontal: 6, paddingVertical: 2 },
+  highlight: { backgroundColor: light.foodHighlight },
+  dayHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 4 },
+  dayTitle: { flex: 1, textAlign: "center", color: light.text, fontSize: 16, fontWeight: "700" },
+  step: { minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, alignItems: "center", justifyContent: "center", borderRadius: 22 },
+  transfer: {
+    flexDirection: "row",
+    alignItems: "center",
+    columnGap: 10,
+    backgroundColor: light.surface,
+    borderRadius: 18,
+    paddingLeft: 16,
+    paddingRight: 6,
+    paddingVertical: 6,
   },
-  inputInvalid: { borderColor: light.danger },
-  editorActions: { flexDirection: "row", flexWrap: "wrap", columnGap: 8, rowGap: 8 },
-  save: {
-    minHeight: MIN_TOUCH,
-    justifyContent: "center",
-    paddingHorizontal: 16,
-    borderRadius: 12,
-    backgroundColor: light.primary,
-  },
-  saveText: { color: light.onPrimary, fontSize: 15, fontWeight: "600" },
-  secondary: { minHeight: MIN_TOUCH, justifyContent: "center", paddingHorizontal: 12, borderRadius: 12 },
-  deleteText: { color: light.danger, fontSize: 15, fontWeight: "600" },
+  transferText: { flex: 1, color: light.text, fontSize: 14 },
 
   addFood: {
     minHeight: 52,
@@ -553,5 +638,6 @@ const styles = StyleSheet.create({
     backgroundColor: light.primary,
   },
   addFoodPressed: { backgroundColor: light.primaryPressed },
+  addFoodOff: { opacity: 0.5 },
   addFoodText: { color: light.onPrimary, fontSize: 16, fontWeight: "600" },
 });

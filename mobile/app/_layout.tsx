@@ -14,13 +14,14 @@ import { StatusBar } from "expo-status-bar";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { AuthProvider, useAuth } from "../src/auth/AuthContext";
-import { LanguageProvider } from "../src/i18n";
+import { LanguageProvider, useI18n } from "../src/i18n";
 import { light } from "../src/lightTheme";
 import { initErrorReporting, wrapRoot } from "../src/monitoring/errorReporting";
 
 initErrorReporting();
 
 function RootNavigator() {
+  const { ui } = useI18n();
   const { status, retryRestore } = useAuth();
 
   if (status === "loading") {
@@ -34,13 +35,10 @@ function RootNavigator() {
   if (status === "unavailable") {
     return (
       <View style={styles.loading}>
-        <Text style={styles.title}>Unable to connect</Text>
-        <Text style={styles.message}>
-          We could not check your session. Your sign-in details are still saved.
-          Check your connection and try again.
-        </Text>
+        <Text style={styles.title}>{ui("Unable to connect")}</Text>
+        <Text style={styles.message}>{ui("We could not check your session. Your sign-in details are still saved. Check your connection and try again.")}</Text>
         <Pressable accessibilityRole="button" style={styles.retry} onPress={retryRestore}>
-          <Text style={styles.retryText}>Try again</Text>
+          <Text style={styles.retryText}>{ui("Try again")}</Text>
         </Pressable>
       </View>
     );

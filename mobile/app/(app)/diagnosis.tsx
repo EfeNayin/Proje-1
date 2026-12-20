@@ -15,6 +15,7 @@
  * this view lives in src/diagnosis/assessment.ts.
  */
 
+import { useI18n } from "../../src/i18n";
 import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
@@ -58,6 +59,7 @@ function Actions({
   actions: AssessmentAction[];
   onOpen: (action: AssessmentAction) => void;
 }) {
+  const { ui } = useI18n();
   if (actions.length === 0) return null;
   return (
     <View style={styles.actions}>
@@ -65,8 +67,8 @@ function Actions({
         <Pressable
           key={action.label}
           accessibilityRole="button"
-          accessibilityLabel={action.label}
-          accessibilityHint={action.hint}
+          accessibilityLabel={ui(action.label)}
+          accessibilityHint={ui(action.hint)}
           style={({ pressed }) => [
             index === 0 ? styles.actionPrimary : styles.actionSecondary,
             pressed && styles.pressed,
@@ -74,7 +76,7 @@ function Actions({
           onPress={() => onOpen(action)}
         >
           <Text style={index === 0 ? styles.actionPrimaryText : styles.actionSecondaryText}>
-            {action.label}
+            {ui(action.label)}
           </Text>
         </Pressable>
       ))}
@@ -112,13 +114,14 @@ function ObservationCard({
   number: number | null;
   onOpen: (action: AssessmentAction) => void;
 }) {
-  const kind = KIND[view.kind];
+  const { ui } = useI18n();
+  const kind = { ...KIND[view.kind], label: ui(KIND[view.kind].label) };
   const prefix = number ? `${number}. ` : "";
   return (
     <View style={styles.card}>
       <View
         accessible
-        accessibilityLabel={`${prefix}${kind.label}. ${view.title}. ${view.description} Suggestion: ${view.suggestion}`}
+        accessibilityLabel={ui("{0}{1}. {2}. {3} Suggestion: {4}", prefix, kind.label, view.title, view.description, view.suggestion)}
       >
         <View style={styles.cardHeader}>
           <Ionicons name={kind.icon} size={18} color={kind.color} accessible={false} />
@@ -146,6 +149,8 @@ export default function DiagnosisScreen() {
 }
 
 function Diagnosis() {
+  const i18n = useI18n();
+  const { ui } = i18n;
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [weeks, setWeeks] = useState<(typeof PERIODS)[number]>(4);
@@ -157,7 +162,7 @@ function Diagnosis() {
   const loading = !current || state.loading;
   const refreshing = current && state.refreshing;
   const error = current ? state.error : null;
-  const view = useMemo(() => (result ? buildAssessment(result) : null), [result]);
+  const view = useMemo(() => (result ? buildAssessment(result, i18n) : null), [result, i18n]);
 
   // Every focus, so a sleep record saved on the check-in screen is reflected on return.
   useFocusEffect(
@@ -196,7 +201,7 @@ function Diagnosis() {
           <Pressable
             key={period}
             accessibilityRole="button"
-            accessibilityLabel={`${period} weeks`}
+            accessibilityLabel={ui("{0} weeks", period)}
             accessibilityState={{ selected: weeks === period }}
             style={[styles.chip, weeks === period && styles.chipActive]}
             onPress={() => {
@@ -206,8 +211,7 @@ function Diagnosis() {
             }}
           >
             <Text style={[styles.chipText, weeks === period && styles.chipTextActive]}>
-              {period} weeks
-            </Text>
+              {ui("{0} weeks", period)}</Text>
           </Pressable>
         ))}
       </View>
@@ -215,37 +219,31 @@ function Diagnosis() {
       {!loading && error ? (
         <View style={styles.centered}>
           <Text accessibilityRole="alert" style={styles.error}>
-            {result ? `Could not refresh. ${error}` : error}
+            {result ? ui("Could not refresh. {0}", ui(error)) : ui(error)}
           </Text>
           {result ? (
-            <Text style={styles.emptyText}>Showing the previous result for this period.</Text>
+            <Text style={styles.emptyText}>{ui("Showing the previous result for this period.")}</Text>
           ) : null}
           <Pressable accessibilityRole="button" style={styles.retry} onPress={handleRefresh}>
-            <Text style={styles.retryText}>Try again</Text>
+            <Text style={styles.retryText}>{ui("Try again")}</Text>
           </Pressable>
         </View>
       ) : null}
 
       {loading ? (
         <View style={styles.centered}>
-          <ActivityIndicator color={light.textSecondary} accessibilityLabel="Loading" />
+          <ActivityIndicator color={light.textSecondary} accessibilityLabel={ui("Loading")} />
         </View>
       ) : view && result ? (
         <>
-          <Text accessibilityRole="header" style={styles.sectionLabel}>
-            What was evaluated
-          </Text>
-          <Text style={styles.intro}>
-            Each area is judged on its own records and dates. {view.sufficientCount} of 3 have
-            enough records for the last {result.period_weeks} weeks.
+          <Text accessibilityRole="header" style={styles.sectionLabel}>{ui("What was evaluated")}</Text>
+          <Text style={styles.intro}>{ui("Each area is judged on its own records and dates. {0} of 3 have enough records for the last {1} weeks.", view.sufficientCount, result.period_weeks)}
           </Text>
           {view.domains.map((domain) => (
             <DomainCard key={domain.key} view={domain} onOpen={open} />
           ))}
 
-          <Text accessibilityRole="header" style={styles.sectionLabel}>
-            Observations
-          </Text>
+          <Text accessibilityRole="header" style={styles.sectionLabel}>{ui("Observations")}</Text>
           {view.observations.map((observation, index) => (
             <ObservationCard
               key={observation.key}

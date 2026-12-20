@@ -10,7 +10,7 @@
  *   parsing never depend on the chosen language.
  */
 
-import { en, tr, type MessageKey, type Messages } from "./messages";
+import { en, tr, uiTurkish, type MessageKey, type Messages } from "./messages";
 
 export type Language = "en" | "tr";
 export type LanguagePreference = Language | "device";
@@ -43,6 +43,7 @@ export type Translator = {
   language: Language;
   /** BCP 47 tag for Intl presentation (dates and times only). */
   locale: "en-US" | "tr-TR";
+  ui: (text: string, ...values: (string | number | null | undefined)[]) => string;
   t: (key: MessageKey, params?: Params) => string;
   /** `{count}` is filled in; English uses `_one` for exactly 1, Turkish always `_other`. */
   plural: (key: PluralKey, count: number, params?: Params) => string;
@@ -100,6 +101,15 @@ function createTranslator(language: Language): Translator {
     language,
     locale: language === "tr" ? "tr-TR" : "en-US",
     t,
+    ui(text, ...values) {
+      const phrase = language === "tr" && Object.prototype.hasOwnProperty.call(uiTurkish, text)
+        ? uiTurkish[text]
+        : text;
+      if (!values.length) return phrase;
+      return phrase.replace(/\{(\d+)\}/g, (match, index: string) =>
+        Number(index) < values.length ? String(values[Number(index)] ?? "") : match,
+      );
+    },
     plural,
     muscle: (code) => lookup(`muscle.${code}`) ?? readable(code),
     equipment: (code) => lookup(`equipment.${code}`) ?? code.charAt(0).toUpperCase() + code.slice(1),

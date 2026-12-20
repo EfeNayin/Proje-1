@@ -525,10 +525,10 @@ test('store: subscribers hear about every change, and unsubscribing stops them',
 test('screen source: secure field, two-step confirmation, cancel paths, no persistence of the password', () => {
   const source = read('app/(app)/profile/delete-account.tsx');
   assert.match(source, /secureTextEntry=\{!showPassword\}/);
-  assert.match(source, /accessibilityLabel="Current password"/);
+  assert.match(source, /accessibilityLabel=\{ui\("Current password"\)\}/);
   assert.match(source, /Yes, delete my account/);
   assert.match(source, /Keep my account/);
-  assert.match(source, /accessibilityLabel="Cancel"/);
+  assert.match(source, /accessibilityLabel=\{ui\("Cancel"\)\}/);
   assert.match(source, /cannot be undone/i);
   assert.match(source, /minHeight: 52/);
   assert.match(source, /useSafeAreaInsets/);
@@ -542,7 +542,7 @@ test('screen source: secure field, two-step confirmation, cancel paths, no persi
 
 test('the Profile screen offers it under Account, and the route is registered', () => {
   const profile = read('app/(app)/(tabs)/profile.tsx');
-  assert.match(profile, /label="Delete account"/);
+  assert.match(profile, /label=\{ui\("Delete account"\)\}/);
   assert.match(profile, /router\.push\("\/profile\/delete-account"\)/);
   assert.match(read('app/(app)/_layout.tsx'), /name="profile\/delete-account"/);
 });
