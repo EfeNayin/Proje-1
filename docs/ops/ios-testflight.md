@@ -151,7 +151,7 @@ varsayılanı; kodda biyometrik/`requireAuthentication` kullanımı **yok** (0 e
 Gerekirse yapılandırmadan çıkarılabilir; **şimdi değiştirilmedi** (App Store incelemesi sorabilir).
 
 **Görseller (şablon, onaylı DEĞİL).** `icon.png` (1024×1024, alfa yok) Expo'nun **varsayılan şablon ikonudur**
-(mavi "A" şekli), `splash-icon.png` şablon açılış ızgarasıdır; Android ikonları şablondan kalmadır; kullanılmayan `react-logo*` ve `partial-react-logo` dosyaları kaldırıldı, `login/hercules-bronze.jpg`'in **kaynağı/lisansı
+(mavi "A" şekli), `splash-icon.png` şablon açılış ızgarasıdır; Android ikonları şablondan kalmadır; kullanılmayan `react-logo*` ve `partial-react-logo` dosyaları kaldırıldı, `login/hercules-bronze.jpg`'in (2026-12-20'de kullanılmadığı doğrulanarak silindi) **kaynağı/lisansı
 doğrulanmadı** (kodda yalnız bir testte geçiyor). Marka görseli **uydurulmadı**; Aures ikonu, açılış ekranı ve
 mağaza görselleri sahibin işidir. Şablon ikon TestFlight'ta görünür; mağaza incelemesine gitmeden değişmelidir.
 
