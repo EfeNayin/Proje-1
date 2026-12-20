@@ -20,8 +20,8 @@ Diet ekranı hedef gösteriyordu ama ne yendiği kaydedilemiyordu (Görev 003 ya
 
 ## Kapsam
 
-- Backend (`b5e1d0c7a942`, yalnız ekleme: `user_foods`, `food_log_entries`, `food_log_requests`, `food_day_goals`): gün/geçmiş okuma, kayıt, düzenleme, silme, kopyalama, atomik "önceki öğünü tekrarla", kayıtlı yemekler + favoriler + son yenenler, idempotency makbuzları (silinen kayıttan sonra da tutulur → 410), günlük hedef anlık görüntüsü, cihaz günlüğü aktarım ucu (`source_ref`, parçalı).
-- Mobil: Diet sekmesinde günlük kayıt (önceki/sonraki gün, hafta şeridi, öğün grupları, Left/Eaten), Add food hub (Manual çalışır; Barcode/AI "Later", devre dışı), manuel form (Total / Etiketten 100 başına, protein önce, virgüllü ondalık, miktar çipleri, 4/4/9 otomatik kalori + elle üzerine yazma, yumuşak ipuçları, daralan Details, hedef etkisi çubukları, "Save to My foods"), düzenleme sayfası (düzenle/yarına kopyala/sil), yeniden kullanılabilir 5 sn Undo Toast, History > Diet sunucudan, cihaz günlüğü aktarımı ve bildirimi.
+- Backend (`b5e1d0c7a942` ve `c7d2a9f4e1b6`, yalnız ekleme: `user_foods`, `food_log_entries`, `food_log_requests`, `food_day_goals`, `food_import_receipts`): gün/geçmiş okuma, kayıt, düzenleme, silme, kopyalama, atomik "önceki öğünü tekrarla", kayıtlı yemekler + favoriler + son yenenler, idempotency makbuzları (silinen kayıttan sonra da tutulur → 410), günlük hedef anlık görüntüsü, cihaz günlüğü aktarım ucu (`source_ref`, parçalı) ve aktarım makbuzları: silinen içe aktarılmış kayıt yeniden denemede geri gelmez; telefonun özgün değerleri `GET /nutrition/import/archive` ile okunur.
+- Mobil: Diet sekmesinde günlük kayıt (önceki/sonraki gün, hafta şeridi, öğün grupları, Left/Eaten), Add food hub (Manual çalışır; Barcode/AI "Later", devre dışı), manuel form (Total / Etiketten 100 başına, protein önce, virgüllü ondalık, miktar çipleri, 4/4/9 otomatik kalori + elle üzerine yazma, yumuşak ipuçları, daralan Details, hedef etkisi çubukları, "Save to My foods"), düzenleme sayfası (düzenle/yarına kopyala/sil), yeniden kullanılabilir 5 sn Undo Toast, History > Diet sunucudan, cihaz günlüğü aktarımı ve bildirimi. Çakışma/temizlenen değer varsa telefondaki şifreli özgün kopya silinmez; kullanıcı "Delete phone copy" ile açıkça siler.
 - TR + EN metinler; açık tema; outline Ionicons.
 
 ## Kapsam dışı
@@ -33,7 +33,7 @@ Barkod, AI/fotoğraf, yemek arama veritabanı (FatSecret), mikro besinler, halka
 Gerçek sonuçlar (otomatik; fiziksel cihaz DEĞİL):
 - [x] Mobil: `npx tsc --noEmit` sıfır hata; `npm run lint` sıfır hata/uyarı; `node --test tests/*.test.cjs` 1287/1287 geçti.
 - [x] iOS JS paketleme: `EXPO_PUBLIC_API_URL=https://proje-1-t6lh.onrender.com CI=1 npx expo export --platform ios` başarılı (yalnız paketleme).
-- [x] Backend: ruff (app + tests) ve mypy strict (95 dosya) temiz; `alembic check` fark yok; tek head `b5e1d0c7a942`; `downgrade -1` + `upgrade head` gidiş-dönüş çalıştı. Tam paket gerçek PostgreSQL'e karşı: 1603 geçti, 0 başarısız. (İlk koşuda hesap silme denetim testi yeni dört tabloyu listede bulamadığı için başarısız oldu; dört tablo CASCADE olarak denetim listesine eklendi.)
+- [x] Backend: ruff (app + tests) ve mypy strict temiz; `alembic check` fark yok; tek head `c7d2a9f4e1b6`; gidiş-dönüş ve geri doldurma elle denendi. Tam paket sonucu PR gövdesinde. (İlk koşuda hesap silme denetim testi yeni dört tabloyu listede bulamadığı için başarısız oldu; dört tablo CASCADE olarak denetim listesine eklendi.)
 - [ ] Telefon kontrolü (yapılmadı; aşağıdaki liste). Yapılmadan "telefonda denendi" denmez.
 
 ## Telefon kontrol listesi (bekliyor)
@@ -43,7 +43,7 @@ Gerçek sonuçlar (otomatik; fiziksel cihaz DEĞİL):
 3. Ekle → Toast 5 sn, Undo kaydı kaldırır; sil → Undo geri getirir; yarına kopyala.
 4. Uçak modunda ekle → hata, form korunur; ağ gelince tekrar dene → TEK kayıt.
 5. Önceki gün + sonraki gün, hafta dışına geçiş, gece yarısı sonrası gün.
-6. Eski sürümden yükseltme: cihazdaki eski kayıtlar ve kayıtlı yemekler hesapta görünür, tekrar açınca çoğalmaz; yarım bağlantıda yerel veri kalır.
+6. Eski sürümden yükseltme: cihazdaki eski kayıtlar ve kayıtlı yemekler hesapta görünür, tekrar açınca çoğalmaz; yarım bağlantıda yerel veri kalır. Aktarımdan sonra bir kaydı sil, uygulamayı kapatıp aç: geri GELMEMELİ. Bir kaydı düzenle ve yeniden aktarım dene (çakışma): sunucu sürümü kalır, banner "Delete phone copy" gösterir, kopya sen silene kadar telefonda kalır.
 7. Dil TR ↔ EN; büyük yazı tipi.
 8. İkinci hesapla giriş: önceki hesabın kayıtları görünmez.
 

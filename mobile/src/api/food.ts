@@ -149,6 +149,8 @@ export type ImportResult = {
   persisted: boolean;
   entries_created: number;
   entries_unchanged: number;
+  /** Transferred before and deleted from the account since: not created again. */
+  entries_deleted: number;
   entries_conflicting: string[];
   entries_adjusted: number;
   foods_created: number;

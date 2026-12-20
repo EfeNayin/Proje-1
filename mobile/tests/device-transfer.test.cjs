@@ -23,6 +23,7 @@ const result = (over = {}) => ({
   persisted: true,
   entries_created: 0,
   entries_unchanged: 0,
+  entries_deleted: 0,
   entries_conflicting: [],
   entries_adjusted: 0,
   foods_created: 0,
@@ -170,14 +171,73 @@ test('a chunk the server did not confirm is a failure, not a success', async () 
 
 test('entries the server already has are "unchanged"; different content is reported and the server keeps its own', async () => {
   const d = deps({
-    send: async () => result({ entries_unchanged: 1, entries_conflicting: ['device:b'], entries_adjusted: 1 }),
+    send: async () => result({ entries_unchanged: 2, entries_conflicting: ['device:b'] }),
   });
   const outcome = await t.transferDeviceJournal(d);
   assert.equal(outcome.status, 'done');
-  assert.equal(outcome.totals.entriesUnchanged, 1);
+  assert.equal(outcome.totals.entriesUnchanged, 2);
   assert.equal(outcome.totals.entriesConflicting, 1);
-  assert.equal(outcome.totals.entriesAdjusted, 1);
-  assert.equal(d.calls.removed, 1, 'a conflict means the server holds its own version; the old copy is no longer needed');
+  assert.equal(outcome.localKept, true);
+  assert.equal(outcome.localDeleted, false);
+  assert.equal(d.calls.removed, 0, 'the phone copy is the only complete record of the original values: it is kept');
+});
+
+test('adjusted entries keep the phone copy too, because the server had to clear a figure', async () => {
+  const d = deps({ send: async () => result({ entries_created: 1, entries_adjusted: 2 }) });
+  const outcome = await t.transferDeviceJournal(d);
+  assert.equal(outcome.status, 'done');
+  assert.equal(outcome.totals.entriesAdjusted, 2);
+  assert.equal(outcome.localKept, true);
+  assert.equal(d.calls.removed, 0);
+});
+
+test('a difference in ANY chunk keeps the copy, even when the others were clean', async () => {
+  let call = 0;
+  const d = deps({
+    read: async () => state({ entries: Array.from({ length: 700 }, (_, i) => entry('e' + i)) }),
+    send: async (chunk) => {
+      call += 1;
+      return result({ entries_created: chunk.entries.length, entries_conflicting: call === 3 ? ['device:e650'] : [] });
+    },
+  });
+  const outcome = await t.transferDeviceJournal(d);
+  assert.equal(outcome.totals.entriesConflicting, 1);
+  assert.equal(outcome.localKept, true);
+  assert.equal(d.calls.removed, 0);
+});
+
+test('entries the user deleted from the account are counted, are not a difference, and let the copy go', async () => {
+  const d = deps({ send: async () => result({ entries_unchanged: 1, entries_deleted: 2 }) });
+  const outcome = await t.transferDeviceJournal(d);
+  assert.equal(outcome.totals.entriesDeleted, 2);
+  assert.equal(outcome.localKept, false);
+  assert.equal(outcome.localDeleted, true);
+  assert.equal(d.calls.removed, 1);
+});
+
+test('repeating the transfer gives the same answer every time and never deletes the kept copy', async () => {
+  // The server answers a retry the way the receipts make it answer: nothing created, the same
+  // conflict and the same adjusted count as the first time.
+  let first = true;
+  let sends = 0;
+  const d = deps({
+    read: async () => state({ entries: [entry('a'), entry('b'), entry('c')] }),
+    send: async () => {
+      sends += 1;
+      const answer = first
+        ? result({ entries_created: 3, entries_adjusted: 1 })
+        : result({ entries_unchanged: 2, entries_deleted: 1, entries_adjusted: 1 });
+      first = false;
+      return answer;
+    },
+  });
+  const runs = [];
+  for (let i = 0; i < 4; i++) runs.push(await t.transferDeviceJournal(d));
+  assert.deepEqual(runs.map((run) => run.localKept), [true, true, true, true]);
+  assert.deepEqual(runs.map((run) => run.totals.entriesAdjusted), [1, 1, 1, 1]);
+  assert.deepEqual(runs.slice(1).map((run) => run.totals.entriesCreated), [0, 0, 0]);
+  assert.equal(d.calls.removed, 0);
+  assert.equal(sends, 4);
 });
 
 test('if the account changes mid-run nothing more is sent and nothing is deleted', async () => {
@@ -273,4 +333,81 @@ test('signing out during a run discards its result', async () => {
   release();
   await run;
   assert.equal(runner.getSnapshot().phase, 'idle');
+});
+
+test('the kept phone copy is deleted only by the user, only for the signed-in account, and only if it was kept', async () => {
+  let removed = 0;
+  let failRemove = false;
+  let conflicting = ['device:a'];
+  const make = () => ({
+    read: async () => state({ entries: [entry('a')] }),
+    send: async (chunk) => result({ entries_unchanged: chunk.entries.length, entries_conflicting: conflicting }),
+    removeLocal: async () => {
+      if (failRemove) throw new Error('disk');
+      removed += 1;
+    },
+    isCurrent: () => true,
+  });
+  const runner = t.createTransferRunner(make);
+
+  assert.equal(await runner.discardLocal('u1'), false, 'nothing ran yet');
+  await runner.start('u1');
+  assert.equal(runner.getSnapshot().phase, 'done');
+  assert.equal(runner.getSnapshot().localKept, true);
+  assert.equal(removed, 0, 'the run itself did not delete anything');
+
+  assert.equal(await runner.discardLocal('u2'), false, 'another account cannot delete it');
+  failRemove = true;
+  assert.equal(await runner.discardLocal('u1'), false);
+  assert.equal(runner.getSnapshot().localKept, true, 'a failed delete leaves the choice open');
+  failRemove = false;
+  assert.equal(await runner.discardLocal('u1'), true);
+  assert.equal(removed, 1);
+  assert.equal(runner.getSnapshot().localKept, false);
+  assert.equal(runner.getSnapshot().totals.entriesConflicting, 1, 'what happened is still reported');
+  assert.equal(await runner.discardLocal('u1'), false, 'a second tap deletes nothing more');
+  assert.equal(removed, 1);
+});
+
+test('a clean transfer is never offered a discard', async () => {
+  const runner = t.createTransferRunner(() => ({
+    read: async () => state({ entries: [entry('a')] }),
+    send: async (chunk) => result({ entries_created: chunk.entries.length }),
+    removeLocal: async () => {},
+    isCurrent: () => true,
+  }));
+  await runner.start('u1');
+  assert.equal(runner.getSnapshot().localKept, false);
+  assert.equal(await runner.discardLocal('u1'), false);
+});
+
+test('next launch re-sends the kept copy and reports the same differences; after the user deletes it there is nothing to send', async () => {
+  let stored = state({ entries: [entry('a'), entry('b')] });
+  let sends = 0;
+  const make = () => ({
+    read: async () => stored,
+    send: async () => {
+      sends += 1;
+      return result({ entries_unchanged: 1, entries_deleted: 1, entries_conflicting: ['device:a'] });
+    },
+    removeLocal: async () => {
+      stored = null;
+    },
+    isCurrent: () => true,
+  });
+  const launch = async () => {
+    const runner = t.createTransferRunner(make);
+    await runner.start('u1');
+    return runner;
+  };
+  const first = await launch();
+  const second = await launch();
+  assert.deepEqual(plain(second.getSnapshot()), plain(first.getSnapshot()));
+  assert.equal(second.getSnapshot().totals.entriesCreated, 0, 'nothing is restored on a later launch');
+  assert.equal(sends, 2);
+
+  await second.discardLocal('u1');
+  const third = await launch();
+  assert.equal(sends, 2, 'nothing left on the phone, nothing sent');
+  assert.equal(third.getSnapshot().totals.entriesConflicting, 0);
 });

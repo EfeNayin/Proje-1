@@ -11,10 +11,16 @@
  *    A network error, a refusal, a sign-out or a new sign-in part-way leaves the file exactly as
  *    it was, and the next run starts over. Sending a chunk again is harmless: every entry
  *    carries a stable `source_ref` ("device:<id>"), and the server answers "unchanged" for one it
- *    already has.
+ *    already has, or "deleted" for one the user removed from the account (it is never brought
+ *    back by a retry).
  *  - If the server already holds an entry under the same reference with DIFFERENT content
  *    (the user edited it after an earlier, interrupted transfer), the server's version stays and
  *    the entry is counted as `conflicting`; it is never overwritten from the phone.
+ *  - The same goes for an entry the server had to adjust (an impossible fat or sugar figure was
+ *    cleared). When ANY entry conflicted or was adjusted, the encrypted phone copy is KEPT, as
+ *    the only complete record of the original values, until the user chooses to delete it
+ *    (`discardLocal`). The server also archives what the phone sent. Every later run re-sends
+ *    the same data and gets the same answer, so the notice is stable and nothing is restored.
  *  - Values are sent as they were recorded: source calories are kept (scaled to the portion
  *    eaten, never re-derived from macros), a macro that was never entered stays unknown, and an
  *    old zero-calorie entry is sent as it is. `estimated` entries are marked as estimates.
@@ -119,6 +125,7 @@ export function planTransfer(state: DietJournalState): ImportRequest[] {
 export type TransferTotals = {
   entriesCreated: number;
   entriesUnchanged: number;
+  entriesDeleted: number;
   entriesConflicting: number;
   entriesAdjusted: number;
   foodsCreated: number;
@@ -128,17 +135,25 @@ export type TransferTotals = {
 const NO_TRANSFER: TransferTotals = {
   entriesCreated: 0,
   entriesUnchanged: 0,
+  entriesDeleted: 0,
   entriesConflicting: 0,
   entriesAdjusted: 0,
   foodsCreated: 0,
   foodsMatched: 0,
 };
 
+/** Some entry differs between the phone and the account, so the phone copy still matters. */
+export const hasDifferences = (totals: TransferTotals) =>
+  totals.entriesConflicting > 0 || totals.entriesAdjusted > 0;
+
 export type TransferOutcome =
   /** Nothing was stored on this phone for this account. */
   | { status: "none" }
-  /** Everything is on the server and the local copy was deleted. */
-  | { status: "done"; totals: TransferTotals; localDeleted: boolean }
+  /**
+   * Everything is on the server. The local copy was deleted, unless `localKept`: then entries
+   * differ between the phone and the account and the phone copy waits for the user.
+   */
+  | { status: "done"; totals: TransferTotals; localDeleted: boolean; localKept: boolean }
   /** Something went wrong; the local copy is untouched and a retry is safe. */
   | { status: "failed"; error: string }
   /** The account changed while it ran; the local copy is untouched. */
@@ -163,14 +178,7 @@ export async function transferDeviceJournal(deps: TransferDeps): Promise<Transfe
   }
   if (state === null) return { status: "none" };
 
-  const totals: TransferTotals = {
-    entriesCreated: 0,
-    entriesUnchanged: 0,
-    entriesConflicting: 0,
-    entriesAdjusted: 0,
-    foodsCreated: 0,
-    foodsMatched: 0,
-  };
+  const totals: TransferTotals = { ...NO_TRANSFER };
   for (const chunk of planTransfer(state)) {
     if (!deps.isCurrent()) return { status: "cancelled" };
     let result: ImportResult;
@@ -184,6 +192,7 @@ export async function transferDeviceJournal(deps: TransferDeps): Promise<Transfe
     }
     totals.entriesCreated += result.entries_created;
     totals.entriesUnchanged += result.entries_unchanged;
+    totals.entriesDeleted += result.entries_deleted ?? 0;
     totals.entriesConflicting += result.entries_conflicting.length;
     totals.entriesAdjusted += result.entries_adjusted;
     totals.foodsCreated += result.foods_created;
@@ -191,14 +200,15 @@ export async function transferDeviceJournal(deps: TransferDeps): Promise<Transfe
   }
 
   if (!deps.isCurrent()) return { status: "cancelled" };
+  if (hasDifferences(totals)) return { status: "done", totals, localDeleted: false, localKept: true };
   try {
     await deps.removeLocal();
   } catch {
     // Everything is on the server; a leftover local file only means the next run finds
     // everything "unchanged" and tries to delete it again.
-    return { status: "done", totals, localDeleted: false };
+    return { status: "done", totals, localDeleted: false, localKept: false };
   }
-  return { status: "done", totals, localDeleted: true };
+  return { status: "done", totals, localDeleted: true, localKept: false };
 }
 
 function messageOf(error: unknown): string {
@@ -210,7 +220,8 @@ function messageOf(error: unknown): string {
 export type TransferState =
   | { phase: "idle" }
   | { phase: "running" }
-  | { phase: "done"; totals: TransferTotals }
+  /** `localKept`: the phone copy is still there, waiting for the user (see hasDifferences). */
+  | { phase: "done"; totals: TransferTotals; localKept: boolean }
   | { phase: "failed"; error: string };
 
 /**
@@ -241,6 +252,22 @@ export function createTransferRunner(makeDeps: (owner: string) => TransferDeps) 
       inflight = null;
       publish({ phase: "idle" });
     },
+    /**
+     * The user's explicit choice to delete the phone copy that was kept because entries
+     * differed. Only valid for the current account, after a run that kept it. False if the
+     * file could not be deleted (it stays, and the choice is still there).
+     */
+    async discardLocal(forOwner: string): Promise<boolean> {
+      if (owner !== forOwner || state.phase !== "done" || !state.localKept) return false;
+      const totals = state.totals;
+      try {
+        await makeDeps(forOwner).removeLocal();
+      } catch {
+        return false;
+      }
+      if (owner === forOwner) publish({ phase: "done", totals, localKept: false });
+      return true;
+    },
     start(forOwner: string): Promise<void> {
       if (owner !== forOwner) {
         owner = forOwner;
@@ -254,8 +281,8 @@ export function createTransferRunner(makeDeps: (owner: string) => TransferDeps) 
         const deps = makeDeps(forOwner);
         const outcome = await transferDeviceJournal({ ...deps, isCurrent: () => owner === forOwner && deps.isCurrent() });
         if (owner !== forOwner) return;
-        if (outcome.status === "done") publish({ phase: "done", totals: outcome.totals });
-        else if (outcome.status === "none") publish({ phase: "done", totals: NO_TRANSFER });
+        if (outcome.status === "done") publish({ phase: "done", totals: outcome.totals, localKept: outcome.localKept });
+        else if (outcome.status === "none") publish({ phase: "done", totals: NO_TRANSFER, localKept: false });
         else if (outcome.status === "failed") publish({ phase: "failed", error: outcome.error });
         else publish({ phase: "idle" });
       })().finally(() => {
