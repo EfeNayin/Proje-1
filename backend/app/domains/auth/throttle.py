@@ -31,13 +31,13 @@ Refresh
      reaches this bucket, so nobody can spend another account's allowance with a
      made-up token.
 
-Sign in with Google / Apple (README.md, "Google ve Apple ile giriş")
+Sign in with Google / Apple (docs/ops/authentication.md, "Google ve Apple ile giriş")
   Requester only, checked before anything is verified, one bucket per entry point: nonces
   (one row each), sign-ins (a call to the provider each), account creation, and Apple's
   notifications. Linking an existing account by password reuses the login buckets above,
   keyed by the email typed, so it is no easier to guess a password through this door.
 
-Password recovery (README.md, "Parola kurtarma")
+Password recovery (docs/ops/authentication.md, "Parola kurtarma")
   Request a code: requester, address as typed (case-folded) and a resend cooldown on that
   address, admitted together or not at all. Confirm a code: requester and address, spent
   before the code is looked at and given back when it was right. All of them are keyed by

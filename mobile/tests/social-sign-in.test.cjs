@@ -5,7 +5,7 @@
 // only the Keychain, the network and the two native SDKs are doubled, with timing the test
 // controls. What the server does with a credential is covered by backend/tests/test_social_auth.py;
 // the stand-in here only honours the contract these tests rely on. Nothing renders a screen,
-// and no real Google or Apple sheet was opened: that is the signed-iPhone checklist in the README.
+// and no real Google or Apple sheet was opened: that is the signed-iPhone checklist in docs/ops/authentication.md.
 /* global __dirname */
 const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');

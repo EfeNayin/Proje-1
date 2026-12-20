@@ -5,8 +5,8 @@ address list), the readiness probe, Redis over TLS with real certificate and hos
 checks (a TLS front for the test Redis and a throw-away CA, tests/support/tls.py), and that
 a complete staging environment really boots with its documentation closed.
 
-No hosted service is contacted here: the hosted-provider specifics are in README.md
-("Staging'e dağıtım") with what still has to be verified against the real services.
+No hosted service is contacted here: the hosted-provider specifics are in
+docs/ops/staging-deployment.md with what still has to be verified against the real services.
 """
 
 import asyncio

@@ -1,7 +1,7 @@
 # What `eas build` leaves out of the project archive (EAS reads this file only from the Git
 # repository root, and when it exists it REPLACES every .gitignore: the existing rules are
 # therefore repeated here, unchanged, before the build-specific exclusions).
-# Verify the result with: eas build:inspect --platform ios --stage archive (see README.md).
+# Verify the result with: eas build:inspect --platform ios --stage archive (see docs/ops/ios-testflight.md).
 
 # ── repeated from the root .gitignore ──
 __pycache__/
