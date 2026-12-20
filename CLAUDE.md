@@ -129,14 +129,16 @@ doğrulaması yalnızca Efe'nin bildirdiği kapsamda geçerlidir.
   değerler hâlâ SADECE kg; dönüşüm yalnızca gösterim/girdi katmanında.
 - Preferences ekranı referansında (foto 3) olup karşılığı olmadığı için
   EKLENMEYENLER:
-  - Tema (System/Light/Dark): uygulama şu an sadece koyu tema, theme.ts'te
-    renkler sabit, ~15 ekranın StyleSheet'i çalışma zamanında tema
-    değiştiremiyor. Aydınlık tema ayrı ve büyük bir refactor.
+  - Tema (System/Light/Dark): uygulama tek ve AÇIK temada (`src/lightTheme.ts`
+    belirteçleri, ana ekranlarda sabit); renkler çalışma zamanında
+    değiştirilemiyor, yani kullanıcı seçimi yok. Koyu tema / sistem teması
+    ayrı ve büyük bir refactor.
   - Badge celebrations: rozet sistemi yok.
   - Live activity: iOS kilit ekranı widget'ı, native modül + kalori verisi
     gerektiriyor.
-  - Add burned calories / Rollover calories: kalori TAKİBİ (ne yenildiği,
-    ne yakıldığı) olmadan anlamsız — o sistem yok.
+  - Add burned calories / Rollover calories: yenen yemek artık kaydediliyor
+    (aşağıdaki YEMEK KAYDI), ama yakılan kalori verisi ve gün devri yok;
+    eklenmedi.
   - NOT: "Auto adjust macros" bunlardan farklı, zaten VAR
     (profile/nutrition-goals.tsx, `autoAdjust` state'i) — ama tüketilen
     yemeğe veya kilo trendine göre değil, yalnızca ekrandaki makro
@@ -144,15 +146,52 @@ doğrulaması yalnızca Efe'nin bildirdiği kapsamda geçerlidir.
     beslenme koçu değildir.
   - Marketing emails: e-posta altyapısı hiç yok (kayıt doğrulama, şifre
     sıfırlama dahil).
-- Beslenme TAKİBİ yok — sadece HEDEF belirleme var (bkz.
-  app/domains/nutrition/, profile/nutrition-goals.tsx). "Bugün ne yedin"
-  kaydı, yemek veritabanı, barkod tarama — hiçbiri yok. Kullanıcı bunu
-  açıkça istedi ("beslenme takibi olmayacak şimdilik").
-- Mikro besinler (referanstaki "View micronutrients") → yok, takip
-  olmadan mikro besin hedefi anlamsız.
-- Halka renkleri / ana sayfa besin halkaları (foto 10) → kalori TAKİBİ
-  olmadan (bugün ne yenildi bilinmeden) gösterilecek bir ilerleme yok.
-  Takip eklenmeden yapılamaz.
+- Mikro besinler (referanstaki "View micronutrients") → yok. Yemek kaydı
+  yalnız kalori, protein, karbonhidrat, yağ ve isteğe bağlı lif, şeker,
+  doymuş yağ, tuz tutar; vitamin/mineral modeli yok.
+- Halka renkleri / ana sayfa besin halkaları (foto 10) → YOK; Diet özet
+  kartı Left/Eaten rakamlarını gösterir, halka çizmez.
+- Barkod tarama ve AI/fotoğrafla kayıt → YOK. Add food hub'ındaki "Barcode"
+  ve "AI" kutuları BİLİNÇLİ İSTİSNA: devre dışı ve "Later" etiketli, çünkü
+  ürün yönü ileride eklenecek diye yer tutuyor. Çalışıyormuş gibi
+  gösterilmez, dokunulamaz. Bu iki kutu dışında "yakında" benzeri hiçbir
+  sahte kontrol eklenmez.
+
+## YEMEK KAYDI (manuel, sunucu destekli)
+Beslenme takibi artık VAR, yalnızca elle girişle (Diet sekmesi > Add food).
+Eski "beslenme takibi yok" notu geçersizdir. Kararlar ve nedenleri:
+- Sunucu tek gerçek kaynak: tablolar `user_foods`, `food_log_entries`,
+  `food_log_requests`, `food_day_goals` (migration b5e1d0c7a942, yalnız
+  ekleme). Cihazda yemek verisi tutulmaz (eski cihaz günlüğü yalnız hesaba
+  aktarılır, aşağıya bak).
+- Kayıt, besin değerlerinin ANLIK GÖRÜNTÜSÜNÜ taşır; sonradan kayıtlı yemek
+  düzenlense de geçmiş gün değişmez.
+- `log_date` günlüğün gününü belirler (hesabın saat diliminde); `eaten_at`
+  isteğe bağlı gerçek saattir. Geçmiş/ileri güne, kopyaya ve "önceki öğünü
+  tekrarla"ya SAAT UYDURULMAZ (eaten_at yok).
+- NULL ≠ 0: bilinmeyen besin NULL kalır, toplamlarda "Incomplete"/tire
+  görünür, sıfır sayılmaz. Yeni kayıt için arayüz kalori > 0 ister; API
+  kalori > 0 veya en az bir makro ister. Eski sıfır kalorili kayıtlar yine
+  de yüklenir ve okunur.
+- Kalori kaynağı: `computed` (4/4/9, tahmin diye işaretlenir), `manual`
+  (kullanıcının yazdığı rakam olduğu gibi korunur) veya NULL.
+- Günlük hedef anlık görüntüsü (`food_day_goals`): günün ilk kaydında yazılır,
+  gün boşalınca silinir; geçmiş günler kendi hedefini gösterir.
+- İdempotency: istemci `request_id` gönderir; aynı id aynı gövde → önceki
+  sonuç (200), aynı id farklı gövde → 409, kayıt silindikten sonra gecikmiş
+  tekrar → 410 `food_entry_deleted` (yeniden oluşturmaz; makbuzlar silinen
+  kayıttan sonra da tutulur). Geri al (Undo) silmeyi YENİ request_id ile
+  yeniden oluşturur. "Önceki öğünü tekrarla" tek atomik istektir.
+- Cihaz günlüğü aktarımı: eski şifreli cihaz kayıtları ve kayıtlı yemekler
+  oturum açılışında, `source_ref` (`device:<id>`) ile idempotent ve
+  parçalar halinde sunucuya taşınır; yerel dosya, tüm parçalar `persisted`
+  döndükten sonra silinir (hata olursa yerel veri kalır, yeniden denenir).
+  Aynı kaynak farklı içerikse SUNUCU kazanır ve "conflicting" olarak
+  raporlanır. Hesap silme onaylanınca yerel dosya silinir; çıkış yapmak
+  silmez.
+- Mobil mantık: saf hesaplar `src/nutrition/foodMath.ts`, sunucu önbelleği
+  `foodStore.ts`, aktarım `deviceTransfer.ts`. Toast (5 sn, Undo) yeniden
+  kullanılabilir bileşen: `src/components/Toast.tsx`.
 
 ## FAZ PLANI
 - Faz 1 (TAMAM): loglama + hacim analitiği MVP
