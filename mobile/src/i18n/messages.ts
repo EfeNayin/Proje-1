@@ -428,6 +428,10 @@ export const en = {
   "diet.transferDone": "{count} earlier entries are now saved to your account.",
   "diet.transferConflicts": "{count} had already been changed in your account, so those versions were kept.",
   "diet.transferAdjusted": "{count} had impossible fat or sugar details, which were cleared.",
+  "diet.transferKept": "The original entries stay on this phone until you delete them.",
+  "diet.transferDiscarded": "The phone copy was deleted. The original values stay in your account's archive.",
+  "diet.transferDiscard": "Delete phone copy",
+  "diet.transferDiscardFailed": "Could not delete the phone copy. Try again.",
   "diet.dismiss": "Dismiss",
   "diet.foodsLoadFailed": "Could not load your foods.",
 } as const;
@@ -859,6 +863,10 @@ export const tr: Messages = {
   "diet.transferDone": "{count} önceki kayıt artık hesabında kayıtlı.",
   "diet.transferConflicts": "{count} kayıt hesabında zaten değiştirilmişti, bu sürümler korundu.",
   "diet.transferAdjusted": "{count} kaydın imkânsız yağ veya şeker bilgisi temizlendi.",
+  "diet.transferKept": "Özgün kayıtlar sen silene kadar bu telefonda kalır.",
+  "diet.transferDiscarded": "Telefondaki kopya silindi. Özgün değerler hesabının arşivinde duruyor.",
+  "diet.transferDiscard": "Telefondaki kopyayı sil",
+  "diet.transferDiscardFailed": "Telefondaki kopya silinemedi. Tekrar dene.",
   "diet.dismiss": "Kapat",
   "diet.foodsLoadFailed": "Yiyeceklerin yüklenemedi.",
 };

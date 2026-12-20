@@ -40,15 +40,23 @@ test('amounts read naturally, and an entry with no amount shows none', () => {
 });
 
 test('the transfer banner: running, failed with a retry, done with what happened, and nothing when there is nothing to say', () => {
-  const totals = (over = {}) => ({ entriesCreated: 0, entriesUnchanged: 0, entriesConflicting: 0, entriesAdjusted: 0, foodsCreated: 0, foodsMatched: 0, ...over });
+  const totals = (over = {}) => ({ entriesCreated: 0, entriesUnchanged: 0, entriesDeleted: 0, entriesConflicting: 0, entriesAdjusted: 0, foodsCreated: 0, foodsMatched: 0, ...over });
   assert.equal(display.transferNotice({ phase: 'idle' }, en), null);
-  assert.deepEqual(h.plain(display.transferNotice({ phase: 'running' }, en)), { text: 'Moving your earlier entries to your account…', retry: false, busy: true });
+  assert.deepEqual(h.plain(display.transferNotice({ phase: 'running' }, en)), { text: 'Moving your earlier entries to your account…', retry: false, busy: true, discard: false });
   assert.equal(display.transferNotice({ phase: 'failed', error: 'x' }, en).retry, true);
   assert.match(display.transferNotice({ phase: 'failed', error: 'x' }, en).text, /still safe on this phone/);
-  assert.equal(display.transferNotice({ phase: 'done', totals: totals() }, en), null);
-  assert.equal(display.transferNotice({ phase: 'done', totals: totals({ entriesUnchanged: 5 }) }, en), null, 'a re-run that finds everything already there stays quiet');
-  assert.equal(display.transferNotice({ phase: 'done', totals: totals({ entriesCreated: 3 }) }, en).text, '3 earlier entries are now saved to your account.');
-  assert.match(display.transferNotice({ phase: 'done', totals: totals({ entriesConflicting: 2 }) }, en).text, /2 had already been changed in your account/);
+  assert.equal(display.transferNotice({ phase: 'done', totals: totals(), localKept: false }, en), null);
+  assert.equal(display.transferNotice({ phase: 'done', totals: totals({ entriesUnchanged: 5, entriesDeleted: 2 }), localKept: false }, en), null, 'a re-run that finds everything already there stays quiet');
+  assert.equal(display.transferNotice({ phase: 'done', totals: totals({ entriesCreated: 3 }), localKept: false }, en).text, '3 earlier entries are now saved to your account.');
+  const kept = display.transferNotice({ phase: 'done', totals: totals({ entriesConflicting: 2, entriesAdjusted: 1 }), localKept: true }, en);
+  assert.match(kept.text, /2 had already been changed in your account/);
+  assert.match(kept.text, /1 had impossible fat or sugar details/);
+  assert.match(kept.text, /The original entries stay on this phone until you delete them\./);
+  assert.equal(kept.discard, true, 'the user can delete the kept copy from the banner');
+  const discarded = display.transferNotice({ phase: 'done', totals: totals({ entriesConflicting: 2 }), localKept: false }, en);
+  assert.match(discarded.text, /The phone copy was deleted\. The original values stay in your account's archive\./);
+  assert.equal(discarded.discard, false);
+  assert.equal(display.transferNotice({ phase: 'done', totals: totals({ entriesCreated: 3 }), localKept: false }, en).discard, false);
 });
 
 // ------------------------------------------------------------------------ History > Diet

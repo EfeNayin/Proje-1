@@ -230,6 +230,19 @@ export default function DietScreen() {
                 <Text style={styles.actionText}>{t("common.tryAgain")}</Text>
               </Pressable>
             ) : null}
+            {shown.discard && userId ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  void deviceTransfer.discardLocal(userId).then((deleted) => {
+                    if (!deleted) Alert.alert(t("diet.transferDiscardFailed"));
+                  });
+                }}
+                style={styles.retry}
+              >
+                <Text style={styles.actionText}>{t("diet.transferDiscard")}</Text>
+              </Pressable>
+            ) : null}
             {!shown.busy && !shown.retry ? (
               <Pressable
                 accessibilityRole="button"

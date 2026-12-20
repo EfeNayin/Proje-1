@@ -184,11 +184,19 @@ Eski "beslenme takibi yok" notu geçersizdir. Kararlar ve nedenleri:
   yeniden oluşturur. "Önceki öğünü tekrarla" tek atomik istektir.
 - Cihaz günlüğü aktarımı: eski şifreli cihaz kayıtları ve kayıtlı yemekler
   oturum açılışında, `source_ref` (`device:<id>`) ile idempotent ve
-  parçalar halinde sunucuya taşınır; yerel dosya, tüm parçalar `persisted`
-  döndükten sonra silinir (hata olursa yerel veri kalır, yeniden denenir).
-  Aynı kaynak farklı içerikse SUNUCU kazanır ve "conflicting" olarak
-  raporlanır. Hesap silme onaylanınca yerel dosya silinir; çıkış yapmak
-  silmez.
+  parçalar halinde sunucuya taşınır. Sunucu her `source_ref` için, kaydın
+  KENDİSİNDEN BAĞIMSIZ bir makbuz tutar (`food_import_receipts`, FK yok,
+  hesapla CASCADE): makbuzu olup kaydı olmayan ref kullanıcı tarafından
+  silinmiştir ve yeniden denemede ASLA geri oluşturulmaz
+  (`entries_deleted`). Makbuz, telefonun gönderdiği değerleri olduğu gibi
+  saklar (`GET /nutrition/import/archive`). Aynı kaynak farklı içerikse
+  SUNUCU kazanır ("conflicting"); bir değer temizlendiyse ("adjusted")
+  sayı ilk kayıttaki haliyle her denemede aynı döner. Yerel dosya yalnız
+  tüm parçalar `persisted` döndükten SONRA ve hiç conflicting/adjusted
+  yoksa silinir; fark varsa telefondaki özgün kopya, kullanıcı Diet
+  başlığındaki "Delete phone copy" ile açıkça silene kadar KALIR (her
+  açılışta aynı veriyle yeniden gönderilir, sonuç aynıdır). Hesap silme
+  onaylanınca yerel dosya silinir; çıkış yapmak silmez.
 - Mobil mantık: saf hesaplar `src/nutrition/foodMath.ts`, sunucu önbelleği
   `foodStore.ts`, aktarım `deviceTransfer.ts`. Toast (5 sn, Undo) yeniden
   kullanılabilir bileşen: `src/components/Toast.tsx`.

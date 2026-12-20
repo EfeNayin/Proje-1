@@ -562,13 +562,34 @@ class ImportResult(BaseModel):
     persisted: bool
     entries_created: int
     entries_unchanged: int
+    # Entries whose receipt shows they were transferred before and have since been deleted
+    # from the account. They are NOT created again.
+    entries_deleted: int = 0
     # Same source_ref, different content: the server keeps its version (it was edited
     # after an earlier transfer) and these ids are listed so nothing is silent.
     entries_conflicting: list[str]
     # Entries whose saturated-fat or sugar figure was larger than fat or carbohydrate
-    # (the old journal never checked); that one figure was dropped to unknown.
+    # (the old journal never checked); that one figure was dropped to unknown. Counted for
+    # every entry of the chunk that was adjusted when it was first stored, so a retry that
+    # finds them already stored reports the same number.
     entries_adjusted: int
     foods_created: int
     foods_matched: int
     day_goals_created: int
     day_goals_kept: int
+
+
+class ImportArchiveItem(BaseModel):
+    """An entry whose phone values differ from what the account holds, with those values."""
+
+    source_ref: str
+    # The entry in the account now; None once the user deleted it.
+    entry_id: UUID | None
+    adjusted: bool
+    conflicted: bool
+    # Exactly what the phone sent, before any figure was cleared.
+    original: dict[str, Any]
+
+
+class ImportArchive(BaseModel):
+    items: list[ImportArchiveItem]

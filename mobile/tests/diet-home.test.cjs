@@ -146,7 +146,7 @@ function dietWorld({ user = { id: 'u1', timezone: 'Europe/Istanbul' }, now = '20
   const server = foodServer(entries);
   let ids = 0;
   const store = createFoodStore(server.api, () => `req-${++ids}`);
-  const transfer = { state: { phase: 'idle' }, listeners: new Set(), starts: [] };
+  const transfer = { state: { phase: 'idle' }, listeners: new Set(), starts: [], discards: [], discardWorks: true };
   // Fake timers and AppState: the clock only moves when a test says so.
   const timers = new Map();
   let nextTimer = 1;
@@ -195,6 +195,7 @@ function dietWorld({ user = { id: 'u1', timezone: 'Europe/Istanbul' }, now = '20
           getSnapshot: () => transfer.state,
           subscribe: (listener) => { transfer.listeners.add(listener); return () => transfer.listeners.delete(listener); },
           start: async (owner) => { transfer.starts.push(owner); },
+          discardLocal: async (owner) => { transfer.discards.push(owner); return transfer.discardWorks; },
         },
       },
       '../../../src/nutrition/dietWeek': week,
@@ -822,11 +823,12 @@ test('the older on-device journal is moved once per sign-in, and the banner says
   const logsBefore = world.server.log.filter((l) => l[0] === 'fetchDay').length;
   world.setTransfer({
     phase: 'done',
-    totals: { entriesCreated: 4, entriesUnchanged: 0, entriesConflicting: 1, entriesAdjusted: 2, foodsCreated: 1, foodsMatched: 0 },
+    localKept: true,
+    totals: { entriesCreated: 4, entriesUnchanged: 0, entriesDeleted: 0, entriesConflicting: 1, entriesAdjusted: 2, foodsCreated: 1, foodsMatched: 0 },
   });
   await h.settle();
   tree = world.render();
-  assert.match(text(tree), /4 earlier entries are now saved to your account\. 1 had already been changed in your account, so those versions were kept\. 2 had impossible fat or sugar details, which were cleared\./);
+  assert.match(text(tree), /4 earlier entries are now saved to your account\. 1 had already been changed in your account, so those versions were kept\. 2 had impossible fat or sugar details, which were cleared\. The original entries stay on this phone until you delete them\./);
   assert.ok(world.server.log.filter((l) => l[0] === 'fetchDay').length > logsBefore, 'the day is re-read after the transfer');
   h.byLabel(tree, 'Dismiss').props.onPress();
   assert.doesNotMatch(text(world.render()), /earlier entries/);
@@ -839,10 +841,41 @@ test('the older on-device journal is moved once per sign-in, and the banner says
   assert.deepEqual(h.plain(world.transfer.starts), ['u1', 'u1']);
 });
 
+test('while entries differ the banner offers to delete the phone copy; a failed delete says so and the offer stays', async () => {
+  const world = dietWorld({ entries: seeded() });
+  await world.show();
+  const text = (t) => h.texts(t).join(' | ');
+  const totals = { entriesCreated: 0, entriesUnchanged: 2, entriesDeleted: 0, entriesConflicting: 1, entriesAdjusted: 0, foodsCreated: 0, foodsMatched: 0 };
+  const discard = (t) => h.nodes(t).find((n) => n.type === 'Pressable' && h.texts(n).includes('Delete phone copy'));
+
+  world.setTransfer({ phase: 'done', localKept: true, totals });
+  let tree = world.render();
+  assert.match(text(tree), /1 had already been changed in your account/);
+  assert.ok(discard(tree), 'the copy is only deleted by the user, from here');
+  assert.deepEqual(h.plain(world.transfer.discards), [], 'showing the banner deletes nothing');
+
+  world.transfer.discardWorks = false;
+  discard(tree).props.onPress();
+  await h.settle();
+  assert.deepEqual(h.plain(world.transfer.discards), ['u1']);
+  assert.deepEqual(h.plain(world.alerts.map((alert) => alert[0])), ['Could not delete the phone copy. Try again.']);
+  assert.ok(discard(world.render()));
+
+  world.transfer.discardWorks = true;
+  discard(world.render()).props.onPress();
+  await h.settle();
+  assert.deepEqual(h.plain(world.transfer.discards), ['u1', 'u1']);
+
+  world.setTransfer({ phase: 'done', localKept: false, totals });
+  tree = world.render();
+  assert.equal(discard(tree), undefined);
+  assert.match(text(tree), /The phone copy was deleted\. The original values stay in your account's archive\./);
+});
+
 test('nothing moved means no banner at all', async () => {
   const world = dietWorld();
   await world.show();
-  world.setTransfer({ phase: 'done', totals: { entriesCreated: 0, entriesUnchanged: 0, entriesConflicting: 0, entriesAdjusted: 0, foodsCreated: 0, foodsMatched: 0 } });
+  world.setTransfer({ phase: 'done', localKept: false, totals: { entriesCreated: 0, entriesUnchanged: 0, entriesDeleted: 0, entriesConflicting: 0, entriesAdjusted: 0, foodsCreated: 0, foodsMatched: 0 } });
   assert.doesNotMatch(h.texts(world.render()).join(' | '), /earlier entries/);
 });
 

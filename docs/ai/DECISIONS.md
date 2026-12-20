@@ -27,6 +27,7 @@ Her kayıt: öneri/karar, gerekçe, öneren, durum ve onay kanıtını ayırır.
 - 2026-12-20 · Birimler g, ml, porsiyon; favoriler dahil; TR + EN mevcut i18n ile; açık tema, outline Ionicons · Efe · **kabul edildi**.
 - 2026-12-20 · Add food hub'ı tam üç kutu: Manual, Barcode, AI. Barcode ve AI devre dışı, "Later" etiketli; ayrı hızlı makro kutusu yok · Efe'nin özgün şartnamesi · **kabul edildi**. Çalışmayan kontrollere genel karşıtlık kuralının BİLİNÇLİ istisnasıdır (bkz. kök `CLAUDE.md` YEMEK KAYDI).
 - 2026-12-20 · Veri sunucuda tutulur, cihazda değil; eski şifreli cihaz günlüğü ve kayıtlı yemekler hesaba, tekrar denenebilir ve `source_ref` ile idempotent aktarılır; yerel veri sunucu onayına kadar silinmez; aynı kaynak farklı içerikte sunucu kazanır · Claude önerisi, Efe'nin "retry-safe account-specific transfer" şartına uygun · **uygulandı, telefonda denenmedi**.
+- 2026-12-20 · Aktarımda silinen kayıt geri gelmez (kayıttan bağımsız makbuz) ve çakışma/temizlenen değer varsa telefondaki özgün kopya kullanıcı açıkça silene kadar saklanır; sunucu sürümü yetkili, telefonun değerleri sunucuda arşivlenir · Efe'nin inceleme isteği · **uygulandı, telefonda denenmedi**.
 - 2026-12-20 · `log_date` günün sahibidir, `eaten_at` isteğe bağlıdır ve uydurulmaz; NULL ≠ 0; kaynak kalori korunur, otomatik tahmin işaretlenir · özgün şartname · **uygulandı**.
 
 Yeni bir karar kabul edilirse ilgili görev, tarih, kapsam ve Efe'nin onay bildirimi eklenir. Test/cihaz kanıtı karar kaydı yerine geçmez; karar da yapılmamış testin kanıtı değildir.

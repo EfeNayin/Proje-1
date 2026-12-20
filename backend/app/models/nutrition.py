@@ -18,6 +18,7 @@ Three rules shape every table here.
 
 from datetime import date, datetime
 from decimal import Decimal
+from typing import Any
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
@@ -36,6 +37,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PgUUID
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -252,6 +254,38 @@ class FoodLogRequest(Base):
             "kind IN ('create', 'copy', 'repeat')", name="food_log_requests_kind_check"
         ),
     )
+
+
+class FoodImportReceipt(Base):
+    """What a device-journal transfer did with one on-phone entry, kept after the entry is gone.
+
+    The transfer is retried until the phone is sure the server has everything, and a retry
+    may arrive after the user deleted (or edited) the entry it created. The receipt is what
+    makes the replay respect that: a source_ref that has a receipt is never created again.
+    entry_id has no foreign key for the same reason as FoodLogRequest.entry_ids.
+
+    `original` is the entry exactly as the phone sent it, before any figure was cleared, so
+    the device values stay recoverable when the server's version differs (it was edited after
+    the transfer, or an impossible fat / sugar figure had to be dropped).
+    """
+
+    __tablename__ = "food_import_receipts"
+
+    user_id: Mapped[UUID] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    source_ref: Mapped[str] = mapped_column(Text, primary_key=True)
+    entry_id: Mapped[UUID | None] = mapped_column(PgUUID(as_uuid=True))
+    # A figure had to be cleared to store the entry (the original keeps it).
+    adjusted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    # A later transfer found the server's entry different from what the phone holds.
+    conflicted: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    original: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[created_at]
 
 
 class FoodDayGoals(Base):

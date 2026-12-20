@@ -8,7 +8,7 @@ import type { DayGoals, DayTotals, FoodEntry } from "../api/food";
 import type { Translator } from "../i18n/core";
 import type { DietGoals } from "./dietGoals";
 import { formatAmount, type Nutrients } from "./dietJournal";
-import type { TransferState, TransferTotals } from "./deviceTransfer";
+import { hasDifferences, type TransferState, type TransferTotals } from "./deviceTransfer";
 
 /** The four numbers the summary card shows; unknown stays null. */
 export function totalsToNutrients(totals: DayTotals): Nutrients {
@@ -79,9 +79,9 @@ export const entryTitle = (entry: Pick<FoodEntry, "name">, i18n: Translator): st
 export function transferNotice(
   state: TransferState,
   i18n: Translator,
-): { text: string; retry: boolean; busy: boolean } | null {
-  if (state.phase === "running") return { text: i18n.t("diet.transferRunning"), retry: false, busy: true };
-  if (state.phase === "failed") return { text: i18n.t("diet.transferFailed"), retry: true, busy: false };
+): { text: string; retry: boolean; busy: boolean; discard: boolean } | null {
+  if (state.phase === "running") return { text: i18n.t("diet.transferRunning"), retry: false, busy: true, discard: false };
+  if (state.phase === "failed") return { text: i18n.t("diet.transferFailed"), retry: true, busy: false, discard: false };
   if (state.phase !== "done") return null;
   const totals: TransferTotals = state.totals;
   const moved = totals.entriesCreated + totals.foodsCreated;
@@ -89,6 +89,9 @@ export function transferNotice(
   if (totals.entriesCreated > 0) lines.push(i18n.t("diet.transferDone", { count: totals.entriesCreated }));
   if (totals.entriesConflicting > 0) lines.push(i18n.t("diet.transferConflicts", { count: totals.entriesConflicting }));
   if (totals.entriesAdjusted > 0) lines.push(i18n.t("diet.transferAdjusted", { count: totals.entriesAdjusted }));
+  // Entries that differ keep the phone copy until the user deletes it; say so, and afterwards
+  // say where the original values are.
+  if (hasDifferences(totals)) lines.push(i18n.t(state.localKept ? "diet.transferKept" : "diet.transferDiscarded"));
   if (moved === 0 && lines.length === 0) return null;
-  return { text: lines.join(" "), retry: false, busy: false };
+  return { text: lines.join(" "), retry: false, busy: false, discard: state.localKept };
 }

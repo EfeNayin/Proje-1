@@ -23,6 +23,7 @@ from app.domains.nutrition.schemas import (
     FoodLogEntryPatch,
     FoodLogEntryRead,
     FoodRepeatRequest,
+    ImportArchive,
     ImportRequest,
     ImportResult,
     RecentFoodRead,
@@ -200,3 +201,12 @@ async def import_chunk(
     payload: ImportRequest, current_user: CurrentUser, db: DbSession
 ) -> ImportResult:
     return await service.import_chunk(db, current_user, payload)
+
+
+@router.get(
+    "/import/archive",
+    response_model=ImportArchive,
+    summary="Entries whose phone values differ from the account's, with the phone's values",
+)
+async def import_archive(current_user: CurrentUser, db: DbSession) -> ImportArchive:
+    return await service.get_import_archive(db, current_user)

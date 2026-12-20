@@ -1383,6 +1383,207 @@ class TestDeviceTransfer:
         assert response.status_code == 422
 
 
+class TestImportReceipts:
+    """A device transfer is retried until the phone is sure; a retry must not undo the user."""
+
+    async def _stored(self, client: AsyncClient, headers: Headers) -> list[dict[str, Any]]:
+        meals = (await day(client, headers, date(2026, 12, 1)))["meals"]
+        return [e for group in meals for e in group["entries"]]
+
+    async def test_a_deleted_imported_entry_is_not_created_again_by_a_retry(
+        self, client: AsyncClient, auth_headers: Headers, db: AsyncSession
+    ) -> None:
+        payload = {"entries": [device_entry("a"), device_entry("b", name="Rice")]}
+        first = (await client.post("/nutrition/import", headers=auth_headers, json=payload)).json()
+        assert first["entries_created"] == 2
+        oats = next(e for e in await self._stored(client, auth_headers) if e["name"] == "Oats")
+
+        # The user deletes it; the phone never heard the answer and sends the chunk again.
+        assert (
+            await client.delete(f"/nutrition/log/{oats['id']}", headers=auth_headers)
+        ).status_code == 204
+        retry = (await client.post("/nutrition/import", headers=auth_headers, json=payload)).json()
+
+        assert retry["persisted"] is True
+        assert (retry["entries_created"], retry["entries_deleted"]) == (0, 1)
+        assert retry["entries_unchanged"] == 1
+        assert [e["name"] for e in await self._stored(client, auth_headers)] == ["Rice"]
+        assert await db.scalar(select(func.count()).select_from(FoodLogEntry)) == 1
+        # And it stays that way however often the transfer runs.
+        for _ in range(3):
+            again = (
+                await client.post("/nutrition/import", headers=auth_headers, json=payload)
+            ).json()
+            assert (again["entries_created"], again["entries_deleted"]) == (0, 1)
+        assert await db.scalar(select(func.count()).select_from(FoodLogEntry)) == 1
+
+    async def test_an_entry_deleted_then_restored_by_undo_is_not_duplicated_by_a_retry(
+        self, client: AsyncClient, auth_headers: Headers
+    ) -> None:
+        payload = {"entries": [device_entry("a")]}
+        await client.post("/nutrition/import", headers=auth_headers, json=payload)
+        stored = (await self._stored(client, auth_headers))[0]
+        await client.delete(f"/nutrition/log/{stored['id']}", headers=auth_headers)
+        # Undo recreates it as an ordinary new entry (it has no source_ref).
+        await log(client, auth_headers, name="Oats", log_date="2026-12-01", meal="breakfast")
+
+        await client.post("/nutrition/import", headers=auth_headers, json=payload)
+
+        assert [e["name"] for e in await self._stored(client, auth_headers)] == ["Oats"]
+
+    async def test_receipts_are_per_account(
+        self, client: AsyncClient, auth_headers: Headers, other_auth_headers: Headers
+    ) -> None:
+        payload = {"entries": [device_entry("a")]}
+        await client.post("/nutrition/import", headers=auth_headers, json=payload)
+        mine = (await self._stored(client, auth_headers))[0]
+        await client.delete(f"/nutrition/log/{mine['id']}", headers=auth_headers)
+
+        theirs = (
+            await client.post("/nutrition/import", headers=other_auth_headers, json=payload)
+        ).json()
+
+        assert (theirs["entries_created"], theirs["entries_deleted"]) == (1, 0)
+
+    async def test_a_duplicate_reference_inside_one_chunk_is_stored_once(
+        self, client: AsyncClient, auth_headers: Headers
+    ) -> None:
+        result = (
+            await client.post(
+                "/nutrition/import",
+                headers=auth_headers,
+                json={"entries": [device_entry("a"), device_entry("a")]},
+            )
+        ).json()
+
+        assert result["entries_created"] == 1
+        assert len(await self._stored(client, auth_headers)) == 1
+
+    async def test_adjusted_is_reported_the_same_on_every_retry(
+        self, client: AsyncClient, auth_headers: Headers
+    ) -> None:
+        payload = {"entries": [device_entry("a", fat_g=5, saturated_fat_g=9), device_entry("b")]}
+
+        runs = [
+            (await client.post("/nutrition/import", headers=auth_headers, json=payload)).json()
+            for _ in range(3)
+        ]
+
+        assert [r["entries_adjusted"] for r in runs] == [1, 1, 1]
+        assert [r["entries_created"] for r in runs] == [2, 0, 0]
+        stored = next(e for e in await self._stored(client, auth_headers) if e["name"] == "Oats")
+        assert stored["saturated_fat_g"] is None or stored["saturated_fat_g"] != 9
+
+    async def test_the_phones_values_stay_recoverable_when_a_figure_was_cleared(
+        self, client: AsyncClient, auth_headers: Headers
+    ) -> None:
+        await client.post(
+            "/nutrition/import",
+            headers=auth_headers,
+            json={"entries": [device_entry("a", fat_g=5, saturated_fat_g=9)]},
+        )
+
+        archive = (await client.get("/nutrition/import/archive", headers=auth_headers)).json()
+
+        assert len(archive["items"]) == 1
+        item = archive["items"][0]
+        assert (item["source_ref"], item["adjusted"], item["conflicted"]) == ("a", True, False)
+        assert item["original"]["saturated_fat_g"] == 9
+        assert item["entry_id"] is not None
+
+    async def test_a_conflict_keeps_the_server_version_and_the_phones_original(
+        self, client: AsyncClient, auth_headers: Headers
+    ) -> None:
+        await client.post(
+            "/nutrition/import", headers=auth_headers, json={"entries": [device_entry("a")]}
+        )
+        stored = (await self._stored(client, auth_headers))[0]
+        await client.patch(
+            f"/nutrition/log/{stored['id']}", headers=auth_headers, json={"name": "Porridge"}
+        )
+
+        runs = [
+            (
+                await client.post(
+                    "/nutrition/import",
+                    headers=auth_headers,
+                    json={"entries": [device_entry("a")]},
+                )
+            ).json()
+            for _ in range(2)
+        ]
+
+        assert [r["entries_conflicting"] for r in runs] == [["a"], ["a"]]
+        assert [e["name"] for e in await self._stored(client, auth_headers)] == ["Porridge"]
+        archive = (await client.get("/nutrition/import/archive", headers=auth_headers)).json()
+        item = archive["items"][0]
+        assert item["conflicted"] is True and item["original"]["name"] == "Oats"
+        assert item["entry_id"] == stored["id"]
+
+    async def test_the_archive_lists_only_differences_and_survives_a_deletion(
+        self, client: AsyncClient, auth_headers: Headers, other_auth_headers: Headers
+    ) -> None:
+        payload = {
+            "entries": [
+                device_entry("clean"),
+                device_entry("odd", name="Odd", fat_g=5, saturated_fat_g=9),
+            ]
+        }
+        await client.post("/nutrition/import", headers=auth_headers, json=payload)
+        await client.post("/nutrition/import", headers=other_auth_headers, json=payload)
+        odd = next(e for e in await self._stored(client, auth_headers) if e["name"] == "Odd")
+        await client.delete(f"/nutrition/log/{odd['id']}", headers=auth_headers)
+
+        archive = (await client.get("/nutrition/import/archive", headers=auth_headers)).json()
+
+        assert [i["source_ref"] for i in archive["items"]] == ["odd"]
+        assert archive["items"][0]["entry_id"] is None
+        assert archive["items"][0]["original"]["saturated_fat_g"] == 9
+        signed_out = await client.get("/nutrition/import/archive")
+        assert signed_out.status_code in (401, 403)
+
+    async def test_deleting_the_account_removes_its_receipts(
+        self, client: AsyncClient, auth_headers: Headers, db: AsyncSession
+    ) -> None:
+        from app.models import FoodImportReceipt
+
+        await client.post(
+            "/nutrition/import", headers=auth_headers, json={"entries": [device_entry("a")]}
+        )
+        assert await db.scalar(select(func.count()).select_from(FoodImportReceipt)) == 1
+
+        await db.execute(text("DELETE FROM users"))
+        await db.commit()
+
+        assert await db.scalar(select(func.count()).select_from(FoodImportReceipt)) == 0
+
+    async def test_a_receipt_is_built_for_entries_imported_before_receipts_existed(
+        self, client: AsyncClient, auth_headers: Headers, db: AsyncSession
+    ) -> None:
+        # The state b5e1d0c7a942 left behind: an entry with a source_ref and no receipt.
+        await client.post(
+            "/nutrition/import", headers=auth_headers, json={"entries": [device_entry("a")]}
+        )
+        await db.execute(text("DELETE FROM food_import_receipts"))
+        await db.commit()
+
+        again = (
+            await client.post(
+                "/nutrition/import", headers=auth_headers, json={"entries": [device_entry("a")]}
+            )
+        ).json()
+        assert (again["entries_created"], again["entries_unchanged"]) == (0, 1)
+        stored = (await self._stored(client, auth_headers))[0]
+        await client.delete(f"/nutrition/log/{stored['id']}", headers=auth_headers)
+
+        after = (
+            await client.post(
+                "/nutrition/import", headers=auth_headers, json={"entries": [device_entry("a")]}
+            )
+        ).json()
+        assert (after["entries_created"], after["entries_deleted"]) == (0, 1)
+
+
 class TestSchema:
     async def test_deleting_an_account_removes_its_food_data(
         self, client: AsyncClient, auth_headers: Headers, db: AsyncSession

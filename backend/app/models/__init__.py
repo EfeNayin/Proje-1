@@ -15,7 +15,13 @@ from app.models.coaching import (
 )
 from app.models.exercise import Exercise, ExerciseMuscleGroup, MuscleGroup
 from app.models.identity import SocialNonce, SocialSignupChallenge, UserIdentity
-from app.models.nutrition import FoodDayGoals, FoodLogEntry, FoodLogRequest, UserFood
+from app.models.nutrition import (
+    FoodDayGoals,
+    FoodImportReceipt,
+    FoodLogEntry,
+    FoodLogRequest,
+    UserFood,
+)
 from app.models.program import (
     ExampleProgramCopyRequest,
     Program,
@@ -38,6 +44,7 @@ __all__ = [
     "ExerciseMuscleGroup",
     "FoodDayGoals",
     "FoodLogEntry",
+    "FoodImportReceipt",
     "FoodLogRequest",
     "MuscleGroup",
     "PasswordResetChallenge",
