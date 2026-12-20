@@ -14,6 +14,11 @@ Three rules shape every table here.
    day reads log_date, so changing the account timezone later cannot move
    yesterday's dinner to another day, and a backfilled entry never carries an
    invented time of day.
+
+The shared reference catalogue (CatalogFood) is separate from all of this: read-only for
+users, never edited by them, and never referenced by value. A food taken from it is copied
+into the entry (nutrients AND a `source` snapshot) at the moment it is logged, so a later
+catalogue update cannot rewrite a past meal.
 """
 
 from datetime import date, datetime
@@ -50,6 +55,22 @@ KCAL_SOURCES = ("computed", "manual")
 # One macro or kcal figure, to two decimals. Wide enough for the largest value
 # the checks below allow (100 000 kcal for a whole-day "serving").
 _Qty = Numeric(9, 2)
+# A catalogue figure keeps the precision its source publishes (USDA SR Legacy: up to 3 places).
+_CatalogQty = Numeric(9, 3)
+
+CATALOG_UNITS = ("g", "ml")
+CARB_BASES = ("total", "available")
+CATALOG_PREPARATIONS = ("raw", "dry", "cooked", "canned", "as_sold")
+CATALOG_CATEGORIES = (
+    "protein",
+    "dairy",
+    "grains",
+    "legumes",
+    "vegetables",
+    "fruit",
+    "nuts_oils",
+)
+CATALOG_NUTRIENT_COLUMNS = ("calories", "protein_g", "carbs_g", "fat_g", "fiber_g")
 
 _NUTRIENT_COLUMNS = (
     "calories",
@@ -82,6 +103,94 @@ def _nutrient_checks(prefix: str) -> tuple[CheckConstraint, ...]:
         CheckConstraint(
             f"kcal_source IS NULL OR kcal_source IN {KCAL_SOURCES!r}",
             name=f"{prefix}_kcal_source_check",
+        ),
+    )
+
+
+class CatalogFood(Base):
+    """One record of the shared, read-only reference catalogue (a generic food, not a product).
+
+    Loaded from a committed data file by an Alembic migration (see
+    app/data/catalogue/SOURCE.md). The id is a UUIDv5 of provider and provider record id, so it
+    is the same in every environment. NULL in a nutrient means the source gives no value; a
+    published zero is stored as 0. Calories are the provider's own figure, never a 4/4/9
+    estimate. `carb_basis = 'total'` means carbs_g includes fibre.
+    """
+
+    __tablename__ = "catalog_foods"
+
+    id: Mapped[UUID] = mapped_column(PgUUID(as_uuid=True), primary_key=True)
+    provider: Mapped[str] = mapped_column(Text, nullable=False)
+    provider_record_id: Mapped[str] = mapped_column(Text, nullable=False)
+    ndb_number: Mapped[str | None] = mapped_column(Text)
+    dataset: Mapped[str] = mapped_column(Text, nullable=False)
+    # The provider's release (USDA SR Legacy "2018-04"), the date it published this record,
+    # and the day WE checked it against the official archive: three different facts.
+    dataset_release: Mapped[str] = mapped_column(Text, nullable=False)
+    published_on: Mapped[date | None] = mapped_column(Date)
+    verified_on: Mapped[date] = mapped_column(Date, nullable=False)
+    source_url: Mapped[str] = mapped_column(Text, nullable=False)
+    source_license: Mapped[str] = mapped_column(Text, nullable=False)
+
+    name_tr: Mapped[str] = mapped_column(Text, nullable=False)
+    # The provider's own description, unedited.
+    name_en: Mapped[str] = mapped_column(Text, nullable=False)
+    category: Mapped[str] = mapped_column(Text, nullable=False)
+    category_tr: Mapped[str] = mapped_column(Text, nullable=False)
+    preparation: Mapped[str] = mapped_column(Text, nullable=False)
+
+    ref_amount: Mapped[Decimal] = mapped_column(_Qty, nullable=False)
+    ref_unit: Mapped[str] = mapped_column(Text, nullable=False)
+    carb_basis: Mapped[str] = mapped_column(Text, nullable=False)
+    calories: Mapped[Decimal | None] = mapped_column(_CatalogQty)
+    protein_g: Mapped[Decimal | None] = mapped_column(_CatalogQty)
+    carbs_g: Mapped[Decimal | None] = mapped_column(_CatalogQty)
+    fat_g: Mapped[Decimal | None] = mapped_column(_CatalogQty)
+    fiber_g: Mapped[Decimal | None] = mapped_column(_CatalogQty)
+    note: Mapped[str | None] = mapped_column(Text)
+
+    created_at: Mapped[created_at]
+    updated_at: Mapped[updated_at]
+
+    __table_args__ = (
+        UniqueConstraint("provider", "provider_record_id", name="uq_catalog_foods_provider_record"),
+        CheckConstraint(
+            "ref_amount > 0 AND ref_amount <= 100000", name="catalog_foods_ref_amount_check"
+        ),
+        CheckConstraint(f"ref_unit IN {CATALOG_UNITS!r}", name="catalog_foods_ref_unit_check"),
+        CheckConstraint(f"carb_basis IN {CARB_BASES!r}", name="catalog_foods_carb_basis_check"),
+        CheckConstraint(
+            f"preparation IN {CATALOG_PREPARATIONS!r}", name="catalog_foods_preparation_check"
+        ),
+        CheckConstraint(f"category IN {CATALOG_CATEGORIES!r}", name="catalog_foods_category_check"),
+        CheckConstraint(
+            "char_length(name_tr) BETWEEN 1 AND 80", name="catalog_foods_name_tr_check"
+        ),
+        CheckConstraint("char_length(name_en) >= 1", name="catalog_foods_name_en_check"),
+        *(
+            CheckConstraint(
+                f"{column} IS NULL OR {column} BETWEEN 0 AND "
+                f"{100000 if column == 'calories' else 10000}",
+                name=f"catalog_foods_{column}_check",
+            )
+            for column in CATALOG_NUTRIENT_COLUMNS
+        ),
+        CheckConstraint(
+            "carb_basis <> 'total' OR fiber_g IS NULL OR carbs_g IS NULL OR fiber_g <= carbs_g",
+            name="catalog_foods_fibre_within_total_carbs_check",
+        ),
+        # Same expressions the searches use, so "%term%" can use the trigram indexes.
+        Index(
+            "idx_catalog_foods_name_tr",
+            func.lower(func.immutable_unaccent(name_tr)),
+            postgresql_using="gin",
+            postgresql_ops={"lower_1": "gin_trgm_ops"},
+        ),
+        Index(
+            "idx_catalog_foods_name_en",
+            func.lower(func.immutable_unaccent(name_en)),
+            postgresql_using="gin",
+            postgresql_ops={"lower_1": "gin_trgm_ops"},
         ),
     )
 
@@ -125,6 +234,13 @@ class UserFood(Base):
     # Saving the same food twice, or importing it again after a partial transfer,
     # finds the existing row instead of piling up duplicates.
     content_key: Mapped[str] = mapped_column(Text, nullable=False)
+    # Set when the food was saved from the shared catalogue: the catalogue row (informational,
+    # SET NULL) and a frozen snapshot of its provenance and reference values (see
+    # app/domains/nutrition/catalogue.py). NULL for every food the user typed in.
+    catalog_food_id: Mapped[UUID | None] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("catalog_foods.id", ondelete="SET NULL")
+    )
+    source: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
 
     created_at: Mapped[created_at]
     updated_at: Mapped[updated_at]
@@ -150,6 +266,7 @@ class UserFood(Base):
             postgresql_ops={"lower_1": "gin_trgm_ops"},
         ),
         Index("idx_user_foods_user", "user_id"),
+        Index("idx_user_foods_catalog", "catalog_food_id"),
     )
 
 
@@ -200,6 +317,16 @@ class FoodLogEntry(Base):
     # transfer that is run twice finds the first one instead of duplicating it.
     source_ref: Mapped[str | None] = mapped_column(Text)
 
+    # A food taken from the shared catalogue: the row it came from (informational; the
+    # catalogue may change or lose it) and an IMMUTABLE snapshot of where the numbers came
+    # from (provider, dataset, record, description, reference values) and whether the user
+    # changed them. `source` is independent of `source_ref`, which only names a device
+    # journal entry. NULL for every entry that did not come from the catalogue.
+    catalog_food_id: Mapped[UUID | None] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("catalog_foods.id", ondelete="SET NULL")
+    )
+    source: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
     created_at: Mapped[created_at]
     updated_at: Mapped[updated_at]
 
@@ -220,6 +347,7 @@ class FoodLogEntry(Base):
         *_nutrient_checks("food_log_entries"),
         Index("idx_food_log_user_date", "user_id", "log_date"),
         Index("idx_food_log_user_food", "user_food_id"),
+        Index("idx_food_log_catalog", "catalog_food_id"),
         Index(
             "uq_food_log_user_source_ref",
             "user_id",

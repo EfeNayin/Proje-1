@@ -313,6 +313,40 @@ class UserFoodPatch(BaseModel):
         return clean_name(value)
 
 
+class FoodSourceReference(BaseModel):
+    """The provider's values, frozen at the reference amount they were published for."""
+
+    amount: float
+    unit: FoodUnit
+    carb_basis: Literal["total", "available"]
+    nutrients: dict[str, float | None]
+
+
+class FoodSource(BaseModel):
+    """Where a catalogue-derived food's numbers came from, copied at the time it was saved.
+
+    `provider` (who published the figures) and `capture` (how they reached this account) are
+    different things. `edited` is true when the stored figures no longer equal the provider's
+    reference scaled to the stored amount; `reference` always keeps the provider's own values.
+    """
+
+    provider: str
+    provider_record_id: str
+    dataset: str
+    dataset_release: str
+    published_on: date | None
+    verified_on: date
+    source_url: str
+    license: str
+    description: str
+    name_tr: str
+    preparation: str
+    category: str
+    capture: str
+    reference: FoodSourceReference
+    edited: bool
+
+
 class UserFoodRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -333,6 +367,9 @@ class UserFoodRead(BaseModel):
     is_favorite: bool
     last_amount: float | None
     created_at: datetime
+    # Set when the food was saved from the shared catalogue.
+    catalog_food_id: UUID | None = None
+    source: FoodSource | None = None
 
 
 class FoodLogEntryCreate(NutrientFields):
@@ -354,6 +391,11 @@ class FoodLogEntryCreate(NutrientFields):
     user_food_id: UUID | None = None
     # Save this as a food in the same transaction (and link the entry to it).
     save_food: UserFoodIn | None = None
+    # Log a food of the shared catalogue: `amount` and `unit` (the catalogue's reference
+    # unit) say how much; the server scales the catalogue figures and freezes them with their
+    # provenance. Nutrient fields are then optional: sent, they are the user's own edit of
+    # the figures and the entry is marked as edited.
+    catalog_food_id: UUID | None = None
 
     @field_validator("name")
     @classmethod
@@ -366,10 +408,19 @@ class FoodLogEntryCreate(NutrientFields):
             raise ValueError("send log_date, eaten_at or both")
         if (self.amount is None) != (self.unit is None):
             raise ValueError("amount and unit go together")
-        if not is_eligible_new_entry(self.model_dump()):
-            raise ValueError(NOT_ELIGIBLE)
         if self.user_food_id is not None and self.save_food is not None:
             raise ValueError("send user_food_id or save_food, not both")
+        if self.catalog_food_id is not None:
+            if self.user_food_id is not None or self.save_food is not None:
+                raise ValueError("send catalog_food_id without user_food_id or save_food")
+            if self.amount is None:
+                raise ValueError("a catalogue food needs an amount and a unit")
+            supplied = {*NUTRIENT_FIELDS, "kcal_source"} & self.model_fields_set
+            if supplied and not is_eligible_new_entry(self.model_dump()):
+                raise ValueError(NOT_ELIGIBLE)
+            return self
+        if not is_eligible_new_entry(self.model_dump()):
+            raise ValueError(NOT_ELIGIBLE)
         return self
 
 
@@ -425,6 +476,9 @@ class FoodLogEntryRead(BaseModel):
     kcal_source: KcalSource | None
     user_food_id: UUID | None
     created_at: datetime
+    # Set when the food came from the shared catalogue (see FoodSource).
+    catalog_food_id: UUID | None = None
+    source: FoodSource | None = None
 
 
 class FoodCopyRequest(BaseModel):
@@ -503,6 +557,8 @@ class RecentFoodRead(BaseModel):
     kcal_source: KcalSource | None
     is_favorite: bool
     last_logged_on: date
+    # Set when the last use came from the shared catalogue and its figures are unedited.
+    catalog_food_id: UUID | None = None
 
 
 # ───────────────────────── Device transfer ─────────────────────────
@@ -593,3 +649,53 @@ class ImportArchiveItem(BaseModel):
 
 class ImportArchive(BaseModel):
     items: list[ImportArchiveItem]
+
+
+# ───────────────────────── Shared catalogue ─────────────────────────
+
+CatalogCategory = Literal[
+    "protein", "dairy", "grains", "legumes", "vegetables", "fruit", "nuts_oils"
+]
+CatalogPreparation = Literal["raw", "dry", "cooked", "canned", "as_sold"]
+
+
+class CatalogFoodRead(BaseModel):
+    """A generic reference food of the shared, read-only catalogue.
+
+    Figures are for `ref_amount` `ref_unit` (100 g for every USDA record). Calories are the
+    provider's own figure; `carbs_g` includes fibre when `carb_basis` is "total". A null
+    nutrient is unknown, never zero. These are reference compositions, not a particular brand
+    or recipe.
+    """
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    provider: str
+    provider_record_id: str
+    dataset: str
+    dataset_release: str
+    published_on: date | None
+    verified_on: date
+    source_url: str
+    source_license: str
+    name_tr: str
+    name_en: str
+    category: CatalogCategory
+    category_tr: str
+    preparation: CatalogPreparation
+    ref_amount: float
+    ref_unit: Literal["g", "ml"]
+    carb_basis: Literal["total", "available"]
+    calories: float | None
+    protein_g: float | None
+    carbs_g: float | None
+    fat_g: float | None
+    fiber_g: float | None
+    note: str | None
+
+
+class CatalogSaveRequest(BaseModel):
+    """Save a catalogue food into the account's own foods (and optionally star it)."""
+
+    is_favorite: bool = False

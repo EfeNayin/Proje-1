@@ -14,6 +14,7 @@ Conventions that hold across this module:
   410 instead of recreating it.
 """
 
+import copy
 import hashlib
 import json
 import unicodedata
@@ -30,6 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, GoneError, NotFoundError, ValidationAppError
+from app.domains.nutrition import catalogue
 from app.domains.nutrition.schemas import (
     MACRO_FIELDS,
     NOT_ELIGIBLE,
@@ -58,6 +60,7 @@ from app.domains.nutrition.schemas import (
     nutrient_problem,
 )
 from app.models import (
+    CatalogFood,
     FoodDayGoals,
     FoodImportReceipt,
     FoodLogEntry,
@@ -177,10 +180,23 @@ async def _owned_food(db: AsyncSession, user: User, food_id: UUID) -> UserFood:
     return food
 
 
+async def get_catalog_food(db: AsyncSession, catalog_food_id: UUID) -> CatalogFood:
+    """A row of the shared catalogue; it is the same for every account."""
+    food = await db.get(CatalogFood, catalog_food_id)
+    if food is None:
+        raise NotFoundError("Catalogue food not found")
+    return food
+
+
 async def _find_or_create_food(
-    db: AsyncSession, user: User, payload: UserFoodIn
+    db: AsyncSession, user: User, payload: UserFoodIn, origin: CatalogFood | None = None
 ) -> tuple[UserFood, bool]:
-    """Save a food, or return the identical one that already exists. (food, created)."""
+    """Save a food, or return the identical one that already exists. (food, created).
+
+    `origin` is the catalogue food the payload was built from: a newly created saved food
+    then carries its provenance snapshot. An identical food that already exists is returned
+    as it is (it keeps whatever origin it had).
+    """
     nutrients = _nutrient_values(payload)
     ref_amount = cast(Decimal, _q(payload.ref_amount))
     key = _content_key(payload.name, payload.brand, payload.ref_unit, ref_amount, nutrients)
@@ -200,6 +216,8 @@ async def _find_or_create_food(
         kcal_source=payload.kcal_source,
         is_favorite=payload.is_favorite,
         content_key=key,
+        catalog_food_id=origin.id if origin else None,
+        source=catalogue.build_source(origin) if origin else None,
         **nutrients,
     )
     db.add(food)
@@ -288,6 +306,8 @@ async def update_food(
         setattr(food, field, value)
     food.kcal_source = cast("str | None", merged_nutrients["kcal_source"])
     food.content_key = key
+    if food.source is not None:
+        food.source = catalogue.with_edited_flag(food.source, food.ref_amount, nutrients)
     await db.commit()
     await db.refresh(food)
     return UserFoodRead.model_validate(food)
@@ -350,6 +370,13 @@ async def recent_foods(db: AsyncSession, user: User) -> list[RecentFoodRead]:
                 kcal_source=cast("Any", row.kcal_source),
                 is_favorite=row.user_food_id in favorites,
                 last_logged_on=row.log_date,
+                catalog_food_id=(
+                    row.catalog_food_id
+                    if row.catalog_food_id is not None
+                    and row.source is not None
+                    and not row.source.get("edited", True)
+                    else None
+                ),
             )
         )
         if len(out) >= RECENT_LIMIT:
@@ -604,23 +631,53 @@ async def create_entry(
 
     day = resolve_day(user, payload.log_date, payload.eaten_at)
     food: UserFood | None = None
+    origin: CatalogFood | None = None
     if payload.user_food_id is not None:
         food = await _owned_food(db, user, payload.user_food_id)
     elif payload.save_food is not None:
         food, _ = await _find_or_create_food(db, user, payload.save_food)
+    elif payload.catalog_food_id is not None:
+        origin = await get_catalog_food(db, payload.catalog_food_id)
 
     values = _nutrient_values(payload)
+    kcal_source: str | None = payload.kcal_source
+    name = payload.name
+    provenance: dict[str, Any] | None = None
+    catalog_id: UUID | None = None
+    amount = _q(payload.amount)
+    if origin is not None:
+        if payload.unit != origin.ref_unit:
+            raise ValidationAppError(f"This food is logged in {origin.ref_unit}")
+        assert amount is not None  # the schema requires it with a catalogue food
+        supplied = {*NUTRIENT_FIELDS, "kcal_source"} & payload.model_fields_set
+        if not supplied:
+            # The server's own scaling of the provider's figures; the provider's calories are
+            # kept as published, never re-derived from the macros.
+            values = catalogue.scale_nutrients(
+                {f: getattr(origin, f) for f in catalogue.CATALOG_FIELDS}, origin.ref_amount, amount
+            )
+            kcal_source = catalogue.SOURCE_KCAL if values["calories"] is not None else None
+        elif kcal_source is None and values["calories"] is not None:
+            kcal_source = "manual"
+        provenance = catalogue.with_edited_flag(catalogue.build_source(origin), amount, values)
+        catalog_id = origin.id
+        name = name or origin.name_tr
+    elif food is not None and food.source is not None:
+        provenance = catalogue.with_edited_flag(food.source, amount, values)
+        catalog_id = food.catalog_food_id
     entry = _entry_from(
         user,
         day,
         id=entry_id,
         user_food_id=food.id if food else None,
-        name=payload.name,
+        name=name,
         meal=payload.meal,
         eaten_at=payload.eaten_at.astimezone(UTC) if payload.eaten_at else None,
-        amount=_q(payload.amount),
+        amount=amount,
         unit=payload.unit,
-        kcal_source=payload.kcal_source,
+        kcal_source=kcal_source,
+        catalog_food_id=catalog_id,
+        source=provenance,
         **values,
     )
     if entry.name is None and food is not None:
@@ -686,6 +743,11 @@ async def update_entry(
     for field in NUTRIENT_FIELDS:
         setattr(entry, field, _q(values[field]))
     entry.kcal_source = values["kcal_source"]
+    if entry.source is not None:
+        # Provenance never changes; only whether the figures still equal the provider's.
+        entry.source = catalogue.with_edited_flag(
+            entry.source, entry.amount, {f: getattr(entry, f) for f in NUTRIENT_FIELDS}
+        )
 
     await db.flush()
     if entry.log_date != old_day:
@@ -726,6 +788,8 @@ def _clone(
         unit=source.unit,
         kcal_source=source.kcal_source,
         created_at=created_at,
+        catalog_food_id=source.catalog_food_id,
+        source=copy.deepcopy(source.source),
         **{f: getattr(source, f) for f in NUTRIENT_FIELDS},
     )
 

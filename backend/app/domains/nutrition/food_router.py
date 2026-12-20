@@ -14,8 +14,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.domains.auth.dependencies import CurrentUser
+from app.domains.nutrition import catalogue_service
 from app.domains.nutrition import food_service as service
 from app.domains.nutrition.schemas import (
+    CatalogCategory,
+    CatalogFoodRead,
+    CatalogSaveRequest,
     FoodCopyRequest,
     FoodDayRead,
     FoodHistoryRead,
@@ -93,6 +97,59 @@ async def update_food(
 async def delete_food(food_id: UUID, current_user: CurrentUser, db: DbSession) -> Response:
     await service.delete_food(db, current_user, food_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+# ── the shared reference catalogue (read-only; the same rows for every account) ──
+
+
+@router.get(
+    "/catalogue",
+    response_model=list[CatalogFoodRead],
+    summary="Search the shared basic-food catalogue (Turkish or English, accent-insensitive)",
+)
+async def search_catalogue(
+    current_user: CurrentUser,
+    db: DbSession,
+    q: Annotated[str | None, Query(max_length=80)] = None,
+    category: CatalogCategory | None = None,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> list[CatalogFoodRead]:
+    return await catalogue_service.search_catalogue(
+        db, q=q, category=category, limit=limit, offset=offset
+    )
+
+
+@router.get(
+    "/catalogue/{catalog_food_id}",
+    response_model=CatalogFoodRead,
+    summary="One catalogue food with its source details",
+)
+async def read_catalogue_food(
+    catalog_food_id: UUID, current_user: CurrentUser, db: DbSession
+) -> CatalogFoodRead:
+    return await catalogue_service.read_catalogue_food(db, catalog_food_id)
+
+
+@router.post(
+    "/catalogue/{catalog_food_id}/save",
+    response_model=UserFoodRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Copy a catalogue food into My foods (200 when it is already there)",
+)
+async def save_catalogue_food(
+    catalog_food_id: UUID,
+    payload: CatalogSaveRequest,
+    response: Response,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> UserFoodRead:
+    food, created = await catalogue_service.save_catalogue_food(
+        db, current_user, catalog_food_id, is_favorite=payload.is_favorite
+    )
+    if not created:
+        response.status_code = status.HTTP_200_OK
+    return food
 
 
 # ── the daily log ──
