@@ -1,3 +1,14 @@
+> **Arşiv notu (2026-12-20).** Kayıt `docs/ai/tasks/` altından buraya taşındı; aşağıdaki özgün metin değiştirilmedi. Tarihli kayıtlı durum:
+>
+> - **Kaynak:** `automation/002-coaching-gorunurlugu`, PR #7 HEAD `327f192893fb36ce0af49400cd2f8e4bd4449d2e`.
+> - **Birleşme:** PR #7, 2026-12-09'da birleştirildi (main'de `fc87f64`).
+> - **Otomatik doğrulama (PR #7 gövdesi, controller beyanı):** typecheck, lint, bayrak kapalı ve açıkken tam node testleri (her biri 1084), iOS JS export, korunan yol karşılaştırması, `git diff --check`. Testler gerçek yönlendirici veya cihaz değil, sahte bağımlılıklarla çalışır.
+> - **Bağımsız inceleme:** PR gövdesine göre ayrı, salt okunur bir inceleme "bulgu yok" döndürdü; telefon işletmedi, komutları yeniden çalıştırmadı. GitHub'da review kaydı yok.
+> - **Dağıtım:** önizleme update `01a25b93-9c72-7413-857f-5639db19a3a7`, `testflight-staging`, runtime 1.0.0 / Build 5, ayrı sahip izniyle yayımlandı (PR gövdesi).
+> - **Sahibin cihaz kabulü:** PR gövdesine göre Efe 327f192 önizlemesinde başarılı iPhone kabulünü bildirdi ve entegrasyonu açıkça yetkilendirdi. Dört telefon alt akışı (profilde Coaching girişi yok, bitmiş antrenmanda geri bildirim yok, program düzenleme, çıkış/giriş) ayrı ayrı bildirilmedi.
+> - **Metinde eskimiş ifade:** "İnceleme — ChatGPT: <bekliyor>" ve kabul kutuları birleşme öncesidir. Bayrak açık yol cihazda denenmedi.
+> - **Karar kaydı:** `docs/ai/DECISIONS.md` "Kabul edilmiş ve uygulanmış kararlar".
+
 # Görev 002 — Coaching'i feature flag ile gizleme
 
 Bakılan: main@`6f7b1531424ad1273f001f3e603caafc98932fbe`; PR #5@`fc0d5ea6430d8db80e63e4aea4307093c3f6b1d1` (kod kabulü verildi, birleştirme bekliyordu).

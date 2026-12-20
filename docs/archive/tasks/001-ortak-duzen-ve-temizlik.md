@@ -1,3 +1,13 @@
+> **Arşiv notu (2026-12-20).** Kayıt `docs/ai/tasks/` altından buraya taşındı; aşağıdaki özgün metin değiştirilmedi. Tarihli kayıtlı durum:
+>
+> - **Kaynak:** `automation/001-shared-workflow-cleanup`, PR #5 HEAD `fc0d5ea6430d8db80e63e4aea4307093c3f6b1d1`.
+> - **Birleşme:** PR #5, 2026-12-09'da birleşti (main'de `cc375d0`). Başlangıç onayı 2026-12-01 (aşağıda).
+> - **Otomatik doğrulama:** PR #5 gövdesi arşiv dosyalarının blob özdeşliğini (üç dosya %100 yeniden adlandırma) ve silinen kullanılmayan şablon dosyaları için kullanım kanıtını kaydeder. Kaynak: PR gövdesi (yazar beyanı).
+> - **Bağımsız inceleme:** Görev metni iki planlama incelemesinden geçti (aşağıdaki "İnceleme — ChatGPT" bölümü). Uygulama diff'inin ayrı bir bağımsız incelemesi bu repoda doğrulanamadı; GitHub'da PR #5 üzerinde review kaydı yok.
+> - **Dağıtım:** yok; görev yalnız belge ve kullanılmayan dosyalarla sınırlıydı, uygulama davranışı değişmedi.
+> - **Sahibin cihaz kabulü:** görev kendi metnine göre telefon kontrolü gerektirmedi. Kod kabulü Görev 002 kaydının başında (2026-12-02) "kod kabulü verildi, birleştirme bekliyordu" diye geçer; Birleşme 2026-12-09'da gerçekleşti.
+> - **Metinde eskimiş ifade:** "Görev 001 uygulaması henüz kabul edilmiş değildir" ve işaretsiz kabul kutuları, birleşme öncesi durumu yansıtır. Güncel durum bu nottur.
+
 # Görev 001 — Ortak çalışma düzeni ve sınırlı temizlik
 
 Bakılan: main@`9ff55d5f81a61e5b1247bcff040480cec67651a6`; PR #4@`94f43aac7b92ffda1bd6c1ce9bb988c1aebbdf85`.

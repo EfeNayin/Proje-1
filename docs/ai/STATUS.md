@@ -1,40 +1,58 @@
 # Güncel durum
 
-Doğrulama tarihi: 2026-12-10.
-Bakılan main: `b0d5b35aa48bfdce71305de2831a14eb40a745cc` (`origin/main`, PR #10 / Görev 006 birleştikten sonra, Görev 007 başlangıcında doğrulandı).
-Bu bir tarihli özet; işe başlamadan GitHub durumu yeniden kontrol edilir. Bu dosya kendi commit'inin veya henüz oluşmamış merge'in SHA'sını içermez.
+Doğrulama tarihi: 2026-12-20.
+Bakılan: `origin/main` = `fa37d38de0a9c1d17344923a79f0c9ccb16ec8a4` (PR #19 birleşme commit'i, 2026-12-20 12:50 UTC). Belge çalışmasının başında ve sonunda yeniden çekildi; ilerlememişti. `fa37d38` ağacı PR #19 HEAD'i `b1407eb9f8227580ab10cf1e65312be15d373ae8` ile birebir aynıdır (`git diff` boş).
+Bu tarihli bir özettir; işe başlamadan GitHub durumu yeniden kontrol edilir. Bu dosya kendi commit'inin SHA'sını içermez. **Bu dosya güncel main'in test sayısını vermez.** Tablodaki sayılar, yanındaki PR'ın kendi kaynak revizyonu için yapılan beyandır; sonraki commit'lerin sonucu değildir. Tarihli kanıt için ilgili görev kaydındaki "Kabul ve doğrulama" bölümüne ve PR gövdesine bakılır.
 
-## Main ve önizleme
+## Ürün (main'de)
 
-- PR #1–#10 birleşmiş (#10 Görev 006, TR/EN; #9 Görev 005, Sentry): #5 Görev 001 (ortak belgeler), #6 Aures becerileri, #7 Görev 002 (coaching bayrakla gizli), #8 Görev 003 (Diet günlük arayüzü + History > Diet). Görev 003 için sahibin kabulü yalnız görünen Diet arayüzünü kapsar.
-- Main'de antrenman kaydı, programlar/şablonlar, geçmiş, haftalık kas hacmi ve değerlendirme akışları bulunuyor.
-- Ana navigasyon: Volume · History · Workout · Exercises · Diet. Profile başlıktan açılıyor; Research, Create program altında. Yuvarlak alt bar main'de.
-- Diet: gerçek gün seçimi ve mevcut beslenme hedefleri; yemek kaydı için aşağıdaki Görev 012 satırına bak (bu dalda, main'de DEĞİL).
-- Görev 003 (main'de, PR #8): Diet boş Meal journal + altta Add food + Mon–Sun seçici + tek Calories özeti; History'de Workouts · Diet anahtarı. Yemek kaydı altyapısı hâlâ yok: Left/Eaten, porsiyon düzenleme ve silme yalnız test verisiyle doğrulandı, uygulamada kayıt üretilmez. Ayrıntı: `docs/ai/tasks/003-diet-ui-ozgunlestirme.md`.
-- Coaching: bayrakla gizli, varsayılan kapalı (`EXPO_PUBLIC_FEATURE_COACHING=1` ile açılır; Görev 002, main'de, PR #7). Yalnız derleme zamanı bayrağı; sunucu verisi ve backend aynı.
-- Görev 005 (main'de, PR #9): yapılandırılabilir Sentry hata raporlama. Önizleme TestFlight `1.0.1 (6)` + son temizlik OTA. Efe kontrollü JS Sentry olayının ve temizlik/yeniden başlatma adımının çalıştığını bildirdi; gerçek native çökme iletimi TEST EDİLMEDİ. Ayrıntı: `docs/ai/tasks/005-mobil-hata-raporlama.md`.
-- Görev 006 (main'de, PR #10): ortak TR/EN dil altyapısı (`mobile/src/i18n/`), cihaz dili varsayılanı, Profile > Hesap altında Dil / Language seçici; beş ana sekme ve ortak bileşenler çevrildi. Efe Build 6'da yalnız dil değişiminin başarılı olduğunu bildirdi; daha geniş cihaz kabulü yok, antrenman taslağı korunması cihazda denenmedi. Ayrıntı: `docs/ai/tasks/006-tr-en-dil-destegi.md`.
-- Görev 007 (2026-12-10, `automation/007-volume-week-timezone` dalında, bağımsız inceleme ve sahip kabulü bekliyor): haftalık hacim hafta anahtarı kullanıcı-yerel SQL DATE; DB oturum saat dilimi Pazartesi'yi Pazar'a kaydıramaz. Yalnız backend servis + regresyon testi. Ayrıntı: `docs/ai/tasks/007-haftalik-hacim-saat-dilimi.md`.
-- Görev 009 (2026-12-11, `automation/009-program-onerisi` dalında, main@17e805d üzerinde; bağımsız inceleme, iPhone kontrolü ve sahip kabulü bekliyor): yalnız yeni oluşturulan hesap için bir kez, atlanabilir iki adımlı ilk giriş (bellekte tek seferlik sinyal) + kural tabanlı tek örnek program önerisi; Workout > Örnek programlar'dan tekrar açılabilir. Yalnız mobil; backend/şema değişmedi. Ayrıntı: `docs/ai/tasks/009-ilk-giris.md`.
-- Görev 010 (2026-12-12, `automation/010-koruma-kalorisi` dalında, main@483b36c üzerinde; inceleme, iPhone kontrolü ve sahip kabulü bekliyor): yeni hesapta ilk ekran olarak isteğe bağlı iki adımlı tahmini koruma kalorisi (durumsuz sunucu önizlemesi, hedef/profil yalnız açık onayla yazılır); Diet > Hedefler'den tekrar açılır. Ayrıntı: `docs/ai/tasks/010-koruma-kalorisi.md`.
-- Görev 012 (2026-12-20, `feat/food-logging` dalında, `integration/shared-development-baseline@ae7852e` üzerinde; inceleme, iPhone kontrolü ve sahip kabulü bekliyor): Diet sekmesinde elle, sunucu destekli yemek kaydı (Add food hub, manuel form, kayıtlı yemekler/favoriler, düzenle/kopyala/sil + 5 sn Undo, önceki öğünü tekrarla, günlük hedef anlık görüntüsü) ve eski cihaz günlüğünün hesaba tekrar denenebilir aktarımı. Backend: iki yalnız-ekleme migration, `b5e1d0c7a942` (4 tablo) ve `c7d2a9f4e1b6` (aktarım makbuzları: silinen kayıt geri gelmez, özgün değerler arşivde). Barcode ve AI kutuları devre dışı, "Later" etiketli. Telefonda denenmedi; backend ve mobil otomatik testlerle doğrulandı. Dağıtım sırası: backend + migration ÖNCE canlıda hazır olmalı, sonra bağımlı OTA. Ayrıntı: `docs/ai/tasks/012-yemek-kaydi.md`.
-- PR #4 önizlemesi 23 Kasım'da TestFlight Aures `1.0.0 (5)` için yayımlandı (iOS update `01a2086d-55fe-78fd-a8cd-6214f0b5258a`, kanal `testflight-staging`, runtime `1.0.0`). Efe önizlemenin düzgün göründüğünü bildirdi. VoiceOver, gerçek Dynamic Type ve gece yarısı/arka plan dönüşü denenmiş sayılmaz. Bu önizleme sonraki kodun kanıtı değildir.
-- PR #4 kodunda controller kontrolleri (typecheck, lint, 109 ilgili test, diff) ve bağımsız inceleme geçmişti; tarayıcı kontrolü 320/390 px'te yapıldı, fiziksel telefon kanıtı değildir.
+- Ana navigasyon: Volume · History · Workout · Exercises · Diet (yuvarlak alt bar). Profile başlıktan açılır; Research, Create program altında.
+- **Diet: elle, sunucu destekli yemek kaydı** (Görev 012, PR #18 + #19). Add food hub'ında yalnız Manual çalışır; Barcode ve AI kutuları devre dışı, "Later" etiketli. Kayıtlı yemekler ve favoriler, düzenle/kopyala/sil + 5 sn Undo, önceki öğünü tekrarla, günlük hedef anlık görüntüsü; History > Diet sunucudan okur. Eski şifreli cihaz günlüğü hesaba tekrar denenebilir aktarılır: silinen kayıt geri gelmez, çakışma veya temizlenen değer varsa telefon kopyası "Delete phone copy" ile silinene kadar saklanır. Yemek ARAMA kataloğu yoktur; ortak besin kataloğu araması **yaklaşan iştir** (aşağıda). Ayrıntı: `tasks/012-yemek-kaydi.md`.
+- İlk giriş: yeni hesap (e-posta/Google/Apple) doğrudan, sayfa başına tek soruluk, isteğe bağlı koruma kalorisi kurulumuna gider (Görev 010 + PR #16); kurulum bitince Workout'ta bir kerelik "program bul" daveti çıkar (Görev 009'un program bulucusu, Workout > Example programs'tan da açılır). `welcome.tsx` yoktur; Görev 010'da (`f7fdea5`) kaldırıldı.
+- Dil: Profile > Hesap'ta Türkçe/English seçici (kayıtlı seçim yoksa ilk cihaz dili Türkçe ise TR, değilse EN); 31 ekran dosyası çeviri kancasını kullanır. Kapsam dışı: coaching ekranları (bayrakla gizli), Research içeriği (Türkçe) ve gizli `programs` yönlendirmesi. Sunucu mesajları ve kullanıcı verisi çevrilmez.
+- Coaching bayrakla gizli, varsayılan kapalı (`EXPO_PUBLIC_FEATURE_COACHING=1` ile açılır). Yalnız derleme zamanı bayrağıdır; sunucu verisi ve backend aynıdır.
+- Hata raporlama (Sentry) yapılandırılabilir; ürün analitiği yoktur.
+- E-posta: backend `core/mailer.py` (SMTP veya Resend) şifre kurtarma kodu ve "şifre değişti" bildirimi içindir. E-posta ile kayıtta doğrulama e-postası ve pazarlama e-postası altyapısı yoktur (kodda bulunamadı).
+- Yok: ödeme/paywall, bildirimler, Apple Health (Görev 011 planlı olarak anılıyor; kayıt, dal veya commit bulunamadı), egzersiz medyası ve anatomik model (ertelendi). Render repo tanımı `plan: free`; canlı plan buradan kesinleşmez.
 
-## Notlar
+## Yayın durumu (oturum raporuna göre; bu belgeyi yazarken yeniden çalıştırılmadı)
 
-- Yerel iOS export yalnız JavaScript paketlemedir; native build veya telefon kontrolü değildir.
-- Ayrıntılı test sayıları ve eski adım kayıtları için `docs/archive/PROJE_1_CODEX_INCELEME.md` (tarihsel; güncel doğruluk için GitHub ve gerçek dosyalara bakılır).
+- Backend: Render sağlık ucu tam `fa37d38…` commit'ini bildirdi, hazırlık ucu HTTP 200 döndü. Geçici bir hesapla kimlik doğrulamalı canlı kontroller geçti (kayıtlı yemekler, favoriler, yemek oluşturma, istek tekrarı, silme, günlük okuma, aktarım tekrarı, çakışmalar, kurtarma arşivi erişimi, silinen aktarılmış kayıtlara saygı). Hesap ve verisi sonra silindi.
+- iOS OTA: `testflight-staging`, runtime `1.0.1`, TestFlight build `1.0.1 (6)`; grup `ebc94e4f-fcc1-4e65-9a39-c694552ea88b`, iOS update `01a29394-0fc3-7a94-9017-07967a627762`. Güncelleme servisi HTTP 200 ile beklenen güncellemeyi sundu.
+- Görev 012 için **sahibin fiziksel cihaz kabulü BEKLİYOR.**
 
-## Son kontrol edilen eksikler
+## Görev durumu (kaynak ve kanıt ayrı; ayrıntı görev kayıtlarında)
 
-- Yemek ARAMA veritabanı ve FatSecret entegrasyonu yok (kayıt yalnız elle ve kullanıcının kendi yemekleri; Görev 012). Barkod ve AI/fotoğraf kaydı yok. FatSecret/Türkiye seçildi; API erişimi ve koşulları ayrıca doğrulanmalı.
-- Crash raporlama main'de (Görev 005); ürün analitiği yok. i18n altyapısı main'de (Görev 006); detay/auth/program ekranları ve Profile'ın geri kalanı hâlâ İngilizce; Research içeriği Türkçe.
-- Hedef/deneyim odaklı kişiselleştiren başlangıç akışı yok; sosyal giriş onboarding'i var.
-- Ödeme/paywall ve bildirimler yok. Bunlar ücretsiz erken testin ön koşulu sayılmadı.
-- Egzersiz medyası ve anatomik model işi ertelendi; tamamlanmış sayılmaz.
-- Render repo tanımı `plan: free`; canlı hizmetin planı buradan kesinleşmez.
+Hücreler PR gövdelerindeki yazar/controller beyanlarını aktarır. GitHub API'si #11–#19 için kontrol edildi: hiçbirinde review kaydı yoktur ve hepsini `EfeNayin` hesabı açmıştır (birleşenleri yine o birleştirmiştir). #5–#10'un review kayıtları API sınırı yüzünden yeniden kontrol edilemedi; onlar için tablo yalnız PR gövdesi beyanını taşır. "İnceleme" sütunu PR'ın bildirdiği kapsamdır.
 
-## Önerilen sıra — Efe onayına tabi
+| Görev | Kaynak · PR · birleşme | Otomatik doğrulama (PR beyanı) | Bağımsız inceleme kapsamı | Dağıtım / OTA | Sahibin cihaz kabulü |
+|---|---|---|---|---|---|
+| 001 belgeler (arşiv) | #5 `fc0d5ea` · 12-09 | arşiv blob + silme kanıtı | plan incelemesi; diff incelemesi doğrulanamadı | yok | gerekmedi |
+| 002 coaching (arşiv) | #7 `327f192` · 12-09 | 1084 (bayrak kapalı/açık) | salt okunur inceleme | OTA `01a25b93…`, Build 5 | bildirildi (alt akışlar ayrı değil) |
+| 003 Diet arayüzü | #8 `c9ef63a` · 12-09 | 1103 | salt okunur inceleme | OTA `01a25c3d…`, Build 5 | PR "bekliyor" diyor; kabul kaydı belirsiz |
+| 005 Sentry (arşiv) | #9 `16aca83` · 12-10 | 1113 | salt okunur inceleme | Build 1.0.1 (6) + OTA `01a25fb4…` | JS olayı görüldü; native çökme denenmedi |
+| 006 TR/EN | #10 `1774706` · 12-10 | 1128 | "geçti" | OTA kimliği kayıtlı değil | yalnız dil değişimi bildirildi |
+| 007 hacim saat dilimi (arşiv) | #11 `f6b283b` · 12-11 | 1484 backend | "geçti" | Render `fa37d38` içinde | gerekmedi (backend) |
+| 008 cross-spawn | #12 `24c704a` · 12-11 | 1128 + `npm audit` | "geçti" | yok | yapılmadı |
+| 009 program bulucu | #13 `aa7ab39` · 12-12 | 1148 | "geçti" | PR'a göre OTA yok | BEKLİYOR |
+| 010 koruma kalorisi | #15 `f7fdea5` (otomatik "merged"); #16 `149d68e` ve #17 `ac3e0cd` AÇIK, içerikleri main'de | #15: 1508 backend / 1182 mobil; #16: 1510 / 1185; #17: 1189 mobil | yalnız #15 / `f7fdea5`; #16 ve #17 bekliyor | #15 build 1.0.1 (6) paketi hazırladığını söyler; yayın kaydı yok | BEKLİYOR |
+| 012 yemek kaydı | #18 `dacd294`, #19 `b1407eb` · 12-20 | 1295 mobil, 1613 backend (varsayılan DB oturumu) | #19: 74 etkilenen mobil test yeniden koşuldu; İstanbul DB oturumunda 1 test başarısız | Render + OTA (yukarıda) | BEKLİYOR |
 
-Crash raporlama (Görev 005) kabulü → ölçüm/dil → kişiselleştirme → gerçek yemek kaydı ve ortak özet. Ödeme ve fotoğrafla kayıt sonraki değerlendirmedir. Bu sıradaki işlerin başlaması onaylanmadı; her biri ayrı görev ve ayrı başlangıç onayı gerektirir.
+**Entegrasyon yolu (010 ve 012 için önemli).** `aeff472` main'e doğrudan itilmedi: `origin/main`'in first-parent zincirinde yoktur. Main'e PR #18'in birleşme commit'i `65d6aa8`'in ata zinciri üzerinden girdi (`dacd294` ← `ae7852e` ← `aeff472`). `aeff472`, ikinci ebeveyni `d0f2021` ile 11 commit getirdi: 3'ü PR #15'in, 2'si PR #16'nın, 1'i PR #17'nin commit'i; kalan 5'inin (`309966d`, `765dbd9`, `d67b2fa`, `aaabb85`, `d0f2021`) kendi PR'ı yoktur. PR #15, #18'den iki saniye sonra GitHub tarafından "merged" işaretlendi; #16 ve #17 açık kaldı ama commit'leri main'dedir. Bu commit'lerin PR'a özgü bağımsız incelemesi ve sahip kabulü **doğrulanamadı**. Tam döküm: `tasks/010-koruma-kalorisi.md`.
+
+## Açık doğrulamalar
+
+- Fiziksel iPhone kabulü bekleyenler: 003 (belirsiz), 006 (dil değişimi dışı), 009, 010, 012. VoiceOver, gerçek Dynamic Type, iki cihaz ve eski sürümden yükseltme (012 aktarımı) denenmedi.
+- Sentry: gerçek native çökme iletimi ve Sentry proje gizlilik ayarları doğrulanmadı.
+- Tabloda "otomatik doğrulama" fiziksel cihaz sonucu değildir. Yerel iOS export yalnız JavaScript paketlemedir.
+
+## Bekleyen takipler (bu PR'da uygulanmadı)
+
+1. `backend/tests/test_weekly_volume.py` içindeki UTC hafta karşılaştırmasını açıkça UTC yapmak ve UTC ile Europe/Istanbul veritabanı oturumlarında doğrulamak. Kaynak: bağımsız incelemede İstanbul oturumunda bildirilen tek zamana duyarlı test başarısızlığı. Statik okumada `utc_week` sorgusu oturum saat dilimini kullanıyor; testin adı kayda geçmedi ve yeniden üretilmedi.
+2. Kullanılmayan temaları, şablon dosyalarını, fontları ve kullanılmayan Hercules görselini doğrulayıp silmek.
+3. Dağıtım ve Maestro rehberlerini (kök `README.md`) odaklı operasyon belgelerine bölmek.
+4. Yaklaşan iş: ortak besin kataloğu araması. Plan: Open Food Facts, USDA ve doğrulanmış yerel ürün/tarifler; FatSecret fiyat yanıtı sonrası değerlendirmede. Plan, Efe'nin 2026-12-20 görev bildirimine dayanır; kod, lisans veya fiyat kaydı depoda yoktur (`DECISIONS.md`).
+
+## Önerilen sıra: Efe onayına tabi
+
+Fiziksel cihaz kabulleri (özellikle 012 aktarımı) → ortak besin kataloğu → yukarıdaki takipler. Hiçbiri onaylanmış başlangıç değildir; her biri ayrı görev ve ayrı başlangıç onayı gerektirir.

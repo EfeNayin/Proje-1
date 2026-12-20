@@ -1,3 +1,13 @@
+> **Arşiv notu (2026-12-20).** Kayıt `docs/ai/tasks/` altından buraya taşındı; aşağıdaki özgün metin değiştirilmedi. Tarihli kayıtlı durum:
+>
+> - **Kaynak:** `automation/007-volume-week-timezone`, PR #11 HEAD `f6b283b94c3f9838a42e1d8a34a16efbec46cf05`.
+> - **Birleşme:** PR #11, 2026-12-11'de birleştirildi (main'de `1c80e81`). Metindeki "dal ... bekliyor" durumu birleşme öncesidir.
+> - **Otomatik doğrulama (PR #11 gövdesi):** 23 odaklı analytics testi, 1484 backend testi, ruff, mypy, kapsam ve diff kontrolleri; izole PostgreSQL 16 + Redis. Yeni regresyon testi eski kodda Istanbul oturumunda başarısız, düzeltmeyle geçer. Bu sayılar 007 kaynağına aittir, güncel sayı değildir.
+> - **Bağımsız inceleme:** PR gövdesine göre "değişiklik istenmedi". GitHub'da review kaydı yok.
+> - **Dağıtım:** ayrı bir dağıtım kaydı yok; düzeltme, oturum raporuna göre 2026-12-20'de Render sağlık ucunun bildirdiği `fa37d38` sürümünün atalarındadır. PR #11 gövdesi canlı Render/Neon davranışının kontrol edilmediğini söyler ve sonradan yapıldığına dair kayıt bulunamadı.
+> - **Sahibin cihaz kabulü:** gerekmedi (yalnız backend); telefon kontrolü yapılmadı.
+> - **Açık takip:** `backend/tests/test_weekly_volume.py` içindeki `utc_week` sorgusu `date_trunc('week', w.performed_at)` ifadesini oturum saat diliminde yorumlar; bağımsız bir incelemede Istanbul veritabanı oturumunda zaman dilimine duyarlı bir test başarısızlığı raporlandı. Düzeltme ayrı görevdir (`docs/ai/STATUS.md` "Bekleyen takipler").
+
 # Görev 007 — Haftalık hacimde kullanıcı-yerel hafta tarihi
 
 Taban: main@b0d5b35aa48bfdce71305de2831a14eb40a745cc (PR #10 birleşmiş). Dal: `automation/007-volume-week-timezone`. Yetki: Efe, 2026-12-10 (cihaz kabulü/merge/dağıtım değil).
