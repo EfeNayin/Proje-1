@@ -14,6 +14,7 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -549,6 +550,45 @@ async def _populate(
         await client.put("/body/measurements", headers=who.headers, json={"weight_kg": 82.4})
     ).status_code == 200
 
+    # Food: a saved food, a logged entry (with its idempotency receipt) and the day's goals.
+    goals = await client.patch(
+        "/nutrition/goals",
+        headers=who.headers,
+        json={"calorie_goal": 2400, "protein_goal_g": 180},
+    )
+    assert goals.status_code == 200, goals.text
+    saved = await client.post(
+        "/nutrition/foods",
+        headers=who.headers,
+        json={
+            "name": "Greek yoghurt",
+            "ref_amount": 100,
+            "ref_unit": "g",
+            "calories": 97,
+            "protein_g": 9,
+            "carbs_g": 4,
+            "fat_g": 5,
+            "kcal_source": "manual",
+        },
+    )
+    assert saved.status_code == 201, saved.text
+    eaten = await client.post(
+        "/nutrition/log",
+        headers=who.headers,
+        json={
+            "request_id": str(uuid4()),
+            "meal": "lunch",
+            "log_date": datetime.now(UTC).date().isoformat(),
+            "name": "Chicken and rice",
+            "protein_g": 30,
+            "carbs_g": 50,
+            "fat_g": 10,
+            "calories": 410,
+            "kcal_source": "computed",
+        },
+    )
+    assert eaten.status_code == 201, eaten.text
+
     # A coach's own, never-used invite code.
     assert (await client.post("/coaching/enable", headers=who.headers)).status_code == 200
     assert (await client.post("/coaching/invites", headers=who.headers)).status_code == 201
@@ -576,6 +616,10 @@ class TestEverythingTheAccountOwnsIsDeleted:
             "readiness_logs",
             "body_measurements",
             "coach_invites",
+            "user_foods",
+            "food_log_entries",
+            "food_log_requests",
+            "food_day_goals",
         ):
             assert populated[table] > 0, f"the fixture must exercise {table}"
         snapshots = await db.execute(
@@ -1082,6 +1126,11 @@ class TestEveryReferenceToAUserHasADecision:
         ("coach_invites", "coach_id", "CASCADE"),
         ("example_program_copy_requests", "user_id", "CASCADE"),
         ("exercises", "created_by", "SET NULL"),
+        # Food the account saved or logged, its idempotency receipts and its daily goal snapshots
+        # are personal data and go with it.
+        ("food_day_goals", "user_id", "CASCADE"),
+        ("food_log_entries", "user_id", "CASCADE"),
+        ("food_log_requests", "user_id", "CASCADE"),
         ("password_reset_challenges", "user_id", "CASCADE"),
         ("program_lineages", "coach_id", "CASCADE"),
         ("program_offers", "coach_id", "CASCADE"),
@@ -1089,6 +1138,7 @@ class TestEveryReferenceToAUserHasADecision:
         ("readiness_logs", "user_id", "CASCADE"),
         ("refresh_tokens", "user_id", "CASCADE"),
         ("template_save_requests", "user_id", "CASCADE"),
+        ("user_foods", "user_id", "CASCADE"),
         # Linked Google/Apple identities belong to the account and go with it.
         ("user_identities", "user_id", "CASCADE"),
         ("workouts", "user_id", "CASCADE"),
