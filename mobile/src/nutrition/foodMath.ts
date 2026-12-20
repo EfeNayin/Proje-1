@@ -543,3 +543,75 @@ export function goalImpact(eaten: number | null, adding: number | null, goal: nu
   const fraction = goal && after !== null ? Math.max(0, Math.min(1, after / goal)) : 0;
   return { before: eaten, after, goal, fraction };
 }
+
+// ───────────────────────── prefilled forms ─────────────────────────
+
+const inputOf = (value: number | null, language: "en" | "tr") => formatInput(value, language);
+
+/**
+ * A saved food as a form, so the amount can be changed before logging. A food measured in g or
+ * ml opens "From label · per 100" with its numbers per 100 and the last-used amount; a serving
+ * food opens "Total" with the numbers for that many servings. Calories typed by the user (or
+ * read from a label) stay as typed; an estimate keeps following the macros.
+ */
+export function formFromFood(food: UserFood, meal: Meal, language: "en" | "tr"): FoodFormState {
+  const amount = quickAmount(food);
+  const base = blankForm(meal);
+  const manual = food.kcal_source === "manual";
+  if (food.ref_unit === "serving") {
+    const total = (value: number | null) => scaleByRatio(value, amount, food.ref_amount);
+    return {
+      ...base,
+      name: food.name,
+      mode: "total",
+      unit: "serving",
+      amount: inputOf(amount, language),
+      protein: inputOf(total(food.protein_g), language),
+      carbs: inputOf(total(food.carbs_g), language),
+      fat: inputOf(total(food.fat_g), language),
+      calories: inputOf(total(food.calories), language),
+      manualCalories: manual,
+      fiber_g: inputOf(total(food.fiber_g), language),
+      sugar_g: inputOf(total(food.sugar_g), language),
+      saturated_fat_g: inputOf(total(food.saturated_fat_g), language),
+      salt_g: inputOf(total(food.salt_g), language),
+    };
+  }
+  const per100 = (value: number | null) => scaleByRatio(value, 100, food.ref_amount);
+  return {
+    ...base,
+    name: food.name,
+    mode: "per100",
+    unit: food.ref_unit,
+    amount: inputOf(amount, language),
+    protein: inputOf(per100(food.protein_g), language),
+    carbs: inputOf(per100(food.carbs_g), language),
+    fat: inputOf(per100(food.fat_g), language),
+    calories: inputOf(per100(food.calories), language),
+    manualCalories: manual,
+    fiber_g: inputOf(per100(food.fiber_g), language),
+    sugar_g: inputOf(per100(food.sugar_g), language),
+    saturated_fat_g: inputOf(per100(food.saturated_fat_g), language),
+    salt_g: inputOf(per100(food.salt_g), language),
+  };
+}
+
+/** A recently logged food as a form: the numbers and amount of its last use, as totals. */
+export function formFromRecent(recent: RecentFood, meal: Meal, language: "en" | "tr"): FoodFormState {
+  return {
+    ...blankForm(meal),
+    name: recent.name,
+    mode: "total",
+    unit: recent.unit ?? "g",
+    amount: inputOf(recent.amount, language),
+    protein: inputOf(recent.protein_g, language),
+    carbs: inputOf(recent.carbs_g, language),
+    fat: inputOf(recent.fat_g, language),
+    calories: inputOf(recent.calories, language),
+    manualCalories: recent.kcal_source !== "computed",
+    fiber_g: inputOf(recent.fiber_g, language),
+    sugar_g: inputOf(recent.sugar_g, language),
+    saturated_fat_g: inputOf(recent.saturated_fat_g, language),
+    salt_g: inputOf(recent.salt_g, language),
+  };
+}

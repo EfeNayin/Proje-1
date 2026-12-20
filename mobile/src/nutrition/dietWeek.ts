@@ -76,9 +76,13 @@ export type WeekDay = {
   longLabel: string;
 };
 
-/** Monday to Sunday of the week that contains `today`. */
-export function weekContaining(today: CalendarDate, i18n: Translator = EN): WeekDay[] {
-  const monday = startOfWeek(today);
+/** Monday to Sunday of the week that contains `anchor` (default: `today`), with `today` marked. */
+export function weekContaining(
+  today: CalendarDate,
+  i18n: Translator = EN,
+  anchor: CalendarDate = today,
+): WeekDay[] {
+  const monday = startOfWeek(anchor);
   return Array.from({ length: 7 }, (_unused, index) => {
     const date = addDays(monday, index);
     return {

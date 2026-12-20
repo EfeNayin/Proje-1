@@ -1,11 +1,8 @@
 import { Platform } from "react-native";
-import { createJournalRegistry } from "./dietJournalStore";
-import { deleteDeviceJournal, deviceJournal } from "./dietJournalStorage";
 
-// Like authentication, the development browser preview is memory-only.
-const registry = createJournalRegistry(Platform.OS === "web" ? undefined : deviceJournal);
-export const dietJournalFor = registry.forOwner;
-export const resetJournalSession = registry.reset;
+import { deleteDeviceJournal } from "./dietJournalStorage";
+
+/** Erases an account's older on-device journal; used when the account itself is deleted. */
 export async function forgetJournal(owner: string) {
   if (Platform.OS !== "web") await deleteDeviceJournal(owner);
 }

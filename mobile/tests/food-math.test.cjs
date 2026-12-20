@@ -243,3 +243,53 @@ test('goal impact: unknown totals give an empty bar, not a guess', () => {
   assert.equal(m.goalImpact(10, null, 180).after, null);
   assert.equal(m.goalImpact(10, 5, null).fraction, 0);
 });
+
+const savedFood = (over = {}) => ({
+  id: 'f1', name: 'Yoghurt', brand: null, ref_amount: 100, ref_unit: 'g', calories: 97, protein_g: 9, carbs_g: 4,
+  fat_g: 5, fiber_g: null, sugar_g: null, saturated_fat_g: null, salt_g: 0.1, kcal_source: 'manual',
+  is_favorite: false, last_amount: 250, created_at: '', ...over,
+});
+
+test('a saved food in grams opens per 100 with its last amount, and logs the same numbers as the quick add', () => {
+  const food = savedFood();
+  const f = m.formFromFood(food, 'snack', 'en');
+  assert.equal(f.mode, 'per100');
+  assert.equal(f.amount, '250');
+  assert.equal(f.protein, '9');
+  assert.equal(f.calories, '97');
+  assert.equal(f.manualCalories, true);
+  const r = m.resolveForm(f);
+  const quick = m.entryFromFood(food, 250, 'snack', ctx());
+  assert.equal(r.totals.calories, quick.calories);
+  assert.equal(r.totals.protein_g, quick.protein_g);
+  assert.equal(r.totals.salt_g, quick.salt_g);
+  assert.equal(r.totals.fiber_g, null);
+});
+
+test('a food saved per 250 g is shown per 100, a serving food as totals, Turkish with a comma', () => {
+  const big = m.formFromFood(savedFood({ ref_amount: 250, calories: 200, protein_g: 12.5, last_amount: null }), 'lunch', 'tr');
+  assert.equal(big.protein, '5');
+  assert.equal(big.calories, '80');
+  assert.equal(big.amount, '250');
+  const serving = m.formFromFood(
+    savedFood({ ref_unit: 'serving', ref_amount: 1, last_amount: 2, protein_g: 1.25, calories: 100, kcal_source: 'computed' }), 'lunch', 'tr');
+  assert.equal(serving.mode, 'total');
+  assert.equal(serving.protein, '2,5');
+  assert.equal(serving.amount, '2');
+  assert.equal(serving.manualCalories, false);
+});
+
+test('a recent food comes back with its last amount and numbers as totals', () => {
+  const recent = {
+    user_food_id: null, name: 'Toast', amount: 2, unit: 'serving', calories: 154, protein_g: 6, carbs_g: 28, fat_g: 2,
+    fiber_g: null, sugar_g: null, saturated_fat_g: null, salt_g: null, kcal_source: 'computed', is_favorite: false, last_logged_on: '2026-12-19',
+  };
+  const f = m.formFromRecent(recent, 'breakfast', 'en');
+  assert.equal(f.mode, 'total');
+  assert.equal(f.unit, 'serving');
+  assert.equal(f.amount, '2');
+  assert.equal(f.manualCalories, false);
+  const r = m.resolveForm(f);
+  assert.equal(r.totals.calories, 154);
+  assert.equal(r.totals.fat_g, 2);
+});

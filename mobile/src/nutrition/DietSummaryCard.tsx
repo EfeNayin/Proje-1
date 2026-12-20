@@ -72,7 +72,7 @@ export function DietSummaryCard({
   const calories = valueOf("calories");
   const targetCalories = targets?.calories ?? null;
   const progress =
-    totals !== null && targetCalories !== null && targetCalories > 0
+    totals !== null && totals.calories !== null && targetCalories !== null && targetCalories > 0
       ? Math.min(1, Math.max(0, totals.calories / targetCalories))
       : null;
 
