@@ -23,7 +23,9 @@ import { programOffersStore } from "../coaching/programOffersSession";
 import { programPreparationStore } from "../coaching/programPreparationSession";
 import { receivedFeedbackStore } from "../coaching/receivedFeedbackSession";
 import { workoutFeedbackStore } from "../coaching/workoutFeedbackSession";
-import { forgetJournal, resetJournalSession } from "../nutrition/dietJournalSession";
+import { deviceTransfer } from "../nutrition/deviceTransferSession";
+import { forgetJournal } from "../nutrition/dietJournalSession";
+import { resetFoodSession } from "../nutrition/foodSession";
 import { maintenanceDraft } from "../nutrition/maintenance";
 import { dailyCheckinStore } from "../readiness/dailyCheckinSession";
 import { nativeProviders } from "../social/nativeProviders";
@@ -72,7 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         resetAccountState: () => {
           coachingStore.reset();
           maintenanceDraft.reset();
-          resetJournalSession();
+          resetFoodSession();
+          deviceTransfer.reset();
           athleteExerciseHistoryStore.reset();
           workoutFeedbackStore.reset();
           receivedFeedbackStore.reset();
