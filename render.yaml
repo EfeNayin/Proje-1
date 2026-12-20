@@ -1,5 +1,5 @@
 # Render Blueprint for the BODYTRACK STAGING API (optional; the same settings can be entered by
-# hand in the dashboard, see README.md, "Staging'e dağıtım").
+# hand in the dashboard, see docs/ops/staging-deployment.md).
 #
 # NOT validated against Render (that needs an account), and nothing here has been deployed.
 # No secret belongs in this file: every `sync: false` value is typed into the dashboard

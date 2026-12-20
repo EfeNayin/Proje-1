@@ -77,7 +77,7 @@ class Settings(BaseSettings):
     # ── Rate limiting (shared through Redis; see app/core/ratelimit.py) ──
     # Each limit is "this many admitted requests per window"; the window starts at
     # the first request and the counter disappears when it ends. Defaults and the
-    # reasoning behind them are in README.md ("Hız sınırları").
+    # reasoning behind them are in docs/ops/authentication.md ("Hız sınırları").
     RATE_LIMIT_KEY_PREFIX: str = "bt:rl"
     # Both timeouts bound how long a request can wait on Redis before it is
     # answered with 503; a limiter that cannot decide never lets the request through.
@@ -109,9 +109,10 @@ class Settings(BaseSettings):
     RATE_LIMIT_DELETE_IP_LIMIT: int = Field(default=20, ge=1)
     RATE_LIMIT_DELETE_IP_WINDOW_SECONDS: int = Field(default=900, ge=1)
 
-    # Password recovery (see README.md, "Parola kurtarma"). A code request is counted
-    # per requester, per email address as typed and as a resend cooldown, whether or
-    # not the address belongs to an account; confirmations per requester and per address.
+    # Password recovery (see docs/ops/authentication.md, "Parola kurtarma").
+    # A code request is counted per requester, per email address as typed and as a
+    # resend cooldown, whether or not the address belongs to an account; confirmations
+    # per requester and per address.
     RATE_LIMIT_RECOVERY_REQUEST_IP_LIMIT: int = Field(default=15, ge=1)
     RATE_LIMIT_RECOVERY_REQUEST_IP_WINDOW_SECONDS: int = Field(default=3600, ge=1)
     RATE_LIMIT_RECOVERY_REQUEST_ACCOUNT_LIMIT: int = Field(default=5, ge=1)
@@ -129,7 +130,8 @@ class Settings(BaseSettings):
     PASSWORD_RESET_CODE_TTL_SECONDS: int = Field(default=900, ge=60, le=3600)
     PASSWORD_RESET_MAX_ATTEMPTS: int = Field(default=5, ge=1, le=10)
 
-    # ── Sign in with Google / Apple (see README.md, "Google ve Apple ile giriş") ──
+    # ── Sign in with Google / Apple ──
+    # (see docs/ops/authentication.md, "Google ve Apple ile giriş")
     # Both are OFF unless their flag is true AND every value they need is set; a flag with
     # missing values is a startup error outside development (check_deployment_safety), and
     # the app is told a provider is unavailable until it is fully configured. Secrets live
@@ -217,7 +219,7 @@ class Settings(BaseSettings):
     # ── Reverse proxy ──
     # uvicorn reads this variable itself (the peers whose X-Forwarded-For it believes).
     # It is declared here only so a wildcard can be refused outside development; the
-    # client-address model is in README.md ("Hız sınırları").
+    # client-address model is in docs/ops/authentication.md ("Hız sınırları").
     FORWARDED_ALLOW_IPS: str | None = None
 
     # ── Browser preview (development only) ──

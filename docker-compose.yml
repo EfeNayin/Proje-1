@@ -64,7 +64,7 @@ services:
     # Loopback only: this is a development server (--reload, /docs, a development
     # JWT key), so it must not be reachable from the LAN. The iOS Simulator and the
     # browser on this machine still use http://localhost:8000. A physical phone
-    # cannot reach it; see README.md ("Yerel geliştirme: ağ erişimi").
+    # cannot reach it; see docs/ops/local-development.md ("Ağ erişimi ve JWT anahtarı").
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
