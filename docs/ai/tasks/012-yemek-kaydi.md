@@ -31,9 +31,9 @@ Barkod, AI/fotoğraf, yemek arama veritabanı (FatSecret), mikro besinler, halka
 ## Kabul ve doğrulama
 
 Gerçek sonuçlar (otomatik; fiziksel cihaz DEĞİL):
-- [x] Mobil: `npx tsc --noEmit` sıfır hata; `npm run lint` sıfır hata/uyarı; `node --test tests/*.test.cjs` 1287/1287 geçti.
+- [x] Mobil: `npx tsc --noEmit` sıfır hata; `npm run lint` sıfır hata/uyarı; `node --test tests/*.test.cjs` 1295/1295 geçti.
 - [x] iOS JS paketleme: `EXPO_PUBLIC_API_URL=https://proje-1-t6lh.onrender.com CI=1 npx expo export --platform ios` başarılı (yalnız paketleme).
-- [x] Backend: ruff (app + tests) ve mypy strict temiz; `alembic check` fark yok; tek head `c7d2a9f4e1b6`; gidiş-dönüş ve geri doldurma elle denendi. Tam paket sonucu PR gövdesinde. (İlk koşuda hesap silme denetim testi yeni dört tabloyu listede bulamadığı için başarısız oldu; dört tablo CASCADE olarak denetim listesine eklendi.)
+- [x] Backend: ruff (app + tests) ve mypy strict temiz; `alembic check` fark yok; tek head `c7d2a9f4e1b6`; gidiş-dönüş ve geri doldurma elle denendi. Tam paket gerçek PostgreSQL'e karşı: 1613 geçti, 0 başarısız (aktarım makbuzu testleri dahil). (İlk koşuda hesap silme denetim testi yeni dört tabloyu listede bulamadığı için başarısız oldu; dört tablo CASCADE olarak denetim listesine eklendi.)
 - [ ] Telefon kontrolü (yapılmadı; aşağıdaki liste). Yapılmadan "telefonda denendi" denmez.
 
 ## Telefon kontrol listesi (bekliyor)
