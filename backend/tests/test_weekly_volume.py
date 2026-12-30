@@ -12,19 +12,23 @@ and only shows up as slightly wrong MEV/MAV/MRV numbers.
 
 from datetime import datetime
 from decimal import Decimal
+from typing import Any
 from zoneinfo import ZoneInfo
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select, text
+from sqlalchemy import Row, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domains.analytics.service import _classify
 from app.models import Exercise, Set, User, Workout
 
+# `utc_week` slices the week in UTC on purpose, so it must say so: without the explicit
+# `AT TIME ZONE 'UTC'`, date_trunc on a timestamptz follows the database SESSION zone and
+# the "UTC" column silently becomes local time whenever the session is not UTC.
 WEEK_BOUNDARIES_SQL = text("""
     SELECT
-        date_trunc('week', w.performed_at)::date                         AS utc_week,
+        date_trunc('week', w.performed_at AT TIME ZONE 'UTC')::date      AS utc_week,
         date_trunc('week', w.performed_at AT TIME ZONE u.timezone)::date AS local_week
     FROM workouts w
     JOIN users u ON u.id = w.user_id
@@ -58,9 +62,37 @@ async def _log_workout(
     return workout
 
 
+async def _week_boundaries(db: AsyncSession, workout_id: object, session_zone: str) -> Row[Any]:
+    """Run WEEK_BOUNDARIES_SQL on a connection whose session zone is `session_zone`.
+
+    The zone is set transaction-locally (`set_config(..., true)`), so it touches only this
+    session's connection and never the database. The backend pid and `SHOW TimeZone` are read
+    before and after the query, which proves the zone applied to the very connection that ran
+    the assertion's SQL and was still in force when it ran.
+    """
+    await db.execute(text("SELECT set_config('TimeZone', :zone, true)"), {"zone": session_zone})
+    backend_pid = await db.scalar(text("SELECT pg_backend_pid()"))
+    assert await db.scalar(text("SHOW TimeZone")) == session_zone
+
+    row = (await db.execute(WEEK_BOUNDARIES_SQL, {"workout_id": workout_id})).one()
+
+    assert await db.scalar(text("SELECT pg_backend_pid()")) == backend_pid
+    assert await db.scalar(text("SHOW TimeZone")) == session_zone
+    return row
+
+
+# The two comparisons must not depend on where the database session happens to live.
+SESSION_ZONES = ["UTC", "Europe/Istanbul"]
+
+
 class TestWeekBoundary:
+    @pytest.mark.parametrize("session_zone", SESSION_ZONES)
     async def test_early_monday_in_istanbul_stays_in_that_week(
-        self, client: AsyncClient, db: AsyncSession, register_payload: dict[str, str]
+        self,
+        client: AsyncClient,
+        db: AsyncSession,
+        register_payload: dict[str, str],
+        session_zone: str,
     ) -> None:
         """01:00 Monday in Istanbul is 22:00 Sunday UTC. Computed in UTC it
         would be credited to the week before."""
@@ -69,15 +101,20 @@ class TestWeekBoundary:
         monday_night = datetime(2026, 8, 17, 1, 0, tzinfo=ZoneInfo("Europe/Istanbul"))
         workout = await _log_workout(db, "efe", monday_night)
 
-        row = (await db.execute(WEEK_BOUNDARIES_SQL, {"workout_id": workout.id})).one()
+        row = await _week_boundaries(db, workout.id, session_zone)
         utc_week, local_week = row
 
         assert local_week.isoformat() == "2026-08-17"
         assert utc_week.isoformat() == "2026-08-10"
         assert local_week != utc_week, "expected the two methods to disagree here"
 
+    @pytest.mark.parametrize("session_zone", SESSION_ZONES)
     async def test_late_sunday_in_new_york_stays_in_that_week(
-        self, client: AsyncClient, db: AsyncSession, register_payload: dict[str, str]
+        self,
+        client: AsyncClient,
+        db: AsyncSession,
+        register_payload: dict[str, str],
+        session_zone: str,
     ) -> None:
         """The mirror case: 20:00 Sunday in New York is already Monday in UTC,
         so a UTC week would push the session forward instead of back."""
@@ -88,7 +125,7 @@ class TestWeekBoundary:
         sunday_evening = datetime(2026, 8, 16, 20, 0, tzinfo=ZoneInfo("America/New_York"))
         workout = await _log_workout(db, "efe", sunday_evening)
 
-        row = (await db.execute(WEEK_BOUNDARIES_SQL, {"workout_id": workout.id})).one()
+        row = await _week_boundaries(db, workout.id, session_zone)
         utc_week, local_week = row
 
         assert local_week.isoformat() == "2026-08-10"
