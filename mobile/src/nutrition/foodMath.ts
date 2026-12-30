@@ -167,7 +167,13 @@ export type FoodFormState = {
 };
 
 /** Which catalogue-derived food a form stands for, so the entry keeps its source. */
-export type BasicFoodLink = { userFoodId: string | null; catalogFoodId: string | null; unit: FoodUnit };
+export type BasicFoodLink = {
+  userFoodId: string | null;
+  catalogFoodId: string | null;
+  unit: FoodUnit;
+  /** The log entry the form was filled from (a Recent row), which holds the frozen source. */
+  entryId?: string | null;
+};
 
 /**
  * The catalogue id to send with a re-logged entry, or nothing. The server takes it only with an
@@ -386,7 +392,12 @@ export function buildNewEntry(form: FoodFormState, resolved: ResolvedForm, ctx: 
   const food = foodToSave(form, resolved);
   if (food) body.save_food = food;
   const basic = form.basic;
-  if (basic && !food && resolved.unit === basic.unit) {
+  if (basic && food) {
+    // Name one origin; the server copies its source and works out whether this was edited.
+    if (basic.entryId) body.origin_entry_id = basic.entryId;
+    else if (basic.userFoodId) body.origin_food_id = basic.userFoodId;
+    else if (basic.catalogFoodId) body.catalog_food_id = basic.catalogFoodId;
+  } else if (basic && resolved.unit === basic.unit) {
     if (basic.userFoodId) body.user_food_id = basic.userFoodId;
     else Object.assign(body, catalogueLink(basic.catalogFoodId, null, resolved.amount, resolved.unit));
   }
@@ -444,26 +455,6 @@ export function entryFromRecent(recent: RecentFood, meal: Meal, ctx: SubmitConte
     ...catalogueLink(recent.catalog_food_id, recent.user_food_id, recent.amount, recent.unit),
   };
   if (ctx.date === ctx.today) body.eaten_at = ctx.now.toISOString();
-  return body;
-}
-
-/** The request that puts a deleted entry back (what Undo of a delete sends). */
-export function recreateEntry(entry: FoodEntry, requestId: string): NewEntry {
-  const values = {} as NutrientValues;
-  for (const field of NUTRIENT_FIELDS) values[field] = entry[field];
-  const body: NewEntry = {
-    request_id: requestId,
-    meal: entry.meal ?? "snack",
-    log_date: entry.log_date,
-    ...values,
-    kcal_source: entry.kcal_source,
-    name: entry.name,
-    amount: entry.amount,
-    unit: entry.unit,
-    user_food_id: entry.user_food_id,
-    ...catalogueLink(entry.catalog_food_id, entry.user_food_id, entry.amount, entry.unit),
-  };
-  if (entry.eaten_at) body.eaten_at = entry.eaten_at;
   return body;
 }
 
@@ -647,8 +638,13 @@ export function formFromFood(food: UserFood, meal: Meal, language: "en" | "tr"):
 
 /** A recently logged food as a form: the numbers and amount of its last use, as totals. */
 export function formFromRecent(recent: RecentFood, meal: Meal, language: "en" | "tr"): FoodFormState {
-  const link = recent.catalog_food_id && recent.unit
-    ? { userFoodId: recent.user_food_id, catalogFoodId: recent.catalog_food_id, unit: recent.unit }
+  const link = (recent.origin_entry_id || recent.catalog_food_id) && recent.unit
+    ? {
+        userFoodId: recent.user_food_id,
+        catalogFoodId: recent.catalog_food_id ?? null,
+        unit: recent.unit,
+        entryId: recent.origin_entry_id ?? null,
+      }
     : undefined;
   return {
     ...blankForm(meal),

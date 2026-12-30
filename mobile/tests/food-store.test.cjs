@@ -32,6 +32,12 @@ function fakeApi(over = {}) {
       calls.push(['deleteEntry', id]);
       rows.delete(id);
     },
+    restoreEntry: async (id, body) => {
+      calls.push(['restoreEntry', id, body]);
+      const e = entry(id);
+      rows.set(e.id, e);
+      return e;
+    },
     copyEntry: async (id, body) => {
       calls.push(['copyEntry', id, body.request_id]);
       const e = entry('copy-' + id, body.target_date);
@@ -201,4 +207,14 @@ test('each account gets its own store; switching or signing out disposes the old
   assert.equal(made, 2);
   registry.reset();
   assert.notEqual(registry.forOwner('b'), b);
+});
+
+test('undo of a delete asks the server for the same entry, sending no figures', async () => {
+  const api = fakeApi();
+  const store = createFoodStore(api, ids);
+  const gone = { ...entry('e-1'), calories: 90, catalog_food_id: 'c-1', source: { provider: 'usda_fdc' } };
+  const result = await store.restore(gone, 'req-9');
+  assert.equal(result.ok, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.calls[0])), ['restoreEntry', 'e-1', { request_id: 'req-9' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(api.calls[1])), ['fetchDay', '2026-12-20']);
 });

@@ -17,6 +17,7 @@ from app.domains.nutrition.food_service import (
     _find_or_create_food,
     _like_escape_sql,
     _normalised,
+    catalogue_origin,
     get_catalog_food,
 )
 from app.domains.nutrition.schemas import CatalogFoodRead, UserFoodIn, UserFoodRead
@@ -90,7 +91,7 @@ async def save_catalogue_food(
         kcal_source=catalogue.SOURCE_KCAL if figures["calories"] is not None else None,
         **{f: None if v is None else float(v) for f, v in figures.items()},
     )
-    food, created = await _find_or_create_food(db, user, payload, origin)
+    food, created = await _find_or_create_food(db, user, payload, catalogue_origin(origin))
     await db.commit()
     await db.refresh(food)
     return UserFoodRead.model_validate(food), created

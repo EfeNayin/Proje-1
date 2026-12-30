@@ -359,7 +359,7 @@ class FoodLogEntry(Base):
 
 
 class FoodLogRequest(Base):
-    """Receipt for a create / copy / repeat request, kept after the entries are deleted.
+    """Receipt for a create / copy / repeat / restore request, kept after the entries are deleted.
 
     A phone that lost the response retries with the same request_id. Without a
     receipt that outlives the entry, a retry that arrives after the user pressed
@@ -379,8 +379,28 @@ class FoodLogRequest(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "kind IN ('create', 'copy', 'repeat')", name="food_log_requests_kind_check"
+            "kind IN ('create', 'copy', 'repeat', 'restore')", name="food_log_requests_kind_check"
         ),
+    )
+
+
+class FoodDeletedEntry(Base):
+    """A deleted log entry, kept for a while so that Undo can put back exactly what was there.
+
+    The client restores by id only; every value and the provenance snapshot come from this row,
+    never from the request. Rows older than the retention window are removed at the account's
+    next delete, and all of them with the account.
+    """
+
+    __tablename__ = "food_deleted_entries"
+
+    user_id: Mapped[UUID] = mapped_column(
+        PgUUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    entry_id: Mapped[UUID] = mapped_column(PgUUID(as_uuid=True), primary_key=True)
+    entry: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    deleted_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
     )
 
 

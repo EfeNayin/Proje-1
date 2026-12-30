@@ -84,16 +84,19 @@ def build_source(food: CatalogFood) -> dict[str, Any]:
 
 
 def differs_from_source(
-    source: Mapping[str, Any], amount: Decimal | None, values: Mapping[str, Any]
+    source: Mapping[str, Any],
+    amount: Decimal | None,
+    unit: str | None,
+    values: Mapping[str, Any],
 ) -> bool:
-    """Whether `values` (eaten at `amount`) are not what the frozen reference gives.
+    """Whether `values` (eaten at `amount` `unit`) are not what the frozen reference gives.
 
     Compared after the same rounding the original figures went through, over all eight
     fields: a nutrient the source does not carry (sugar, salt, …) that the user filled in
     counts as a change.
     """
     reference = source["reference"]
-    if amount is None:
+    if amount is None or unit != reference["unit"]:
         return True
     expected = scale_nutrients(reference["nutrients"], Decimal(str(reference["amount"])), amount)
     for field in ALL_FIELDS:
@@ -105,7 +108,10 @@ def differs_from_source(
 
 
 def with_edited_flag(
-    source: Mapping[str, Any], amount: Decimal | None, values: Mapping[str, Any]
+    source: Mapping[str, Any],
+    amount: Decimal | None,
+    unit: str | None,
+    values: Mapping[str, Any],
 ) -> dict[str, Any]:
     """A copy of the snapshot whose `edited` says whether the figures were changed."""
-    return {**source, "edited": differs_from_source(source, amount, values)}
+    return {**source, "edited": differs_from_source(source, amount, unit, values)}

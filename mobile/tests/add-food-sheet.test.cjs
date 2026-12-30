@@ -388,7 +388,7 @@ test('a failed save keeps the sheet and the draft, and says what went wrong', as
   assert.equal(w.input('Food name (optional)').props.value, 'Rice');
 });
 
-test('Delete removes it and Undo recreates it with a NEW request (the old one is remembered as deleted)', async () => {
+test('Delete removes it and Undo asks the server to restore that entry, not to create a new one', async () => {
   const row = chicken();
   const w = entryWorld(row);
   w.tree();
@@ -403,6 +403,10 @@ test('Delete removes it and Undo recreates it with a NEW request (the old one is
   assert.equal(restored.protein_g, 30);
   assert.equal(restored.fat_g, 10);
   assert.equal(restored.carbs_g, 50);
+  assert.equal(restored.id, row.id);
+  const [restore] = w.server.log.filter((l) => l[0] === 'restoreEntry');
+  assert.deepEqual(Object.keys(restore[2]), ['request_id']);
+  assert.equal(w.server.log.some((l) => l[0] === 'createEntry'), false);
 });
 
 test('an entry that was already deleted elsewhere says so instead of a generic failure', async () => {

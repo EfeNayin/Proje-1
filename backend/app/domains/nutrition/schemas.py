@@ -396,6 +396,11 @@ class FoodLogEntryCreate(NutrientFields):
     # provenance. Nutrient fields are then optional: sent, they are the user's own edit of
     # the figures and the entry is marked as edited.
     catalog_food_id: UUID | None = None
+    # With save_food only: the account's own saved food or log entry this food was built from.
+    # The server copies that row's provenance snapshot; a client cannot send one. With
+    # save_food, catalog_food_id means the same: where the figures started from.
+    origin_food_id: UUID | None = None
+    origin_entry_id: UUID | None = None
 
     @field_validator("name")
     @classmethod
@@ -410,9 +415,14 @@ class FoodLogEntryCreate(NutrientFields):
             raise ValueError("amount and unit go together")
         if self.user_food_id is not None and self.save_food is not None:
             raise ValueError("send user_food_id or save_food, not both")
-        if self.catalog_food_id is not None:
-            if self.user_food_id is not None or self.save_food is not None:
-                raise ValueError("send catalog_food_id without user_food_id or save_food")
+        origins = (self.catalog_food_id, self.origin_food_id, self.origin_entry_id)
+        if sum(origin is not None for origin in origins) > 1:
+            raise ValueError("send only one of catalog_food_id, origin_food_id, origin_entry_id")
+        if self.save_food is None and (self.origin_food_id or self.origin_entry_id):
+            raise ValueError("origin_food_id and origin_entry_id go with save_food")
+        if self.catalog_food_id is not None and self.user_food_id is not None:
+            raise ValueError("send catalog_food_id without user_food_id")
+        if self.catalog_food_id is not None and self.save_food is None:
             if self.amount is None:
                 raise ValueError("a catalogue food needs an amount and a unit")
             supplied = {*NUTRIENT_FIELDS, "kcal_source"} & self.model_fields_set
@@ -479,6 +489,12 @@ class FoodLogEntryRead(BaseModel):
     # Set when the food came from the shared catalogue (see FoodSource).
     catalog_food_id: UUID | None = None
     source: FoodSource | None = None
+
+
+class FoodRestoreRequest(BaseModel):
+    """Put a deleted entry back. Carries no values: the server restores what it kept."""
+
+    request_id: UUID
 
 
 class FoodCopyRequest(BaseModel):
@@ -560,6 +576,9 @@ class RecentFoodRead(BaseModel):
     # Set when the last use came from the shared catalogue, edited figures included, so that
     # logging it again keeps its source.
     catalog_food_id: UUID | None = None
+    # The entry of the last use, when it carries a source: what "Save to My foods" sends as
+    # origin_entry_id. Set even after the catalogue row is gone.
+    origin_entry_id: UUID | None = None
 
 
 # ───────────────────────── Device transfer ─────────────────────────

@@ -27,6 +27,7 @@ from app.domains.nutrition.schemas import (
     FoodLogEntryPatch,
     FoodLogEntryRead,
     FoodRepeatRequest,
+    FoodRestoreRequest,
     ImportArchive,
     ImportRequest,
     ImportResult,
@@ -225,6 +226,25 @@ async def update_entry(
 async def delete_entry(entry_id: UUID, current_user: CurrentUser, db: DbSession) -> Response:
     await service.delete_entry(db, current_user, entry_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/log/{entry_id}/restore",
+    response_model=FoodLogEntryRead,
+    status_code=status.HTTP_201_CREATED,
+    summary="Undo a delete: the entry as it was (200 when it is already there)",
+)
+async def restore_entry(
+    entry_id: UUID,
+    payload: FoodRestoreRequest,
+    response: Response,
+    current_user: CurrentUser,
+    db: DbSession,
+) -> FoodLogEntryRead:
+    entry, restored = await service.restore_entry(db, current_user, entry_id, payload)
+    if not restored:
+        response.status_code = status.HTTP_200_OK
+    return entry
 
 
 @router.post(

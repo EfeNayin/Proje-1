@@ -67,11 +67,44 @@ test('a Recent row that cannot be a catalogue entry is sent without the catalogu
   assert.equal('catalog_food_id' in m.entryFromRecent(recent({ catalog_food_id: null }), 'lunch', ctx), false);
 });
 
-test('undoing a delete puts a basic food back with its catalogue id', () => {
-  assert.equal(m.recreateEntry(entry(), 'req-2').catalog_food_id, 'c-bread');
-  const saved = m.recreateEntry(entry({ user_food_id: 'f-bread' }), 'req-3');
-  assert.equal(saved.user_food_id, 'f-bread');
-  assert.equal('catalog_food_id' in saved, false);
-  assert.equal('catalog_food_id' in m.recreateEntry(entry({ amount: null, unit: null }), 'req-4'), false);
-  assert.equal('catalog_food_id' in m.recreateEntry(entry({ catalog_food_id: null, source: null }), 'req-5'), false);
+test('saving a saved basic food again names it as the origin, also with other figures', () => {
+  const form = { ...m.formFromFood(bread(), 'lunch', 'en'), saveFood: true };
+  for (const changed of [{}, { protein: '20' }, { unit: 'serving', mode: 'total' }]) {
+    const body = submit({ ...form, ...changed });
+    assert.ok(body.save_food);
+    assert.equal(body.origin_food_id, 'f-bread');
+    assert.equal('user_food_id' in body, false, 'the server refuses user_food_id with save_food');
+    assert.equal('catalog_food_id' in body, false, 'only one origin');
+    assert.equal('source' in body || 'source' in body.save_food, false, 'the phone never sends a snapshot');
+  }
+});
+
+test('saving a Recent basic food names its entry, even once the catalogue row is gone', () => {
+  for (const row of [
+    recent({ origin_entry_id: 'e-9' }),
+    recent({ origin_entry_id: 'e-9', catalog_food_id: null }),
+    recent({ origin_entry_id: 'e-9', user_food_id: 'f-bread' }),
+  ]) {
+    const body = submit({ ...m.formFromRecent(row, 'lunch', 'en'), saveFood: true });
+    assert.equal(body.origin_entry_id, 'e-9');
+    assert.equal('catalog_food_id' in body, false);
+    assert.equal('origin_food_id' in body, false);
+  }
+});
+
+test('saving with only a catalogue id to go on sends that id', () => {
+  const body = submit({ ...m.formFromRecent(recent(), 'lunch', 'en'), saveFood: true });
+  assert.ok(body.save_food);
+  assert.equal(body.catalog_food_id, 'c-bread');
+});
+
+test('an ordinary food being saved names no origin', () => {
+  const body = submit({ ...m.formFromFood(personal(), 'lunch', 'en'), saveFood: true });
+  for (const key of ['origin_food_id', 'origin_entry_id', 'catalog_food_id']) assert.equal(key in body, false, key);
+});
+
+test('logging a Recent food without saving it sends no save-only origin', () => {
+  const body = submit(m.formFromRecent(recent({ origin_entry_id: 'e-9', catalog_food_id: null }), 'lunch', 'en'));
+  assert.equal('origin_entry_id' in body, false);
+  assert.equal('catalog_food_id' in body, false);
 });

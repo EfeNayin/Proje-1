@@ -169,6 +169,8 @@ export type RecentFood = NutrientValues & {
   is_favorite: boolean;
   last_logged_on: string;
   catalog_food_id?: string | null;
+  /** The entry of the last use, when it carries a source (see NewEntry.origin_entry_id). */
+  origin_entry_id?: string | null;
 };
 
 export type NewEntry = Partial<NutrientValues> & {
@@ -187,9 +189,16 @@ export type NewEntry = Partial<NutrientValues> & {
   /**
    * A food of the shared catalogue, in its reference unit. With no nutrient fields the server
    * scales the catalogue's own figures; with them they are the user's edit and the entry is
-   * marked edited. Never sent together with user_food_id or save_food.
+   * marked edited. Never sent together with user_food_id. With save_food it only says where
+   * the saved figures started.
    */
   catalog_food_id?: string | null;
+  /**
+   * With save_food only: the saved food or log entry this one was built from. The server
+   * copies its source; at most one of these and catalog_food_id.
+   */
+  origin_food_id?: string | null;
+  origin_entry_id?: string | null;
 };
 
 export type EntryPatch = Partial<NutrientValues> & {
@@ -255,6 +264,9 @@ export const foodApi = {
     apiRequest<FoodEntry>(`/nutrition/log/${id}`, { method: "PATCH", body: patch }),
   deleteEntry: (id: string) =>
     apiRequest<void>(`/nutrition/log/${id}`, { method: "DELETE" }),
+  /** Undo of a delete: the server puts the entry back as it was, under the same id. */
+  restoreEntry: (id: string, body: { request_id: string }) =>
+    apiRequest<FoodEntry>(`/nutrition/log/${id}/restore`, { method: "POST", body }),
   copyEntry: (id: string, body: { request_id: string; target_date: string; meal?: Meal }) =>
     apiRequest<FoodEntry>(`/nutrition/log/${id}/copy`, { method: "POST", body }),
   repeatMeal: (body: {
