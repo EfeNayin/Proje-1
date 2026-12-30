@@ -4,13 +4,13 @@ Bakılan: `origin/main` = `796ddcc7639f9961f039f601adae910187fd1370` (PR #24 bir
 Yazan: Claude (uygulama). İnceleyen: bağımsız inceleme henüz yok.
 Mevcut kuyruk task ID: yok (kuyruk dışı, elle yürütüldü).
 
-## Durum (2026-12-20)
+## Durum (2026-12-30)
 
 | Durum | Kayıt |
 |---|---|
-| Uygulama ve kaynak | Dal `feat/usda-basic-food-catalogue`. Kod commit'leri: veri `e605f62`, backend `298a83e`, mobil `633a9b4`, hesap silme testi düzeltmesi `c1f642c`. Belge commit'i bunlardan sonradır ve kendi SHA'sını içermez. |
-| Birleşme ve PR | Birleşmedi. PR açıldıktan sonra numara buraya eklenir. PR #23 (`test/weekly-volume-explicit-utc`) hâlâ AÇIK ve main'de değildir; bu iş ona bağlı değildir. |
-| Otomatik doğrulama | Aşağıda "Kabul ve doğrulama". Backend sonuçları kaynak revizyon `c1f642c`, mobil sonuçları `633a9b4` içindir (sonraki commit'ler yalnız belgedir; mobil kodu `633a9b4`'ten sonra değişmedi). Docker + PostgreSQL 16 yerel ortamı, 2026-12-20. |
+| Uygulama ve kaynak | Dal `feat/usda-basic-food-catalogue`. 20 Aralık commit'leri: veri `e605f62`, backend `298a83e`, mobil `633a9b4`, hesap silme testi `c1f642c`. 30 Aralık: güncel main (`d958ac2`) birleştirildi (`0588323`) ve kaynak bilgisini koruyan düzeltme `f1798a2`. Belge commit'i bunlardan sonradır ve kendi SHA'sını içermez. |
+| Birleşme ve PR | Birleşmedi. PR numarası açılınca eklenir. PR #23 main'dedir ve dala birleştirme ile alındı. |
+| Otomatik doğrulama | Aşağıda "Kabul ve doğrulama". Sonuçlar kaynak revizyon `f1798a2` içindir. Docker + PostgreSQL 16 yerel ortamı, 2026-12-30. |
 | Bağımsız inceleme kapsamı | Yok. Yazan dışında kimse incelemedi. |
 | Backend dağıtımı / TestFlight | **Yapılmadı.** Bu iş dağıtım veya OTA yayını içermez. Sıra: önce backend (migration 50 kaydı yükler), sonra bağımlı OTA. |
 | Sahibin fiziksel cihaz kabulü | **BEKLİYOR.** Aşağıdaki iPhone listesi yapılmadı. |
@@ -41,6 +41,9 @@ Open Food Facts, barkod, OCR, AI, Türk tarifleri, ev ölçüleri, doğrulanmam�
 - **Kalori USDA'nın kcal'ıdır, 4/4/9 değil.** Günlükte `kcal_source = manual` ("kaynağın verdiği değer, tahmin değil"); yeni bir `kcal_source` değeri eklenmedi. Atwater farkı yalnız `atwater_warnings` tanısıdır.
 - **NULL ≠ 0.** Katalogda kaynak sıfırı 0, yokluğu NULL; ölçeklemede NULL NULL kalır. Katalogda olmayan şeker/tuz/doymuş yağ günlükte NULL'dır.
 - **Sunucu ölçekler.** İstemci yalnız `catalog_food_id` ve `amount` yollar; sunucu Decimal ile yarıdan yukarı 2 hane yuvarlar. Telefon aynı tam sayı aritmetiğiyle yalnız önizler.
+- **Yeniden eklemede kaynak korunur (30 Aralık düzeltmesi, `f1798a2`).** Silmeyi geri alma, Recent'ten ekleme ve kayıtlı besinin miktarını formda değiştirme kaynak bilgisini düşürüyordu; kayıtlı besinin tek dokunuşla eklenmesi de kayan noktalı ölçekleme yüzünden dokunulmamış USDA değerini `edited` işaretleyebiliyordu (50 kayıt, 1–1000 g: 297 miktarda en az bir değer 0,01 farklı). Telefon artık bu yollarda katalog veya kayıtlı besin kimliğini gönderir ve sunucunun yuvarlamasını kullanır.
+- **Bilinen sınır:** silmeyi geri alma ve Recent, kaynak anlık görüntüsünü güncel katalogdan yeniden kurar. İleride bir veri güncellemesi olursa eski değerlerle yeniden eklenen kayıt yeni referansa göre `edited` görünür.
+- **Bilinen sınır:** İngilizce arayüzde de liste ve kayıt adı Türkçedir; İngilizce USDA açıklaması porsiyon ekranında görünür ve aranabilir.
 - **Dondurulmuş kaynak.** Her günlük kaydı ve kayıtlı besin `source` içinde sağlayıcı, kayıt kimliği, veri seti/sürüm, yayın ve doğrulama tarihi, URL, lisans, özgün tanım ve referans değerleri taşır. Katalog sonradan değişse de silinse de geçmiş aynı kalır.
 - **Sağlayıcı ≠ yakalama yöntemi.** `provider` = değerleri kimin yayımladığı (`usda_fdc`); `capture` = hesaba nasıl ulaştığı (`catalogue`). Barkod/AI sonradan yeni `capture` değeri olur. `source_ref` (`device:` aktarım kimliği) ayrı kalır ve dokunulmadı.
 - **Düzenlenmiş değer ayrı işaretlenir.** Kullanıcı değer girerse kayıt `edited = true` olur, özgün USDA değerleri `source.reference` içinde durur. Miktar değişince orantılı ölçeklenen değer düzenleme sayılmaz.
@@ -56,11 +59,11 @@ Open Food Facts, barkod, OCR, AI, Türk tarifleri, ev ölçüleri, doğrulanmam�
 
 Sonuçlar yazan oturumun yerel Docker ortamındandır, bağımsız yeniden üretim değildir ve fiziksel cihaz sonucu değildir. Backend: revizyon `c1f642c`; mobil: `633a9b4`.
 
-- [x] 50 benzersiz kayıt, resmî arşivle 0 fark (`tools/usda_catalogue.py verify`; test `USDA_SR_LEGACY_ZIP` ile arşive doğrudan karşı çalışır).
+- [x] 50 benzersiz kayıt. 30 Aralık'ta resmî URL'den yeniden indirilen arşiv (SHA-256 SOURCE.md ile aynı) ile 0 fark; committe duran CSV, araştırma CSV'siyle kimlik, Türkçe ad, USDA açıklaması, kalori ve eşleme notunda birebir aynı.
 - [x] Katalog yinelenebilir yüklenir, çoğaltmaz, kişisel verilere dokunmaz.
 - [x] NULL/0, kaynak kcal, TR/EN/aksan/I-ı arama, çiğ/pişmiş/pilav ayrımı, ondalık ölçekleme, dondurulmuş kayıt, salt okunur katalog, sahiplik, istek tekrarı, `device:` aktarımı testleri.
-- [x] Backend: ruff temiz; mypy strict 98 dosya temiz; `alembic upgrade head`, `downgrade c7d2a9f4e1b6`, yeniden `upgrade head`, `alembic check` ("No new upgrade operations detected"); tam PostgreSQL paketi veritabanı oturumu `Etc/UTC` iken **1668 geçti, 1 atlandı** (atlanan: resmî arşiv testi; arşiv `USDA_SR_LEGACY_ZIP` ile verilince ayrıca koşturuldu ve geçti). Etkilenen testler (`test_food_catalogue`, `test_food_log`, `test_nutrition`, `test_account_deletion`) oturum `Europe/Istanbul` iken **255 geçti, 1 atlandı**; oturum ayarı koşu öncesi ve sonrası `SHOW timezone` ile doğrulandı. Tam paket İstanbul oturumunda koşulmadı; o oturumda bağımsız incelemenin bildirdiği `test_weekly_volume` testi bu işin kapsamı dışındadır (PR #23).
-- [x] Mobil: `tsc --noEmit` 0 hata, `expo lint` 0 hata/uyarı, `node --test tests/*.test.cjs` **1317/1317**, `EXPO_PUBLIC_API_URL=… CI=1 npx expo export --platform ios` başarılı (Hermes paketi 5,8 MB). Bu yalnız JavaScript paketlemedir.
+- [x] Backend: ruff temiz; mypy strict 98 dosya temiz; `alembic upgrade head`, `downgrade c7d2a9f4e1b6`, yeniden `upgrade head`, `alembic check` ("No new upgrade operations detected"); yükleyici iki kez `inserted 0, updated 0, unchanged 50`. Tam PostgreSQL paketi UTC oturumunda **1672 geçti, 0 atlandı** (arşiv testi dahil). `test_food_catalogue`, `test_food_log`, `test_nutrition`, `test_account_deletion`, `test_weekly_volume` Europe/Istanbul oturumunda **271 geçti, 1 atlandı** (arşiv testi; bu koşuda arşiv verilmedi). Üretim imajı boş veritabanında açıldı: migration 50 kaydı yükledi, katalog ucu 50 kayıt döndürdü, "ISPANAK" araması "Ispanak, çiğ" buldu, kimliksiz istek 401.
+- [x] Mobil: `tsc --noEmit` 0 hata, `expo lint` 0 hata/uyarı, `node --test tests/*.test.cjs` **1324/1324**, `EXPO_PUBLIC_API_URL=… CI=1 npx expo export --platform ios` başarılı (Hermes paketi 5,8 MB). Bu yalnız JavaScript paketlemedir.
 - [ ] Fiziksel iPhone kabulü (aşağıdaki liste).
 
 ### iPhone kontrol listesi (BEKLİYOR)
