@@ -821,7 +821,7 @@ class TestPersonalFoods:
             )
         ).status_code == 404
 
-    async def test_recent_foods_keep_the_catalogue_link_only_while_unedited(
+    async def test_recent_foods_keep_the_catalogue_link_also_when_the_figures_were_edited(
         self, client: AsyncClient, auth_headers: Headers
     ) -> None:
         await log_catalogue(client, auth_headers, 171077)
@@ -833,7 +833,37 @@ class TestPersonalFoods:
         assert recent["Tavuk göğsü, derisiz ve kemiksiz, çiğ"]["catalog_food_id"] == str(
             fdc(171077)
         )
-        assert recent["Tavuk göğsü, derisiz, fırında pişmiş"]["catalog_food_id"] is None
+        # An edited entry is still that catalogue food; logging it again must keep its source,
+        # and the server marks it edited again from the figures it is sent.
+        assert recent["Tavuk göğsü, derisiz, fırında pişmiş"]["catalog_food_id"] == str(fdc(171477))
+
+
+    async def test_re_adding_a_basic_food_with_its_own_figures_is_not_an_edit(
+        self, client: AsyncClient, auth_headers: Headers
+    ) -> None:
+        """What the phone sends from Recent or Undo: the id, the amount and all eight figures."""
+        first = await log_catalogue(client, auth_headers, 172688, amount=5)
+        fields = (
+            "calories",
+            "protein_g",
+            "carbs_g",
+            "fat_g",
+            "fiber_g",
+            "sugar_g",
+            "saturated_fat_g",
+            "salt_g",
+        )
+        again = await log_catalogue(
+            client,
+            auth_headers,
+            172688,
+            amount=5,
+            kcal_source=first["kcal_source"],
+            **{f: first[f] for f in fields},
+        )
+        assert first["carbs_g"] == 2.14  # 42.7 g per 100 g at 5 g, rounded half up
+        assert again["source"]["edited"] is False
+        assert again["source"]["provider_record_id"] == "172688"
 
 
 class TestAccountDeletion:

@@ -10,27 +10,20 @@
  */
 
 import type { CatalogFood, CatalogPreparation, Meal, NewEntry } from "../api/food";
-import { MAX_AMOUNT, formatInput, numberOrNull, parseDecimal, type SubmitContext } from "./foodMath";
+import {
+  MAX_AMOUNT,
+  formatInput,
+  numberOrNull,
+  parseDecimal,
+  scaleHalfUp,
+  type SubmitContext,
+} from "./foodMath";
+
+export { scaleHalfUp };
 
 export const CATALOG_FIELDS = ["calories", "protein_g", "carbs_g", "fat_g", "fiber_g"] as const;
 export type CatalogField = (typeof CATALOG_FIELDS)[number];
 export type CatalogValues = Record<CatalogField, number | null>;
-
-/**
- * value × amount ÷ reference, rounded half up to two places, in integers so there is no float
- * drift ("0.1125" must give 0.11, "0.005" must give 0.01). Inputs carry at most 3 decimals for
- * the value and 2 for amount and reference, as the catalogue and the amount field guarantee.
- */
-export function scaleHalfUp(value: number | null, amount: number, reference: number): number | null {
-  if (value === null) return null;
-  const valueMilli = Math.round(value * 1000);
-  const amountCents = Math.round(amount * 100);
-  const referenceCents = Math.round(reference * 100);
-  const numerator = valueMilli * amountCents;
-  const denominator = 10 * referenceCents; // result in hundredths
-  const hundredths = Math.floor((2 * numerator + denominator) / (2 * denominator));
-  return hundredths / 100;
-}
 
 export function scaledValues(food: CatalogFood, amount: number): CatalogValues {
   const values = {} as CatalogValues;

@@ -557,7 +557,8 @@ class RecentFoodRead(BaseModel):
     kcal_source: KcalSource | None
     is_favorite: bool
     last_logged_on: date
-    # Set when the last use came from the shared catalogue and its figures are unedited.
+    # Set when the last use came from the shared catalogue, edited figures included, so that
+    # logging it again keeps its source.
     catalog_food_id: UUID | None = None
 
 

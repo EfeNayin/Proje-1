@@ -370,13 +370,7 @@ async def recent_foods(db: AsyncSession, user: User) -> list[RecentFoodRead]:
                 kcal_source=cast("Any", row.kcal_source),
                 is_favorite=row.user_food_id in favorites,
                 last_logged_on=row.log_date,
-                catalog_food_id=(
-                    row.catalog_food_id
-                    if row.catalog_food_id is not None
-                    and row.source is not None
-                    and not row.source.get("edited", True)
-                    else None
-                ),
+                catalog_food_id=row.catalog_food_id,
             )
         )
         if len(out) >= RECENT_LIMIT:
