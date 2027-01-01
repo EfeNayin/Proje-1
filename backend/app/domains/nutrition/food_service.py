@@ -9,18 +9,21 @@ Conventions that hold across this module:
 * The diary day is `log_date`. `eaten_at` is only set when the app knew when the
   food was eaten; this module never invents one. When both are sent they must
   agree in the account's timezone.
-* Create / copy / repeat are idempotent through food_log_requests receipts that
+* Create / copy / repeat / restore are idempotent through food_log_requests receipts that
   outlive the entries: a retry that arrives after the entry was deleted answers
   410 instead of recreating it.
+* Provenance is only ever copied from a row the server already holds (the catalogue, or
+  the account's own food, entry or deleted entry). No request carries a snapshot.
 """
 
+import copy
 import hashlib
 import json
 import unicodedata
 from collections.abc import Iterable, Sequence
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import ROUND_HALF_UP, Decimal
-from typing import Any, cast
+from typing import Any, NamedTuple, cast
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
@@ -30,6 +33,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, GoneError, NotFoundError, ValidationAppError
+from app.domains.nutrition import catalogue
 from app.domains.nutrition.schemas import (
     MACRO_FIELDS,
     NOT_ELIGIBLE,
@@ -42,6 +46,7 @@ from app.domains.nutrition.schemas import (
     FoodLogEntryPatch,
     FoodLogEntryRead,
     FoodRepeatRequest,
+    FoodRestoreRequest,
     ImportArchive,
     ImportArchiveItem,
     ImportDayGoals,
@@ -58,7 +63,9 @@ from app.domains.nutrition.schemas import (
     nutrient_problem,
 )
 from app.models import (
+    CatalogFood,
     FoodDayGoals,
+    FoodDeletedEntry,
     FoodImportReceipt,
     FoodLogEntry,
     FoodLogRequest,
@@ -75,6 +82,11 @@ _MAX_FUTURE_DAYS = 366
 HISTORY_PAGE_DAYS = 14
 RECENT_LIMIT = 25
 _RECENT_SCAN = 400
+# How long a deleted entry is kept for Undo, at least; older ones go at the next delete.
+DELETED_RETENTION = timedelta(hours=24)
+# Request fields added after the first release: left out of the request hash when unused, so a
+# retry that spans a deployment still matches its receipt.
+_HASH_ONLY_WHEN_SET = ("catalog_food_id", "origin_food_id", "origin_entry_id")
 
 
 # ───────────────────────── small helpers ─────────────────────────
@@ -177,10 +189,39 @@ async def _owned_food(db: AsyncSession, user: User, food_id: UUID) -> UserFood:
     return food
 
 
+async def get_catalog_food(db: AsyncSession, catalog_food_id: UUID) -> CatalogFood:
+    """A row of the shared catalogue; it is the same for every account."""
+    food = await db.get(CatalogFood, catalog_food_id)
+    if food is None:
+        raise NotFoundError("Catalogue food not found")
+    return food
+
+
+class Origin(NamedTuple):
+    """Where a food's figures started: a provenance snapshot the server holds, and its row."""
+
+    source: dict[str, Any]
+    catalog_food_id: UUID | None
+
+
+def catalogue_origin(row: CatalogFood) -> Origin:
+    return Origin(catalogue.build_source(row), row.id)
+
+
+def _copied_origin(row: UserFood | FoodLogEntry) -> Origin | None:
+    if row.source is None:
+        return None
+    return Origin(copy.deepcopy(row.source), row.catalog_food_id)
+
+
 async def _find_or_create_food(
-    db: AsyncSession, user: User, payload: UserFoodIn
+    db: AsyncSession, user: User, payload: UserFoodIn, origin: Origin | None = None
 ) -> tuple[UserFood, bool]:
-    """Save a food, or return the identical one that already exists. (food, created)."""
+    """Save a food, or return the identical one that already exists. (food, created).
+
+    With an `origin`, the saved food carries its provenance snapshot. An identical food that
+    already exists is returned as it is; it only receives the snapshot if it had none.
+    """
     nutrients = _nutrient_values(payload)
     ref_amount = cast(Decimal, _q(payload.ref_amount))
     key = _content_key(payload.name, payload.brand, payload.ref_unit, ref_amount, nutrients)
@@ -190,6 +231,11 @@ async def _find_or_create_food(
     if existing is not None:
         if payload.is_favorite and not existing.is_favorite:
             existing.is_favorite = True
+        if origin is not None and existing.source is None:
+            existing.source = catalogue.with_edited_flag(
+                origin.source, ref_amount, payload.ref_unit, nutrients
+            )
+            existing.catalog_food_id = origin.catalog_food_id
         return existing, False
     food = UserFood(
         user_id=user.id,
@@ -200,6 +246,10 @@ async def _find_or_create_food(
         kcal_source=payload.kcal_source,
         is_favorite=payload.is_favorite,
         content_key=key,
+        catalog_food_id=origin.catalog_food_id if origin else None,
+        source=catalogue.with_edited_flag(origin.source, ref_amount, payload.ref_unit, nutrients)
+        if origin
+        else None,
         **nutrients,
     )
     db.add(food)
@@ -288,6 +338,10 @@ async def update_food(
         setattr(food, field, value)
     food.kcal_source = cast("str | None", merged_nutrients["kcal_source"])
     food.content_key = key
+    if food.source is not None:
+        food.source = catalogue.with_edited_flag(
+            food.source, food.ref_amount, food.ref_unit, nutrients
+        )
     await db.commit()
     await db.refresh(food)
     return UserFoodRead.model_validate(food)
@@ -350,6 +404,8 @@ async def recent_foods(db: AsyncSession, user: User) -> list[RecentFoodRead]:
                 kcal_source=cast("Any", row.kcal_source),
                 is_favorite=row.user_food_id in favorites,
                 last_logged_on=row.log_date,
+                catalog_food_id=row.catalog_food_id,
+                origin_entry_id=row.id if row.source is not None else None,
             )
         )
         if len(out) >= RECENT_LIMIT:
@@ -596,7 +652,11 @@ async def create_entry(
     db: AsyncSession, user: User, payload: FoodLogEntryCreate
 ) -> tuple[FoodLogEntryRead, bool]:
     """Log one food. Returns (entry, created); created is False for a replayed request."""
-    request_hash = _canonical_hash(payload.model_dump(mode="json", exclude={"request_id"}))
+    sent = payload.model_dump(mode="json", exclude={"request_id"})
+    for field in _HASH_ONLY_WHEN_SET:
+        if sent[field] is None:
+            del sent[field]
+    request_hash = _canonical_hash(sent)
     entry_id = uuid4()
     receipt = await _claim_request(db, user, payload.request_id, "create", request_hash, [entry_id])
     if receipt is not None:
@@ -604,23 +664,66 @@ async def create_entry(
 
     day = resolve_day(user, payload.log_date, payload.eaten_at)
     food: UserFood | None = None
+    catalog_row: CatalogFood | None = None  # logged straight from the catalogue
+    origin: Origin | None = None  # where a food being saved started
     if payload.user_food_id is not None:
         food = await _owned_food(db, user, payload.user_food_id)
     elif payload.save_food is not None:
-        food, _ = await _find_or_create_food(db, user, payload.save_food)
+        if payload.catalog_food_id is not None:
+            origin = catalogue_origin(await get_catalog_food(db, payload.catalog_food_id))
+        elif payload.origin_food_id is not None:
+            origin = _copied_origin(await _owned_food(db, user, payload.origin_food_id))
+        elif payload.origin_entry_id is not None:
+            origin = _copied_origin(await _owned_entry(db, user, payload.origin_entry_id))
+        food, _ = await _find_or_create_food(db, user, payload.save_food, origin)
+    elif payload.catalog_food_id is not None:
+        catalog_row = await get_catalog_food(db, payload.catalog_food_id)
 
     values = _nutrient_values(payload)
+    kcal_source: str | None = payload.kcal_source
+    name = payload.name
+    provenance: dict[str, Any] | None = None
+    catalog_id: UUID | None = None
+    amount = _q(payload.amount)
+    if catalog_row is not None:
+        if payload.unit != catalog_row.ref_unit:
+            raise ValidationAppError(f"This food is logged in {catalog_row.ref_unit}")
+        assert amount is not None  # the schema requires it with a catalogue food
+        supplied = {*NUTRIENT_FIELDS, "kcal_source"} & payload.model_fields_set
+        if not supplied:
+            # The server's own scaling of the provider's figures; the provider's calories are
+            # kept as published, never re-derived from the macros.
+            values = catalogue.scale_nutrients(
+                {f: getattr(catalog_row, f) for f in catalogue.CATALOG_FIELDS},
+                catalog_row.ref_amount,
+                amount,
+            )
+            kcal_source = catalogue.SOURCE_KCAL if values["calories"] is not None else None
+        elif kcal_source is None and values["calories"] is not None:
+            kcal_source = "manual"
+        provenance = catalogue.with_edited_flag(
+            catalogue.build_source(catalog_row), amount, payload.unit, values
+        )
+        catalog_id = catalog_row.id
+        name = name or catalog_row.name_tr
+    else:
+        origin = origin or (_copied_origin(food) if food is not None else None)
+        if origin is not None:
+            provenance = catalogue.with_edited_flag(origin.source, amount, payload.unit, values)
+            catalog_id = origin.catalog_food_id
     entry = _entry_from(
         user,
         day,
         id=entry_id,
         user_food_id=food.id if food else None,
-        name=payload.name,
+        name=name,
         meal=payload.meal,
         eaten_at=payload.eaten_at.astimezone(UTC) if payload.eaten_at else None,
-        amount=_q(payload.amount),
+        amount=amount,
         unit=payload.unit,
-        kcal_source=payload.kcal_source,
+        kcal_source=kcal_source,
+        catalog_food_id=catalog_id,
+        source=provenance,
         **values,
     )
     if entry.name is None and food is not None:
@@ -686,6 +789,14 @@ async def update_entry(
     for field in NUTRIENT_FIELDS:
         setattr(entry, field, _q(values[field]))
     entry.kcal_source = values["kcal_source"]
+    if entry.source is not None:
+        # Provenance never changes; only whether the figures still equal the provider's.
+        entry.source = catalogue.with_edited_flag(
+            entry.source,
+            entry.amount,
+            entry.unit,
+            {f: getattr(entry, f) for f in NUTRIENT_FIELDS},
+        )
 
     await db.flush()
     if entry.log_date != old_day:
@@ -696,13 +807,115 @@ async def update_entry(
     return FoodLogEntryRead.model_validate(entry)
 
 
+def _keep(entry: FoodLogEntry) -> dict[str, Any]:
+    """A deleted entry as JSON, decimals as written so nothing is rounded on the way back."""
+
+    def text_of(value: Any) -> str | None:
+        return None if value is None else str(value)
+
+    return {
+        "name": entry.name,
+        "meal": entry.meal,
+        "log_date": entry.log_date.isoformat(),
+        "eaten_at": entry.eaten_at.isoformat() if entry.eaten_at else None,
+        "amount": text_of(entry.amount),
+        "unit": entry.unit,
+        **{f: text_of(getattr(entry, f)) for f in NUTRIENT_FIELDS},
+        "kcal_source": entry.kcal_source,
+        "source_ref": entry.source_ref,
+        "user_food_id": text_of(entry.user_food_id),
+        "catalog_food_id": text_of(entry.catalog_food_id),
+        "source": entry.source,
+        "created_at": entry.created_at.isoformat(),
+    }
+
+
 async def delete_entry(db: AsyncSession, user: User, entry_id: UUID) -> None:
     entry = await _owned_entry(db, user, entry_id)
     day = entry.log_date
+    await db.execute(
+        delete(FoodDeletedEntry).where(
+            FoodDeletedEntry.user_id == user.id,
+            FoodDeletedEntry.deleted_at < func.now() - DELETED_RETENTION,
+        )
+    )
+    kept = _keep(entry)
+    await db.execute(
+        pg_insert(FoodDeletedEntry)
+        .values(user_id=user.id, entry_id=entry.id, entry=kept)
+        .on_conflict_do_update(
+            index_elements=["user_id", "entry_id"], set_={"entry": kept, "deleted_at": func.now()}
+        )
+    )
     await db.delete(entry)
     await db.flush()
     await _prune_day_goals(db, user, day)
     await db.commit()
+
+
+async def restore_entry(
+    db: AsyncSession, user: User, entry_id: UUID, payload: FoodRestoreRequest
+) -> tuple[FoodLogEntryRead, bool]:
+    """Undo of a delete: the entry as it was, under its old id.
+
+    Returns (entry, restored); restored is False when it is already there (a repeated Undo).
+    The values and the provenance come from what delete_entry kept, so later changes to the
+    catalogue do not reach them. A link whose target is gone becomes NULL, as it would have
+    had the entry never been deleted.
+    """
+    request_hash = _canonical_hash({"entry": str(entry_id)})
+    receipt = await _claim_request(
+        db, user, payload.request_id, "restore", request_hash, [entry_id]
+    )
+    if receipt is not None:
+        return FoodLogEntryRead.model_validate((await _replay(db, user, receipt))[0]), False
+
+    # Taking the row is what makes two simultaneous Undos produce one entry.
+    kept = await db.scalar(
+        delete(FoodDeletedEntry)
+        .where(FoodDeletedEntry.user_id == user.id, FoodDeletedEntry.entry_id == entry_id)
+        .returning(FoodDeletedEntry.entry)
+    )
+    if kept is None:
+        present = FoodLogEntryRead.model_validate(await _owned_entry(db, user, entry_id))
+        await db.commit()
+        return present, False
+
+    food_id = UUID(kept["user_food_id"]) if kept["user_food_id"] else None
+    if food_id is not None:
+        food_id = await db.scalar(
+            select(UserFood.id).where(UserFood.id == food_id, UserFood.user_id == user.id)
+        )
+    catalog_id = UUID(kept["catalog_food_id"]) if kept["catalog_food_id"] else None
+    if catalog_id is not None:
+        catalog_id = await db.scalar(select(CatalogFood.id).where(CatalogFood.id == catalog_id))
+
+    def number(field: str) -> Decimal | None:
+        return None if kept[field] is None else Decimal(kept[field])
+
+    day = date.fromisoformat(kept["log_date"])
+    entry = _entry_from(
+        user,
+        day,
+        id=entry_id,
+        user_food_id=food_id,
+        name=kept["name"],
+        meal=kept["meal"],
+        eaten_at=datetime.fromisoformat(kept["eaten_at"]) if kept["eaten_at"] else None,
+        amount=number("amount"),
+        unit=kept["unit"],
+        kcal_source=kept["kcal_source"],
+        source_ref=kept["source_ref"],
+        catalog_food_id=catalog_id,
+        source=kept["source"],
+        created_at=datetime.fromisoformat(kept["created_at"]),
+        **{f: number(f) for f in NUTRIENT_FIELDS},
+    )
+    db.add(entry)
+    await _snapshot_goals(db, user, day)
+    await db.commit()
+    await db.refresh(entry)
+    return FoodLogEntryRead.model_validate(entry), True
 
 
 def _clone(
@@ -726,6 +939,8 @@ def _clone(
         unit=source.unit,
         kcal_source=source.kcal_source,
         created_at=created_at,
+        catalog_food_id=source.catalog_food_id,
+        source=copy.deepcopy(source.source),
         **{f: getattr(source, f) for f in NUTRIENT_FIELDS},
     )
 
@@ -1093,6 +1308,7 @@ __all__ = [
     "recent_foods",
     "repeat_meal",
     "resolve_day",
+    "restore_entry",
     "update_entry",
     "update_food",
 ]

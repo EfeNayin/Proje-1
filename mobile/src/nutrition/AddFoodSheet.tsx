@@ -1,5 +1,5 @@
 /**
- * Add food: the hub, then the manual form, as one sheet.
+ * Add food: the hub, then the manual form or the portion of a basic food, as one sheet.
  *
  * Every way of adding a food ends in the same place: one request to the server, then a notice
  * with Undo. A retry of the SAME submission (same form, same day, same meal) reuses its request
@@ -23,9 +23,17 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import type { FoodDay, FoodEntry, Meal, NewEntry, RecentFood, UserFood } from "../api/food";
+import type { CatalogFood, FoodDay, FoodEntry, Meal, NewEntry, RecentFood, UserFood } from "../api/food";
 import { useI18n } from "../i18n";
 import { light } from "../lightTheme";
+import { CatalogPortion } from "./CatalogPortion";
+import {
+  entryFromCatalogue,
+  resolvePortion,
+  seedOverride,
+  type CatalogField,
+  type Override,
+} from "./catalogue";
 import { clockTime, totalsToNutrients } from "./dietDisplay";
 import type { DietGoals } from "./dietGoals";
 import { formatAmount, type Nutrients } from "./dietJournal";
@@ -82,7 +90,10 @@ export function AddFoodSheet({
 }: Props) {
   const i18n = useI18n();
   const { t, language } = i18n;
-  const [page, setPage] = useState<"hub" | "form">("hub");
+  const [page, setPage] = useState<"hub" | "form" | "portion">("hub");
+  const [catalogFood, setCatalogFood] = useState<CatalogFood | null>(null);
+  const [portionAmount, setPortionAmount] = useState("");
+  const [override, setOverride] = useState<Override | null>(null);
   const [meal, setMeal] = useState<Meal>(() => initialMeal(timeZone));
   const [choosing, setChoosing] = useState(false);
   const [form, setForm] = useState<FoodFormState>(() => blankForm(meal));
@@ -94,6 +105,7 @@ export function AddFoodSheet({
 
   const hub = page === "hub";
   const resolved = resolveForm(form);
+  const portion = page === "portion" && catalogFood ? resolvePortion(catalogFood, portionAmount, override) : null;
   // A day that could not be read is unknown, not empty: the footer then says "Incomplete".
   const eaten: Nutrients = day
     ? totalsToNutrients(day.totals)
@@ -140,6 +152,24 @@ export function AddFoodSheet({
       (id, now) => buildNewEntry({ ...form, meal }, resolved, context(id, now)),
       t("diet.added", { meal: mealName }),
     );
+  };
+  const submitPortion = () => {
+    if (!catalogFood || !portion || !portion.canSubmit) return;
+    // Every detail that changes the request is part of the key: a retry of the very same
+    // submission reuses its request id, a different amount or edit gets a new one.
+    void send(
+      `catalogue:${JSON.stringify([catalogFood.id, portion.amount, portion.edited ? portion.values : null, date, meal])}`,
+      (id, now) => entryFromCatalogue(catalogFood, portion, meal, context(id, now)),
+      t("diet.added", { meal: mealName }),
+    );
+  };
+  const openCatalogue = (food: CatalogFood) => {
+    Keyboard.dismiss();
+    setCatalogFood(food);
+    setPortionAmount(String(food.ref_amount));
+    setOverride(null);
+    setError(null);
+    setPage("portion");
   };
   const addFood = (food: UserFood) =>
     send(
@@ -217,7 +247,13 @@ export function AddFoodSheet({
     setPage("form");
   };
 
-  const kcal = resolved.totals.calories;
+  const kcal = portion ? portion.values.calories : resolved.totals.calories;
+  const canSubmit = portion ? portion.canSubmit : resolved.canSubmit;
+  const adding = portion
+    ? portion.amount === null
+      ? { calories: 0, protein_g: 0 }
+      : { calories: portion.values.calories, protein_g: portion.values.protein_g }
+    : resolved.totals;
   const button = working
     ? t("diet.saving")
     : kcal !== null && kcal > 0
@@ -241,7 +277,7 @@ export function AddFoodSheet({
             </Pressable>
             <View style={s.titleBlock}>
               <Text accessibilityRole="header" style={s.title}>
-                {t(hub ? "diet.addFood" : "diet.manualTitle")}
+                {t(hub ? "diet.addFood" : portion ? "catalogue.portionTitle" : "diet.manualTitle")}
               </Text>
               <Text style={s.caption}>{formatMealContext(date, today, i18n)}</Text>
             </View>
@@ -286,8 +322,28 @@ export function AddFoodSheet({
                 onRepeat={() => void repeatMeal()}
                 onOpenFood={(food) => openForm(formFromFood(food, meal, language))}
                 onOpenRecent={(recent) => openForm(formFromRecent(recent, meal, language))}
+                onOpenCatalogue={openCatalogue}
                 onAddFood={(food) => void addFood(food)}
                 onAddRecent={(recent) => void addRecent(recent)}
+              />
+            ) : portion && catalogFood ? (
+              <CatalogPortion
+                food={catalogFood}
+                amountText={portionAmount}
+                portion={portion}
+                override={override}
+                onAmountChange={(text) => {
+                  setError(null);
+                  setPortionAmount(text);
+                  // New amount, new scaling: the user's own figures belonged to the old one.
+                  setOverride(null);
+                }}
+                onEdit={() => setOverride(seedOverride(portion.values, language))}
+                onReset={() => setOverride(null)}
+                onOverrideChange={(field: CatalogField, text: string) => {
+                  setError(null);
+                  setOverride({ ...(override ?? seedOverride(portion.values, language)), [field]: text });
+                }}
               />
             ) : (
               <FoodForm
@@ -312,15 +368,15 @@ export function AddFoodSheet({
               ) : null}
               {!hub ? (
                 <>
-                  <GoalImpact eaten={eaten} adding={resolved.totals} goals={goals} />
+                  <GoalImpact eaten={eaten} adding={adding} goals={goals} />
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={button}
-                    disabled={!resolved.canSubmit || working}
-                    onPress={submitForm}
+                    disabled={!canSubmit || working}
+                    onPress={portion ? submitPortion : submitForm}
                     style={({ pressed }) => [
                       s.submit,
-                      (!resolved.canSubmit || working || pressed) && s.dim,
+                      (!canSubmit || working || pressed) && s.dim,
                     ]}
                   >
                     <Text style={s.submitText}>{button}</Text>

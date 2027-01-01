@@ -34,7 +34,6 @@ import type { FoodNotice } from "./foodNotice";
 import {
   draftFromEntry,
   patchBackTo,
-  recreateEntry,
   resolveEntryEdit,
   type EntryDraft,
   type FormProblem,
@@ -123,8 +122,7 @@ export function EntrySheet({ entry, today, store, onClose, onChanged }: Props) {
       () => ({
         id: `${entry.id}:deleted`,
         message: t("diet.deleted"),
-        // Putting it back is a new request: the old one is remembered as deleted by the server.
-        undo: async () => (await store.add(recreateEntry(entry, store.newRequestId()))).ok,
+        undo: async () => (await store.restore(entry)).ok,
       }),
     );
 

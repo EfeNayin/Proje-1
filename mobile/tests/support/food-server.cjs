@@ -33,7 +33,8 @@ function totalsOf(entries) {
 
 function foodServer(seed = [], { goals = null } = {}) {
   const rows = new Map(seed.map((e) => [e.id, e]));
-  const receipts = new Map(); // request_id -> { ids, hash }
+  const receipts = new Map();
+  const deleted = new Map(); // request_id -> { ids, hash }
   const log = [];
   let next = 1;
   const server = {
@@ -108,7 +109,16 @@ function foodServer(seed = [], { goals = null } = {}) {
           throw e;
         }
         if (!rows.has(id)) throw Object.assign(new Error('Food entry not found'), { status: 404 });
+        deleted.set(id, rows.get(id));
         rows.delete(id);
+      },
+      restoreEntry: async (id, body) => {
+        log.push(['restoreEntry', id, body]);
+        const kept = deleted.get(id);
+        if (!kept) throw Object.assign(new Error('Entry not found'), { status: 404 });
+        deleted.delete(id);
+        rows.set(id, kept);
+        return kept;
       },
       copyEntry: async (id, body) => {
         log.push(['copyEntry', id, body]);

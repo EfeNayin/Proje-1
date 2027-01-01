@@ -6,21 +6,27 @@
  * "Later" so the roadmap is visible without pretending they work. Below: repeat last meal from
  * the previous day, then Recent / Favorites / My foods (or search results), each row addable
  * with one tap or openable in the form to change the amount first.
+ *
+ * "Basic foods" is the fourth list and, while searching, a labelled second section: generic
+ * USDA reference foods from the shared catalogue. They are visibly not the user's own (a USDA
+ * badge, preparation and per-100 g figures) and never add in one tap: choosing one opens the
+ * portion screen so the amount is confirmed first.
  */
 
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
-import type { RecentFood, UserFood } from "../api/food";
+import type { CatalogFood, RecentFood, UserFood } from "../api/food";
 import { useI18n } from "../i18n";
 import { light, lightStatus } from "../lightTheme";
+import { preparationKey } from "./catalogue";
 import { amountText, macroLine } from "./dietDisplay";
 import { formatAmount } from "./dietJournal";
 import { quickAmount, scaleByRatio } from "./foodMath";
 import { useFoodLibrary, type LibraryTab } from "./useFoodLibrary";
 
-const TABS: readonly LibraryTab[] = ["recentTab", "favorites", "library"];
+const TABS: readonly LibraryTab[] = ["recentTab", "favorites", "library", "basic"];
 const SHOWN = 25;
 
 export type RepeatOffer = { meal: string; count: number; calories: number | null; protein: number | null };
@@ -32,6 +38,8 @@ type Props = {
   onRepeat: () => void;
   onOpenFood: (food: UserFood) => void;
   onOpenRecent: (recent: RecentFood) => void;
+  /** A catalogue food was chosen: the portion screen opens, nothing is logged yet. */
+  onOpenCatalogue: (food: CatalogFood) => void;
   onAddFood: (food: UserFood) => void;
   onAddRecent: (recent: RecentFood) => void;
 };
@@ -43,6 +51,7 @@ export function FoodHub({
   onRepeat,
   onOpenFood,
   onOpenRecent,
+  onOpenCatalogue,
   onAddFood,
   onAddRecent,
 }: Props) {
@@ -53,19 +62,27 @@ export function FoodHub({
   const [limit, setLimit] = useState(SHOWN);
   const library = useFoodLibrary(tab, query);
 
-  const rows: Row[] = library.searching
-    ? library.foods.map((food) => foodRow(food, i18n))
-    : tab === "recentTab"
-      ? library.recent.map((recent) => recentRow(recent, i18n))
-      : library.foods.map((food) => foodRow(food, i18n));
+  const basic = !library.searching && tab === "basic";
+  const rows: Row[] = basic
+    ? []
+    : library.searching
+      ? library.foods.map((food) => foodRow(food, i18n))
+      : tab === "recentTab"
+        ? library.recent.map((recent) => recentRow(recent, i18n))
+        : library.foods.map((food) => foodRow(food, i18n));
+  const catalogueRows: CatalogueRow[] =
+    library.searching || basic ? library.catalogue.map((food) => catalogueRow(food, i18n)) : [];
+  const nothing = rows.length === 0 && catalogueRows.length === 0;
 
   const emptyText = library.searching
     ? "diet.noMatches"
-    : tab === "favorites"
-      ? "diet.noStars"
-      : tab === "library"
-        ? "diet.noSaved"
-        : "diet.noRecent";
+    : basic
+      ? "catalogue.noMatches"
+      : tab === "favorites"
+        ? "diet.noStars"
+        : tab === "library"
+          ? "diet.noSaved"
+          : "diet.noRecent";
 
   return (
     <View style={s.container}>
@@ -147,11 +164,12 @@ export function FoodHub({
               {t("diet.foodsLoadFailed")} {t("common.tryAgain")}
             </Text>
           </Pressable>
-        ) : library.loading && rows.length === 0 ? (
+        ) : library.loading && nothing ? (
           <ActivityIndicator color={light.textSecondary} style={s.state} />
-        ) : rows.length === 0 ? (
+        ) : nothing ? (
           <Text style={s.empty}>{t(emptyText)}</Text>
         ) : null}
+        {basic && !library.error ? <Text style={s.small}>{t("catalogue.intro")}</Text> : null}
         {library.actionError ? (
           <Text accessibilityRole="alert" style={s.error}>
             {library.actionError}
@@ -221,6 +239,63 @@ export function FoodHub({
             <Ionicons name="chevron-down" size={22} color={light.text} />
           </Pressable>
         ) : null}
+
+        {catalogueRows.length > 0 || (library.searching && library.catalogueError) ? (
+          <View style={s.section}>
+            {library.searching ? (
+              <Text accessibilityRole="header" style={s.sectionTitle}>
+                {t("catalogue.section")}
+              </Text>
+            ) : null}
+            {library.searching && library.catalogueError ? (
+              <Text accessibilityRole="alert" style={s.error}>
+                {t("catalogue.loadFailed")}
+              </Text>
+            ) : null}
+            {catalogueRows.map((row) => (
+              <View key={row.key} style={s.food}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("catalogue.open", { name: row.name })}
+                  disabled={busy}
+                  onPress={() => onOpenCatalogue(row.food)}
+                  style={({ pressed }) => [s.main, pressed && s.pressed]}
+                >
+                  <View style={s.titleRow}>
+                    <Text style={[s.bold, s.grow]}>{row.name}</Text>
+                    <Text style={s.badge}>{t("catalogue.badge")}</Text>
+                  </View>
+                  <Text style={s.small}>{row.detail}</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("diet.star", { name: row.name })}
+                  accessibilityState={{ selected: library.savedIds.has(row.food.id) }}
+                  disabled={busy}
+                  style={s.icon}
+                  onPress={() => void library.saveCatalogueFood(row.food.id)}
+                >
+                  <Ionicons
+                    name={library.savedIds.has(row.food.id) ? "star" : "star-outline"}
+                    size={20}
+                    color={library.savedIds.has(row.food.id) ? lightStatus.below_mev.fill : light.textSecondary}
+                  />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("catalogue.open", { name: row.name })}
+                  disabled={busy}
+                  onPress={() => onOpenCatalogue(row.food)}
+                  style={({ pressed }) => [s.icon, pressed && s.pressed]}
+                >
+                  <View style={s.plus}>
+                    <Ionicons name="add" size={21} color={light.positive} />
+                  </View>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -256,6 +331,25 @@ type Row = {
 
 type I18n = ReturnType<typeof useI18n>;
 
+type CatalogueRow = { key: string; name: string; detail: string; food: CatalogFood };
+
+function catalogueRow(food: CatalogFood, i18n: I18n): CatalogueRow {
+  const { t } = i18n;
+  return {
+    key: `c:${food.id}`,
+    name: food.name_tr,
+    detail: [
+      t(preparationKey(food.preparation)),
+      `${formatAmount(food.calories)} kcal`,
+      macroLine(food, i18n),
+      t("catalogue.per", { amount: food.ref_amount, unit: food.ref_unit }),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    food,
+  };
+}
+
 function foodRow(food: UserFood, i18n: I18n): Row {
   const amount = quickAmount(food);
   const calories = scaleByRatio(food.calories, amount, food.ref_amount);
@@ -273,7 +367,11 @@ function foodRow(food: UserFood, i18n: I18n): Row {
         },
         i18n,
       ),
-    ].join(" · "),
+      // A copy of a catalogue food says so; an edited one says the figures are the user's own.
+      food.source ? i18n.t(food.source.edited ? "catalogue.badgeEdited" : "catalogue.badge") : "",
+    ]
+      .filter(Boolean)
+      .join(" · "),
     foodId: food.id,
     favorite: food.is_favorite,
     food,
@@ -327,6 +425,21 @@ const s = StyleSheet.create({
     backgroundColor: light.surface,
   },
   main: { flex: 1, paddingVertical: 14, gap: 4 },
+  section: { marginTop: 12 },
+  sectionTitle: { color: light.text, fontSize: 15, fontWeight: "700", marginBottom: 2 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  grow: { flex: 1 },
+  badge: {
+    color: light.textSecondary,
+    fontSize: 11,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: light.separator,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
   bold: { color: light.text, fontSize: 16, fontWeight: "600" },
   muted: { color: light.textSecondary, fontSize: 15 },
   small: { color: light.textSecondary, fontSize: 13, lineHeight: 18 },

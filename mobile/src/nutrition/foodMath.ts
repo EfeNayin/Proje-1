@@ -114,6 +114,23 @@ export function scaleByRatio(value: number | null, amount: number, reference: nu
   return value === null ? null : round2((value * amount) / reference);
 }
 
+/**
+ * value × amount ÷ reference, rounded half up to two places, in integers so there is no float
+ * drift ("0.1125" must give 0.11, "0.005" must give 0.01). This is the server's rounding, which
+ * it compares against to tell whether a basic food's figures were edited. Inputs carry at most
+ * 3 decimals for the value and 2 for amount and reference.
+ */
+export function scaleHalfUp(value: number | null, amount: number, reference: number): number | null {
+  if (value === null) return null;
+  const valueMilli = Math.round(value * 1000);
+  const amountCents = Math.round(amount * 100);
+  const referenceCents = Math.round(reference * 100);
+  const numerator = valueMilli * amountCents;
+  const denominator = 10 * referenceCents; // result in hundredths
+  const hundredths = Math.floor((2 * numerator + denominator) / (2 * denominator));
+  return hundredths / 100;
+}
+
 /** 04:00 to 10:59 breakfast, 11:00 to 15:59 lunch, 16:00 to 21:59 dinner, otherwise snack. */
 export function defaultMeal(hour: number, minute: number = 0): Meal {
   const minutes = hour * 60 + minute;
@@ -145,7 +162,32 @@ export type FoodFormState = {
   saturated_fat_g: string;
   salt_g: string;
   saveFood: boolean;
+  /** Set when the form was opened from a food of the basic-food catalogue. */
+  basic?: BasicFoodLink;
 };
+
+/** Which catalogue-derived food a form stands for, so the entry keeps its source. */
+export type BasicFoodLink = {
+  userFoodId: string | null;
+  catalogFoodId: string | null;
+  unit: FoodUnit;
+  /** The log entry the form was filled from (a Recent row), which holds the frozen source. */
+  entryId?: string | null;
+};
+
+/**
+ * The catalogue id to send with a re-logged entry, or nothing. The server takes it only with an
+ * amount in grams or millilitres and without a saved food's id (that one carries its own source).
+ */
+function catalogueLink(
+  catalogFoodId: string | null | undefined,
+  userFoodId: string | null,
+  amount: number | null,
+  unit: FoodUnit | null,
+): Pick<NewEntry, "catalog_food_id"> {
+  if (!catalogFoodId || userFoodId || amount === null || (unit !== "g" && unit !== "ml")) return {};
+  return { catalog_food_id: catalogFoodId };
+}
 
 export function blankForm(meal: Meal): FoodFormState {
   return {
@@ -250,13 +292,17 @@ export function resolveForm(form: FoodFormState): ResolvedForm {
   if (form.name.trim().length > 80) problems.push("name_too_long");
 
   // Totals for what was eaten. In per-100 mode the label figures are scaled by the amount.
+  const scale = form.basic
+    ? (value: number | null, eaten: number | null) =>
+        eaten === null ? null : scaleHalfUp(value, eaten, 100)
+    : scalePer100;
   const totals: NutrientValues = { ...EMPTY_VALUES };
   const reference: NutrientValues = { ...EMPTY_VALUES };
   for (const field of NUTRIENT_FIELDS) {
     if (field === "calories") continue;
     const value = parsed[field] ?? null;
     reference[field] = value;
-    totals[field] = per100 ? scalePer100(value, amount) : value;
+    totals[field] = per100 ? scale(value, amount) : value;
   }
   const estimateReference = kcalFromMacros(reference.protein_g, reference.carbs_g, reference.fat_g);
   const estimate = kcalFromMacros(totals.protein_g, totals.carbs_g, totals.fat_g);
@@ -267,7 +313,7 @@ export function resolveForm(form: FoodFormState): ResolvedForm {
   if (form.manualCalories) {
     const typed = parsed.calories ?? null;
     reference.calories = typed;
-    totals.calories = per100 ? scalePer100(typed, amount) : typed;
+    totals.calories = per100 ? scale(typed, amount) : typed;
     kcalSource = typed === null ? null : "manual";
     hint = calorieHint(typed, per100 ? estimateReference : estimate);
   } else if (anyMacro) {
@@ -345,6 +391,16 @@ export function buildNewEntry(form: FoodFormState, resolved: ResolvedForm, ctx: 
   if (ctx.date === ctx.today) body.eaten_at = ctx.now.toISOString();
   const food = foodToSave(form, resolved);
   if (food) body.save_food = food;
+  const basic = form.basic;
+  if (basic && food) {
+    // Name one origin; the server copies its source and works out whether this was edited.
+    if (basic.entryId) body.origin_entry_id = basic.entryId;
+    else if (basic.userFoodId) body.origin_food_id = basic.userFoodId;
+    else if (basic.catalogFoodId) body.catalog_food_id = basic.catalogFoodId;
+  } else if (basic && resolved.unit === basic.unit) {
+    if (basic.userFoodId) body.user_food_id = basic.userFoodId;
+    else Object.assign(body, catalogueLink(basic.catalogFoodId, null, resolved.amount, resolved.unit));
+  }
   return body;
 }
 
@@ -363,8 +419,9 @@ export function entryFromFood(
   ctx: SubmitContext,
 ): NewEntry {
   const values = {} as NutrientValues;
+  const scale = food.source ? scaleHalfUp : scaleByRatio;
   for (const field of NUTRIENT_FIELDS) {
-    values[field] = scaleByRatio(food[field], amount, food.ref_amount);
+    values[field] = scale(food[field], amount, food.ref_amount);
   }
   const body: NewEntry = {
     request_id: ctx.requestId,
@@ -395,27 +452,9 @@ export function entryFromRecent(recent: RecentFood, meal: Meal, ctx: SubmitConte
     amount: recent.amount,
     unit: recent.unit,
     user_food_id: recent.user_food_id,
+    ...catalogueLink(recent.catalog_food_id, recent.user_food_id, recent.amount, recent.unit),
   };
   if (ctx.date === ctx.today) body.eaten_at = ctx.now.toISOString();
-  return body;
-}
-
-/** The request that puts a deleted entry back (what Undo of a delete sends). */
-export function recreateEntry(entry: FoodEntry, requestId: string): NewEntry {
-  const values = {} as NutrientValues;
-  for (const field of NUTRIENT_FIELDS) values[field] = entry[field];
-  const body: NewEntry = {
-    request_id: requestId,
-    meal: entry.meal ?? "snack",
-    log_date: entry.log_date,
-    ...values,
-    kcal_source: entry.kcal_source,
-    name: entry.name,
-    amount: entry.amount,
-    unit: entry.unit,
-    user_food_id: entry.user_food_id,
-  };
-  if (entry.eaten_at) body.eaten_at = entry.eaten_at;
   return body;
 }
 
@@ -558,6 +597,7 @@ export function formFromFood(food: UserFood, meal: Meal, language: "en" | "tr"):
   const amount = quickAmount(food);
   const base = blankForm(meal);
   const manual = food.kcal_source === "manual";
+  if (food.source) base.basic = { userFoodId: food.id, catalogFoodId: null, unit: food.ref_unit };
   if (food.ref_unit === "serving") {
     const total = (value: number | null) => scaleByRatio(value, amount, food.ref_amount);
     return {
@@ -598,8 +638,17 @@ export function formFromFood(food: UserFood, meal: Meal, language: "en" | "tr"):
 
 /** A recently logged food as a form: the numbers and amount of its last use, as totals. */
 export function formFromRecent(recent: RecentFood, meal: Meal, language: "en" | "tr"): FoodFormState {
+  const link = (recent.origin_entry_id || recent.catalog_food_id) && recent.unit
+    ? {
+        userFoodId: recent.user_food_id,
+        catalogFoodId: recent.catalog_food_id ?? null,
+        unit: recent.unit,
+        entryId: recent.origin_entry_id ?? null,
+      }
+    : undefined;
   return {
     ...blankForm(meal),
+    ...(link ? { basic: link } : {}),
     name: recent.name,
     mode: "total",
     unit: recent.unit ?? "g",

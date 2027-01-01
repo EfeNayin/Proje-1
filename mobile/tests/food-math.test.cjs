@@ -216,18 +216,12 @@ test('an older zero-calorie entry can be renamed or moved but not re-saved with 
   assert.equal(m.resolveEntryEdit(entry, { ...draft, calories: '' }).canSave, false);
 });
 
-test('undoing a delete recreates the entry as it was; undoing an edit patches it back', () => {
+test('undoing an edit patches the entry back', () => {
   const entry = {
     id: 'e1', meal: 'dinner', log_date: '2026-12-19', eaten_at: '2026-12-19T17:00:00Z', name: 'Soup',
     amount: 300, unit: 'ml', calories: 120, protein_g: 5, carbs_g: null, fat_g: 4, fiber_g: null, sugar_g: null,
     saturated_fat_g: null, salt_g: 0, kcal_source: 'manual', user_food_id: 'f9', created_at: '',
   };
-  const back = m.recreateEntry(entry, 'req-2');
-  assert.equal(back.request_id, 'req-2');
-  assert.equal(back.log_date, '2026-12-19');
-  assert.equal(back.eaten_at, '2026-12-19T17:00:00Z');
-  assert.equal(back.carbs_g, null);
-  assert.equal(back.salt_g, 0);
   const patch = m.patchBackTo(entry);
   assert.equal(patch.name, 'Soup');
   assert.equal(patch.carbs_g, null);

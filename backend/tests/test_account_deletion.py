@@ -43,8 +43,10 @@ PASSWORD = "supersecret123"
 URL = "/users/me/delete-account"
 LOCK = "app.domains.users.deletion.lock_active_program"
 
-# Seeded reference data, which no account owns.
-CATALOGUE = ("exercises", "muscle_groups", "exercise_muscle_groups")
+# Seeded reference data, which no account owns. `catalog_foods` is the shared USDA food
+# catalogue; account deletion must leave it exactly as it was (a saved copy or a logged meal
+# only references it, with ON DELETE SET NULL, never the other way round).
+CATALOGUE = ("exercises", "muscle_groups", "exercise_muscle_groups", "catalog_foods")
 
 
 @dataclass
@@ -589,6 +591,22 @@ async def _populate(
     )
     assert eaten.status_code == 201, eaten.text
 
+    # A logged food deleted again (kept for Undo).
+    gone = await client.post(
+        "/nutrition/log",
+        headers=who.headers,
+        json={
+            "request_id": str(uuid4()),
+            "meal": "snack",
+            "log_date": datetime.now(UTC).date().isoformat(),
+            "calories": 90,
+            "kcal_source": "manual",
+        },
+    )
+    assert (
+        await client.delete(f"/nutrition/log/{gone.json()['id']}", headers=who.headers)
+    ).status_code == 204
+
     # An entry transferred from an older device journal (leaves a receipt behind).
     transferred = await client.post(
         "/nutrition/import",
@@ -640,6 +658,7 @@ class TestEverythingTheAccountOwnsIsDeleted:
             "food_log_requests",
             "food_day_goals",
             "food_import_receipts",
+            "food_deleted_entries",
         ):
             assert populated[table] > 0, f"the fixture must exercise {table}"
         snapshots = await db.execute(
@@ -1149,6 +1168,7 @@ class TestEveryReferenceToAUserHasADecision:
         # Food the account saved or logged, its idempotency receipts and its daily goal snapshots
         # are personal data and go with it.
         ("food_day_goals", "user_id", "CASCADE"),
+        ("food_deleted_entries", "user_id", "CASCADE"),
         ("food_import_receipts", "user_id", "CASCADE"),
         ("food_log_entries", "user_id", "CASCADE"),
         ("food_log_requests", "user_id", "CASCADE"),

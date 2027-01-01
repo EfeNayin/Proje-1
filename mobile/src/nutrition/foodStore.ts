@@ -35,7 +35,13 @@ export type Result<T> = Success<T> | Failure;
 
 type Api = Pick<
   FoodApi,
-  "fetchDay" | "createEntry" | "updateEntry" | "deleteEntry" | "copyEntry" | "repeatMeal"
+  | "fetchDay"
+  | "createEntry"
+  | "updateEntry"
+  | "deleteEntry"
+  | "restoreEntry"
+  | "copyEntry"
+  | "repeatMeal"
 >;
 
 const EMPTY_DAY: DayState = { status: "loading", day: null, error: null };
@@ -128,6 +134,13 @@ export function createFoodStore(api: Api, newId: () => string) {
       write<void>(
         () => [entry.log_date],
         () => api.deleteEntry(entry.id),
+      ),
+
+    /** Undo of `remove`. Only the id goes up: the values and source are the server's own. */
+    restore: (entry: FoodEntry, requestId: string = newId()) =>
+      write<FoodEntry>(
+        (restored) => [restored.log_date],
+        () => api.restoreEntry(entry.id, { request_id: requestId }),
       ),
 
     copy: (entry: FoodEntry, targetDate: CalendarDate, requestId: string = newId()) =>

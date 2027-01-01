@@ -16,7 +16,9 @@ from app.models.coaching import (
 from app.models.exercise import Exercise, ExerciseMuscleGroup, MuscleGroup
 from app.models.identity import SocialNonce, SocialSignupChallenge, UserIdentity
 from app.models.nutrition import (
+    CatalogFood,
     FoodDayGoals,
+    FoodDeletedEntry,
     FoodImportReceipt,
     FoodLogEntry,
     FoodLogRequest,
@@ -43,6 +45,7 @@ __all__ = [
     "Exercise",
     "ExerciseMuscleGroup",
     "FoodDayGoals",
+    "FoodDeletedEntry",
     "FoodLogEntry",
     "FoodImportReceipt",
     "FoodLogRequest",
@@ -61,6 +64,7 @@ __all__ = [
     "TemplateSaveRequest",
     "User",
     "UserFood",
+    "CatalogFood",
     "UserIdentity",
     "Workout",
     "WorkoutFeedback",
